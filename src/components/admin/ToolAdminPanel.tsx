@@ -948,6 +948,10 @@ export function ToolAdminPanel() {
           <form
             className="admin-form"
             method="post"
+            onChange={() => {
+              // 管理员改了字段就说明在纠正上一次失败：旧错误不再适用，立即收起。
+              if (formError) setFormError("");
+            }}
             onSubmit={(event) =>
               void (siteModal.mode === "create"
                 ? createSite(event)
@@ -1054,6 +1058,9 @@ export function ToolAdminPanel() {
           <form
             className="admin-form"
             method="post"
+            onChange={() => {
+              if (formError) setFormError("");
+            }}
             onSubmit={(event) =>
               void (categoryModal.mode === "create"
                 ? createCategory(event)
