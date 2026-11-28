@@ -68,33 +68,40 @@ export const toolCategoryAdminService: ToolCategoryAdminServiceContract = {
     }
     const fields = categoryText(input);
     return inSerializableTransaction(async (tx) => {
+      await lockToolNavigation(tx);
       // `code` 在数据库里全局唯一，软删除的行仍然占着它。同名重建时复活那一行，
       // 否则删掉一个分类后就再也没法用同一个名字建回来，只能去改库。
+      // 注意不能只看 code：内置分类的 code 是 SYSTEM，而按名字重新生成会得到 TC_…，
+      // 所以还要按「同名且已软删」找回原行，保留原 ID 与 code。
       const sameCode = await tx.toolCategory.findUnique({ where: { code } });
       if (sameCode && !sameCode.deletedAt) {
         throw new AppError("TOOL_CATEGORY_CONFLICT", "该分类标识已被占用");
       }
+      const deletedByName = await tx.toolCategory.findFirst({
+        where: { name, deletedAt: { not: null } },
+        orderBy: { deletedAt: "desc" },
+      });
+      const reviveTarget = (input.code?.trim() ? sameCode : null) ?? deletedByName ?? sameCode;
       const sameName = await tx.toolCategory.findFirst({
         where: {
           deletedAt: null,
           name,
-          ...(sameCode ? { id: { not: sameCode.id } } : {}),
+          ...(reviveTarget ? { id: { not: reviveTarget.id } } : {}),
         },
         select: { id: true },
       });
       if (sameName) {
         throw new AppError("TOOL_CATEGORY_CONFLICT", "该分类名称已存在");
       }
-      await lockCategoryOrder(tx);
       const rows = await orderedCategories(tx);
       await writeCategoryOrder(
         tx,
         rows.map((row) => row.id),
         rows,
       );
-      if (sameCode) {
+      if (reviveTarget) {
         const revived = await tx.toolCategory.update({
-          where: { id: sameCode.id },
+          where: { id: reviveTarget.id },
           data: {
             deletedAt: null,
             isActive: true,
@@ -111,8 +118,8 @@ export const toolCategoryAdminService: ToolCategoryAdminServiceContract = {
           targetType: "ToolCategory",
           targetId: revived.id,
           result: "SUCCESS",
-          before: { code: sameCode.code, name: sameCode.name },
-          after: { code, name },
+          before: { code: reviveTarget.code, name: reviveTarget.name },
+          after: { code: reviveTarget.code, name },
         });
         return toCategoryView(revived);
       }
@@ -165,6 +172,7 @@ export const toolCategoryAdminService: ToolCategoryAdminServiceContract = {
     }
     const fields = categoryText(input);
     return inSerializableTransaction(async (tx) => {
+      await lockToolNavigation(tx);
       // 先锁行再读：并发保存时后到的事务会等前一个提交，然后看到新的 `updatedAt`。
       await tx.$queryRaw`SELECT id FROM tool_categories WHERE id = ${categoryId} FOR UPDATE`;
       const before = await tx.toolCategory.findUnique({ where: { id: categoryId } });
@@ -202,6 +210,7 @@ export const toolCategoryAdminService: ToolCategoryAdminServiceContract = {
   ): Promise<ToolCategoryView> {
     requirePermission(actor, "tool:manage");
     return inSerializableTransaction(async (tx) => {
+      await lockToolNavigation(tx);
       // 先锁行：直接 update 不存在的 id 会抛 Prisma 错误（500），统一成 404。
       await tx.$queryRaw`SELECT id FROM tool_categories WHERE id = ${categoryId} FOR UPDATE`;
       const current = await tx.toolCategory.findUnique({ where: { id: categoryId } });
@@ -233,6 +242,7 @@ export const toolCategoryAdminService: ToolCategoryAdminServiceContract = {
   ): Promise<void> {
     requirePermission(actor, "tool:manage");
     await inSerializableTransaction(async (tx) => {
+      await lockToolNavigation(tx);
       const rows = await orderedCategories(tx);
       const order = reorderedIds(
         rows.map((row) => row.id),
@@ -259,6 +269,7 @@ export const toolCategoryAdminService: ToolCategoryAdminServiceContract = {
   async move(categoryId: string, beforeId: string | null, actor: AuthorizedActor): Promise<void> {
     requirePermission(actor, "tool:manage");
     await inSerializableTransaction(async (tx) => {
+      await lockToolNavigation(tx);
       const rows = await orderedCategories(tx);
       const order = movedIds(
         rows.map((row) => row.id),
@@ -285,6 +296,7 @@ export const toolCategoryAdminService: ToolCategoryAdminServiceContract = {
   async remove(categoryId: string, actor: AuthorizedActor): Promise<void> {
     requirePermission(actor, "tool:manage");
     await inSerializableTransaction(async (tx) => {
+      await lockToolNavigation(tx);
       await tx.$queryRaw`SELECT id FROM tool_categories WHERE id = ${categoryId} FOR UPDATE`;
       const current = await tx.toolCategory.findUnique({ where: { id: categoryId } });
       if (!current || current.deletedAt) throw new AppError("RESOURCE_NOT_FOUND", "工具分类不存在");
@@ -339,6 +351,7 @@ export const toolSiteAdminService: ToolSiteAdminServiceContract = {
       throw new AppError("VALIDATION_FAILED", "说明过长");
     }
     return inSerializableTransaction(async (tx) => {
+      await lockToolNavigation(tx);
       await lockCategory(tx, input.categoryId);
       await assertUrlNotDuplicated(tx, input.categoryId, url);
       const rows = await orderedSites(tx, input.categoryId);
@@ -391,6 +404,7 @@ export const toolSiteAdminService: ToolSiteAdminServiceContract = {
       throw new AppError("VALIDATION_FAILED", "说明过长");
     }
     return inSerializableTransaction(async (tx) => {
+      await lockToolNavigation(tx);
       const before = await lockSite(tx, siteId);
       assertVersion(before.updatedAt, input.expectedUpdatedAt);
       const categoryId = input.categoryId ?? before.categoryId;
@@ -451,6 +465,7 @@ export const toolSiteAdminService: ToolSiteAdminServiceContract = {
   ): Promise<ToolSiteView> {
     requirePermission(actor, "tool:manage");
     return inSerializableTransaction(async (tx) => {
+      await lockToolNavigation(tx);
       const current = await lockSite(tx, siteId);
       if (current.isActive === isActive) return toSiteView(current);
       const updated = await tx.toolSite.update({ where: { id: siteId }, data: { isActive } });
@@ -476,6 +491,7 @@ export const toolSiteAdminService: ToolSiteAdminServiceContract = {
   ): Promise<void> {
     requirePermission(actor, "tool:manage");
     await inSerializableTransaction(async (tx) => {
+      await lockToolNavigation(tx);
       const site = await lockSite(tx, siteId);
       await lockCategory(tx, site.categoryId);
       const rows = await orderedSites(tx, site.categoryId);
@@ -504,6 +520,7 @@ export const toolSiteAdminService: ToolSiteAdminServiceContract = {
   async move(siteId, beforeId, actor, targetCategoryId) {
     requirePermission(actor, "tool:manage");
     await inSerializableTransaction(async (tx) => {
+      await lockToolNavigation(tx);
       const site = await lockSite(tx, siteId);
       const categoryId = targetCategoryId ?? site.categoryId;
       const changingCategory = categoryId !== site.categoryId;
@@ -544,6 +561,7 @@ export const toolSiteAdminService: ToolSiteAdminServiceContract = {
   async remove(siteId: string, actor: AuthorizedActor): Promise<void> {
     requirePermission(actor, "tool:manage");
     await inSerializableTransaction(async (tx) => {
+      await lockToolNavigation(tx);
       const current = await lockSite(tx, siteId);
       await lockCategory(tx, current.categoryId);
       await tx.toolSite.update({
@@ -664,16 +682,19 @@ async function assertUrlNotDuplicated(
   url: string,
   excludeId?: string,
 ): Promise<void> {
-  const duplicate = await tx.toolSite.findFirst({
+  // `url` 列是 utf8mb4_unicode_ci，直接用 `=` 会把 `/Guide` 与 `/guide` 当成同一条；
+  // 路径在 HTTP 里区分大小写，所以取回该组网址后在 JS 里做精确比较（组内最多几十条）。
+  const rows = await tx.toolSite.findMany({
     where: {
       categoryId,
-      url,
       deletedAt: null,
       ...(excludeId ? { id: { not: excludeId } } : {}),
     },
-    select: { id: true },
+    select: { url: true },
   });
-  if (duplicate) throw new AppError("TOOL_SITE_CONFLICT", "该分类下已经收录了这个网址");
+  if (rows.some((row) => row.url === url)) {
+    throw new AppError("TOOL_SITE_CONFLICT", "该分类下已经收录了这个网址");
+  }
 }
 
 function categoryText(input: Pick<UpdateToolCategoryInput, "labelEn" | "description">) {
@@ -697,13 +718,14 @@ async function lockCategory(tx: Tx, categoryId: string) {
 }
 
 /**
- * 并发新建分类时的序号区间锁。
+ * 工具导航写事务的全局锁。
  *
- * 两个事务会同时读到同一个 `rows.length` 并写成重复序号（站点侧靠分类行锁避免，
- * 分类没有更外层的“组”可锁）。锁住全部非删除行后，第二个事务会等第一个提交，
- * 再读到新长度。
+ * 分类和网站会交叉读取 / 改写彼此的序号：移动网站时要锁分类、分类删除又要数网站。
+ * 如果各事务按不同顺序取行锁，死锁 victim 可能把原生查询包装成 P2010，现有的
+ * P2034 重试兜不住。这里让所有写事务先取同一把全局锁，再按下面的固定顺序取行锁，
+ * 同时把并发新建分类的序号竞争也一并串行化。工具目录写入很少，这点串行成本可接受。
  */
-async function lockCategoryOrder(tx: Tx) {
+async function lockToolNavigation(tx: Tx) {
   await tx.$queryRaw`SELECT id FROM tool_categories
     WHERE deleted_at IS NULL ORDER BY sort_order FOR UPDATE`;
 }

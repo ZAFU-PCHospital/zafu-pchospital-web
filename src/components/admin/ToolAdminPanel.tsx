@@ -102,6 +102,7 @@ export function ToolAdminPanel() {
 
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [problem, setProblem] = useState("");
+  const [formError, setFormError] = useState("");
   const [toast, setToast] = useState<AdminToastMessage | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -110,6 +111,7 @@ export function ToolAdminPanel() {
 
   const [query, setQuery] = useState("");
   const [active, setActive] = useState<string>(ALL);
+  const [formCategoryId, setFormCategoryId] = useState("");
 
   const [dragId, setDragId] = useState<string | null>(null);
   const [drop, setDrop] = useState<{ siteId: string; after: boolean } | null>(null);
@@ -125,7 +127,13 @@ export function ToolAdminPanel() {
   const [removeSite, setRemoveSite] = useState<ToolSiteView | null>(null);
   const [removeCategory, setRemoveCategory] = useState<ToolCategoryAdminView | null>(null);
 
+  /** 请求代次：刷新/切页与写操作交错时，只让最新一次加载写入状态。 */
+  const loadSeq = useRef(0);
+  /** 是否已经成功加载过；首次失败才用错误页替换列表，后续刷新失败保留旧目录。 */
+  const readyRef = useRef(false);
+
   const load = useCallback(async () => {
+    const seq = ++loadSeq.current;
     // 重新加载时不清空内容：一旦卸载，页面高度会塌下来，滚动位置被夹回顶部。
     setStatus((current) => (current === "ready" ? "ready" : "loading"));
     setProblem("");
@@ -133,24 +141,38 @@ export function ToolAdminPanel() {
       adminFetch<ToolCategoryAdminView[]>("/api/v1/admin/tools/categories"),
       adminFetch<ToolSiteView[]>("/api/v1/admin/tools/sites"),
     ]);
+    // 慢响应回来时已有更新的加载（或写操作）发生：丢弃这一份，避免把旧顺序写回去。
+    if (seq !== loadSeq.current) return;
     if (!categoryResult.ok) {
-      setStatus("error");
       setProblem(categoryResult.message);
+      if (!readyRef.current) setStatus("error");
       return;
     }
     if (!siteResult.ok) {
-      setStatus("error");
       setProblem(siteResult.message);
+      if (!readyRef.current) setStatus("error");
       return;
     }
     setCategories(categoryResult.data);
     setSites(siteResult.data);
+    // 当前筛选的分类被删掉时回到「全部」，否则会停在一个已不存在的 ID 上显示空结果。
+    setActive((current) =>
+      current === ALL || categoryResult.data.some((category) => category.id === current)
+        ? current
+        : ALL,
+    );
+    readyRef.current = true;
     setStatus("ready");
   }, []);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  // 弹窗关闭或换成另一个弹窗时清掉表单级错误；提交失败时弹窗不变，错误会留在原处。
+  useEffect(() => {
+    setFormError("");
+  }, [siteModal, categoryModal, removeSite, removeCategory]);
 
   // 别的管理员可能刚改过数据：切回这个标签页时丢掉 GET 缓存再拉一次，避免长时间看着旧清单。
   // 真正的并发写入仍以服务端事务为准，这里只解决“看不见别人的改动”。
@@ -227,6 +249,9 @@ export function ToolAdminPanel() {
   const shown = groups.reduce((sum, group) => sum + group.list.length, 0);
   const filtered = searching || active !== ALL;
   const activeCategories = orderedCategories.filter((category) => category.isActive);
+  const selectedCategoryValid = orderedCategories.some(
+    (category) => category.id === formCategoryId,
+  );
 
   /* ---------------------------------------------------------------- 网站操作 */
 
@@ -235,10 +260,28 @@ export function ToolAdminPanel() {
     setToast(null);
   }
 
+  /** 弹窗内的失败留在弹窗里（AdminModal 会把背景设为 inert，顶部提示既看不到也读不到）。 */
+  function reportFormFailure(message: string) {
+    setFormError(message);
+    setToast(null);
+  }
+
+  function openSiteModal(
+    next: { mode: "create"; categoryId?: string } | { mode: "edit"; site: ToolSiteView },
+  ) {
+    setFormError("");
+    setFormCategoryId(
+      next.mode === "edit"
+        ? next.site.categoryId
+        : (next.categoryId ?? activeCategories[0]?.id ?? ""),
+    );
+    setSiteModal(next);
+  }
+
   async function createSite(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
-    setProblem("");
+    setFormError("");
     const data = Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>;
     const result = await adminFetch<ToolSiteView>("/api/v1/admin/tools/sites", {
       method: "POST",
@@ -251,7 +294,9 @@ export function ToolAdminPanel() {
     });
     setBusy(false);
     if (!result.ok) {
-      reportFailure(result.code === "TOOL_SITE_CONFLICT" ? copy.create.conflict : result.message);
+      reportFormFailure(
+        result.code === "TOOL_SITE_CONFLICT" ? copy.create.conflict : result.message,
+      );
       return;
     }
     setSiteModal(null);
@@ -266,7 +311,7 @@ export function ToolAdminPanel() {
   async function saveSite(event: FormEvent<HTMLFormElement>, site: ToolSiteView) {
     event.preventDefault();
     setBusy(true);
-    setProblem("");
+    setFormError("");
     const data = Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>;
     const result = await adminFetch<ToolSiteView>(`/api/v1/admin/tools/sites/${site.id}`, {
       method: "PATCH",
@@ -286,7 +331,9 @@ export function ToolAdminPanel() {
         setToast({ text: copy.editConflict, tone: "neutral" });
         return;
       }
-      reportFailure(result.code === "TOOL_SITE_CONFLICT" ? copy.create.conflict : result.message);
+      reportFormFailure(
+        result.code === "TOOL_SITE_CONFLICT" ? copy.create.conflict : result.message,
+      );
       return;
     }
     setSiteModal(null);
@@ -317,14 +364,14 @@ export function ToolAdminPanel() {
   async function confirmRemoveSite() {
     if (!removeSite) return;
     setBusy(true);
-    setProblem("");
+    setFormError("");
     const result = await adminFetch<{ removed: boolean }>(
       `/api/v1/admin/tools/sites/${removeSite.id}`,
       { method: "DELETE" },
     );
     setBusy(false);
     if (!result.ok) {
-      reportFailure(result.message);
+      reportFormFailure(result.message);
       return;
     }
     setRemoveSite(null);
@@ -349,6 +396,8 @@ export function ToolAdminPanel() {
     }
 
     const snapshot = sites;
+    // 开始移动后，任何在途刷新都可能是旧顺序；作废它们的代次，成功后重新拉真值。
+    loadSeq.current += 1;
     setSites((prev) => applyMove(prev, siteId, targetCategoryId, beforeSiteId));
     setBusy(true);
     setProblem("");
@@ -359,6 +408,7 @@ export function ToolAdminPanel() {
         { method: "POST", body: { beforeId: beforeSiteId, categoryId: targetCategoryId } },
       );
       if (!moved.ok) throw new Error(moved.message);
+      await load();
       setToast({ text: copy.moved, tone: "success" });
     } catch (error) {
       setSites(snapshot);
@@ -374,7 +424,7 @@ export function ToolAdminPanel() {
   async function createCategory(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
-    setProblem("");
+    setFormError("");
     const data = Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>;
     const result = await adminFetch<ToolCategoryView>("/api/v1/admin/tools/categories", {
       method: "POST",
@@ -386,7 +436,7 @@ export function ToolAdminPanel() {
     });
     setBusy(false);
     if (!result.ok) {
-      reportFailure(result.message);
+      reportFormFailure(result.message);
       return;
     }
     setCategoryModal(null);
@@ -397,7 +447,7 @@ export function ToolAdminPanel() {
   async function saveCategory(event: FormEvent<HTMLFormElement>, category: ToolCategoryAdminView) {
     event.preventDefault();
     setBusy(true);
-    setProblem("");
+    setFormError("");
     const data = Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>;
     const result = await adminFetch<ToolCategoryView>(
       `/api/v1/admin/tools/categories/${category.id}`,
@@ -419,7 +469,7 @@ export function ToolAdminPanel() {
         setToast({ text: copy.editConflict, tone: "neutral" });
         return;
       }
-      reportFailure(result.message);
+      reportFormFailure(result.message);
       return;
     }
     setCategoryModal(null);
@@ -465,14 +515,14 @@ export function ToolAdminPanel() {
   async function confirmRemoveCategory() {
     if (!removeCategory) return;
     setBusy(true);
-    setProblem("");
+    setFormError("");
     const result = await adminFetch<{ removed: boolean }>(
       `/api/v1/admin/tools/categories/${removeCategory.id}`,
       { method: "DELETE" },
     );
     setBusy(false);
     if (!result.ok) {
-      reportFailure(
+      reportFormFailure(
         result.code === "TOOL_CATEGORY_CONFLICT" ? copy.categories.hasSites : result.message,
       );
       return;
@@ -567,7 +617,7 @@ export function ToolAdminPanel() {
             variant="solid"
             icon="plus"
             disabled={activeCategories.length === 0}
-            onClick={() => setSiteModal({ mode: "create" })}
+            onClick={() => openSiteModal({ mode: "create" })}
           >
             {copy.create.title}
           </Button>
@@ -576,10 +626,13 @@ export function ToolAdminPanel() {
 
       <AdminToast toast={toast} onDismiss={() => setToast(null)} />
 
-      {problem ? (
-        <p className="admin-status admin-status--error" role="alert">
-          {problem}
-        </p>
+      {status === "ready" && problem ? (
+        <div className="admin-status admin-status--error" role="alert">
+          <span>{problem}</span>
+          <Button variant="ghost" onClick={() => void load()}>
+            {adminShared.reload}
+          </Button>
+        </div>
       ) : null}
 
       {status === "loading" ? <AdminListSkeleton /> : null}
@@ -666,7 +719,7 @@ export function ToolAdminPanel() {
                       <button
                         type="button"
                         disabled={busy}
-                        onClick={() => setSiteModal({ mode: "create", categoryId: category.id })}
+                        onClick={() => openSiteModal({ mode: "create", categoryId: category.id })}
                       >
                         {copy.groupTools.addSite}
                       </button>
@@ -733,7 +786,7 @@ export function ToolAdminPanel() {
                         setDrop(null);
                       }}
                       onDrop={(event) => appendDrop(event, category.id)}
-                      onClick={() => setSiteModal({ mode: "create", categoryId: category.id })}
+                      onClick={() => openSiteModal({ mode: "create", categoryId: category.id })}
                     >
                       <Icon name="plus" />
                       {copy.emptyGroup}
@@ -839,7 +892,7 @@ export function ToolAdminPanel() {
                                   action: copy.action.edit,
                                   name: site.name,
                                 })}
-                                onClick={() => setSiteModal({ mode: "edit", site })}
+                                onClick={() => openSiteModal({ mode: "edit", site })}
                               >
                                 {copy.action.edit}
                               </button>
@@ -887,7 +940,10 @@ export function ToolAdminPanel() {
         <AdminModal
           title={siteModal.mode === "create" ? copy.create.title : copy.editTitle}
           size="narrow"
-          onClose={() => setSiteModal(null)}
+          error={formError}
+          onClose={() => {
+            if (!busy) setSiteModal(null);
+          }}
         >
           <form
             className="admin-form"
@@ -907,6 +963,7 @@ export function ToolAdminPanel() {
                 required
                 maxLength={80}
                 autoComplete="off"
+                disabled={busy}
                 placeholder={copy.create.nameHint}
                 defaultValue={siteModal.mode === "edit" ? siteModal.site.name : ""}
               />
@@ -923,6 +980,7 @@ export function ToolAdminPanel() {
                 inputMode="url"
                 placeholder="https://"
                 autoComplete="off"
+                disabled={busy}
                 defaultValue={siteModal.mode === "edit" ? siteModal.site.url : ""}
               />
               <span className="field__hint">{copy.create.urlHint}</span>
@@ -934,12 +992,15 @@ export function ToolAdminPanel() {
                 className="field__input"
                 name="categoryId"
                 required
-                defaultValue={
-                  siteModal.mode === "edit"
-                    ? siteModal.site.categoryId
-                    : (siteModal.categoryId ?? activeCategories[0]?.id)
-                }
+                value={formCategoryId}
+                disabled={busy}
+                onChange={(event) => setFormCategoryId(event.target.value)}
               >
+                {selectedCategoryValid ? null : (
+                  <option value="" disabled>
+                    {copy.create.categoryInvalid}
+                  </option>
+                )}
                 {orderedCategories.map((category) => (
                   <option key={category.id} value={category.id}>
                     {category.name}
@@ -947,6 +1008,9 @@ export function ToolAdminPanel() {
                   </option>
                 ))}
               </select>
+              {selectedCategoryValid ? null : (
+                <span className="field__hint">{copy.create.categoryInvalid}</span>
+              )}
             </label>
 
             <label className="field">
@@ -956,6 +1020,7 @@ export function ToolAdminPanel() {
                 name="description"
                 maxLength={200}
                 autoComplete="off"
+                disabled={busy}
                 placeholder={copy.create.descriptionHint}
                 defaultValue={siteModal.mode === "edit" ? (siteModal.site.description ?? "") : ""}
               />
@@ -965,7 +1030,7 @@ export function ToolAdminPanel() {
               <Button type="submit" variant="solid" disabled={busy}>
                 {siteModal.mode === "create" ? copy.create.submit : copy.action.save}
               </Button>
-              <Button variant="ghost" onClick={() => setSiteModal(null)}>
+              <Button variant="ghost" disabled={busy} onClick={() => setSiteModal(null)}>
                 {copy.create.cancel}
               </Button>
             </div>
@@ -980,7 +1045,10 @@ export function ToolAdminPanel() {
               ? copy.categories.createTitle
               : copy.categories.editTitle
           }
-          onClose={() => setCategoryModal(null)}
+          error={formError}
+          onClose={() => {
+            if (!busy) setCategoryModal(null);
+          }}
           size="compact"
         >
           <form
@@ -1005,6 +1073,7 @@ export function ToolAdminPanel() {
                 required
                 maxLength={80}
                 autoComplete="off"
+                disabled={busy}
                 placeholder={copy.categories.nameHint}
                 defaultValue={categoryModal.mode === "edit" ? categoryModal.category.name : ""}
               />
@@ -1017,6 +1086,7 @@ export function ToolAdminPanel() {
                 name="labelEn"
                 maxLength={TOOL_CATEGORY_LABEL_EN_MAX_LENGTH}
                 autoComplete="off"
+                disabled={busy}
                 placeholder={copy.categories.labelEnHint}
                 defaultValue={
                   categoryModal.mode === "edit" ? (categoryModal.category.labelEn ?? "") : ""
@@ -1031,6 +1101,7 @@ export function ToolAdminPanel() {
                 name="description"
                 maxLength={TOOL_CATEGORY_DESCRIPTION_MAX_LENGTH}
                 autoComplete="off"
+                disabled={busy}
                 defaultValue={
                   categoryModal.mode === "edit" ? (categoryModal.category.description ?? "") : ""
                 }
@@ -1041,7 +1112,7 @@ export function ToolAdminPanel() {
               <Button type="submit" variant="solid" disabled={busy}>
                 {categoryModal.mode === "create" ? copy.categories.submit : copy.categories.save}
               </Button>
-              <Button variant="ghost" onClick={() => setCategoryModal(null)}>
+              <Button variant="ghost" disabled={busy} onClick={() => setCategoryModal(null)}>
                 {copy.action.cancel}
               </Button>
             </div>
@@ -1050,13 +1121,20 @@ export function ToolAdminPanel() {
       ) : null}
 
       {removeSite ? (
-        <AdminModal title={copy.action.remove} onClose={() => setRemoveSite(null)} size="compact">
+        <AdminModal
+          title={copy.action.remove}
+          error={formError}
+          onClose={() => {
+            if (!busy) setRemoveSite(null);
+          }}
+          size="compact"
+        >
           <p>{fill(copy.removeConfirm, { name: removeSite.name })}</p>
           <div className="signup__actions">
             <Button variant="solid" disabled={busy} onClick={() => void confirmRemoveSite()}>
               {copy.removeSubmit}
             </Button>
-            <Button variant="ghost" onClick={() => setRemoveSite(null)}>
+            <Button variant="ghost" disabled={busy} onClick={() => setRemoveSite(null)}>
               {copy.action.cancel}
             </Button>
           </div>
@@ -1066,7 +1144,10 @@ export function ToolAdminPanel() {
       {removeCategory ? (
         <AdminModal
           title={copy.groupTools.remove}
-          onClose={() => setRemoveCategory(null)}
+          error={formError}
+          onClose={() => {
+            if (!busy) setRemoveCategory(null);
+          }}
           size="compact"
         >
           <p>{fill(copy.categories.removeConfirm, { name: removeCategory.name })}</p>
@@ -1074,7 +1155,7 @@ export function ToolAdminPanel() {
             <Button variant="solid" disabled={busy} onClick={() => void confirmRemoveCategory()}>
               {copy.removeSubmit}
             </Button>
-            <Button variant="ghost" onClick={() => setRemoveCategory(null)}>
+            <Button variant="ghost" disabled={busy} onClick={() => setRemoveCategory(null)}>
               {copy.action.cancel}
             </Button>
           </div>

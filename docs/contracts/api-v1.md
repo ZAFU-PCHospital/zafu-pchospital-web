@@ -1466,7 +1466,7 @@ IP、User-Agent、Cookie 与错误内容都不写入日志。实现见
 ### 约定
 
 - 分类和网站均使用软删除。分类下仍有未删除的网站时返回 409。分类 `code` 全局唯一；软删除后同名重建会复活原行（恢复启用并排到末尾，写 `tool_category.restored` 审计），与现有分类撞名或撞码仍返回 409 `TOOL_CATEGORY_CONFLICT`。分类英文名最多 64 字符，说明最多 500 字符。
-- 网址及外链只接受 `http` / `https` 绝对地址。服务端规范化网址，组内创建、改址和换组时在事务内锁定分类再检查重复。停用的网站仍占用网址，软删除后可重新收录。重复返回 409 `TOOL_SITE_CONFLICT`。
+- 网址及外链只接受 `http` / `https` 绝对地址。服务端规范化网址（协议与**主机名**小写化，路径保留大小写），组内创建、改址和换组时在事务内锁定分类再检查重复；重复判定对规范化后的完整 URL 区分大小写，所以 `/Guide` 与 `/guide` 视为两个页面。停用的网站仍占用网址，软删除后可重新收录。重复返回 409 `TOOL_SITE_CONFLICT`。
 - 分类按全局顺序排列，网站按组内顺序排列。新增追加到末尾，删除和换组后压实受影响的序号。`beforeId: null` 表示放到目标分类末尾。
 - 分类与网站的编辑支持乐观并发：列表与写响应都带 `updatedAt`，PATCH 可回传 `expectedUpdatedAt`；服务端在事务内锁行后比对，被其他管理员抢先修改时返回 409 `TOOL_VERSION_CONFLICT`，不会静默覆盖。不传时保持 last-write-wins（兼容旧客户端）。
 - `tool:manage` 仅授予 ADMIN。写操作在业务事务内记录 `tool_category.*` / `tool_site.*` 审计，`targetType` 为 `ToolCategory` / `ToolSite`。

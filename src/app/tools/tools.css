@@ -313,6 +313,7 @@
 
 .tp-group__head {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
@@ -321,6 +322,8 @@
 
 .tp-group__name {
   margin: 0;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
   font-size: 14px;
   font-weight: 700;
   color: var(--tp-ink);
@@ -335,6 +338,8 @@
 }
 
 .tp-group__en {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
   font-family: var(--font-mono, ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace);
   font-size: 10px;
   letter-spacing: 0.18em;

@@ -186,4 +186,31 @@ test("工具导航的权限、并发去重、排序和软删除", { skip: !run }
     }),
     1,
   );
+
+  // 内置分类的 code 与按名称生成的 code 不同：删掉后用原名重建，应按名称找回原 ID / code。
+  const legacy = await categories.create({ name: `${prefix} 旧码`, code: "LEGACY_TC" }, actor);
+  await categories.remove(legacy.id, actor);
+  const legacyRevived = await categories.create({ name: `${prefix} 旧码` }, actor);
+  assert.equal(legacyRevived.id, legacy.id);
+  assert.equal(legacyRevived.code, "LEGACY_TC");
+
+  // 网址重复判定区分路径大小写：列排序规则是 ci，不能让 /Guide 与 /guide 互相占用。
+  const caseCategory = await categories.create({ name: `${prefix} 大小写` }, actor);
+  const guideUpper = await sites.create(
+    { categoryId: caseCategory.id, name: "Guide", url: "https://example.com/Guide" },
+    actor,
+  );
+  const guideLower = await sites.create(
+    { categoryId: caseCategory.id, name: "guide", url: "https://example.com/guide" },
+    actor,
+  );
+  assert.equal(guideUpper.url, "https://example.com/Guide");
+  assert.equal(guideLower.url, "https://example.com/guide");
+  await assert.rejects(
+    sites.create(
+      { categoryId: caseCategory.id, name: "Guide again", url: "https://example.com/Guide" },
+      actor,
+    ),
+    { code: "TOOL_SITE_CONFLICT" },
+  );
 });

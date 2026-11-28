@@ -878,6 +878,7 @@ export const adminCopy = {
       created: "网站已添加",
       conflict: "该分类下已经收录了这个网址",
       noCategory: "还没有分类，请先新增一个分类",
+      categoryInvalid: "该分类已被删除，请重新选择",
     },
     editTitle: "编辑网站",
     saved: "网站已更新",

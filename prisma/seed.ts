@@ -347,12 +347,18 @@ async function main(): Promise<void> {
           WHERE id = ${categoryId} AND deleted_at IS NULL FOR UPDATE`;
           if (categories.length === 0) return;
           // `id` 覆盖内置行（即使它已被软删，也不复活）；同分组同 URL 的任何行都算已收录，
-          // 避免管理员删掉自建网址后重新 seed 又把它加回来。
-          const existing = await tx.toolSite.findFirst({
-            where: { OR: [{ id }, { categoryId, url }] },
+          // 避免管理员删掉自建网址后重新 seed 又把它加回来。URL 在 JS 里精确比较：
+          // 列是 ci 排序规则，直接把 `=` 交给数据库会把 /Guide 与 /guide 当成同一条。
+          const existingById = await tx.toolSite.findFirst({
+            where: { id },
             select: { id: true },
           });
-          if (existing) return;
+          if (existingById) return;
+          const sameCategory = await tx.toolSite.findMany({
+            where: { categoryId },
+            select: { url: true },
+          });
+          if (sameCategory.some((row) => row.url === url)) return;
           const max = await tx.toolSite.aggregate({
             where: { categoryId, deletedAt: null },
             _max: { sortOrder: true },
