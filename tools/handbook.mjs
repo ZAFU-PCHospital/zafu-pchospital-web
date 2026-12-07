@@ -6,9 +6,55 @@ import { fileURLToPath } from "node:url";
 const returnMarker = 'data-pc-hospital-return="true"';
 const bootstrapMarker = 'data-pc-hospital-theme-bootstrap="true"';
 const fontMarker = 'data-pc-hospital-font="true"';
+const sidebarMarker = 'data-pc-hospital-sidebar="true"';
 const returnLink =
   `<a href="/tools" class="pc-hospital-return" title="返回电脑医院官网" ${returnMarker}>` +
   `<span aria-hidden="true">←</span><span>电脑医院官网</span></a>`;
+// mdBook 0.5 在 <620px 打开目录时会把整个菜单栏随页面右移，只留 20vw 的条带；
+// 返回按钮排在目录按钮之前，会把本已贴近屏幕边缘的目录按钮再向右推到屏幕外，
+// 所以窄屏展开时让位，并提供侧栏内关闭按钮与点空白关闭（backdrop 同时接管条带点击）。
+const sidebarStyle =
+  `<style ${sidebarMarker}>` +
+  ".pc-handbook-sidebar-close,.pc-handbook-sidebar-backdrop{display:none;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;user-select:none}" +
+  "@media only screen and (max-width:619.98px){" +
+  "#mdbook-sidebar-toggle-anchor:checked~.page-wrapper .pc-hospital-return{display:none}" +
+  "#mdbook-sidebar-toggle-anchor:checked~.sidebar .pc-handbook-sidebar-close{display:inline-flex;position:absolute;inset-block-start:8px;inset-inline-end:8px;z-index:3;align-items:center;justify-content:center;width:44px;height:44px;border:1px solid var(--pc-line);border-radius:var(--pc-radius);background:var(--pc-surface-1);color:var(--pc-ink-2);cursor:pointer}" +
+  "#mdbook-sidebar-toggle-anchor:checked~.sidebar .pc-handbook-sidebar-close:hover{color:var(--pc-accent);border-color:var(--pc-accent)}" +
+  "#mdbook-sidebar-toggle-anchor:checked~.sidebar .pc-handbook-sidebar-close:focus-visible{outline:2px solid var(--pc-accent);outline-offset:2px}" +
+  "#mdbook-sidebar-toggle-anchor:checked~.sidebar .pc-handbook-sidebar-close svg{width:16px;height:16px;fill:currentColor}" +
+  "#mdbook-sidebar-toggle-anchor:checked~.pc-handbook-sidebar-backdrop{display:block;position:fixed;inset-block:0;inset-inline-start:calc(var(--sidebar-width) + var(--sidebar-resize-indicator-width));inset-inline-end:0;z-index:200;cursor:pointer;touch-action:none;overscroll-behavior:contain}" +
+  "#mdbook-sidebar .sidebar-scrollbox{padding-block-start:64px}" +
+  "html:not(.js) .sidebar-iframe-outer{inset-block-start:56px}" +
+  "}" +
+  "</style>";
+const sidebarClose =
+  `<label for="mdbook-sidebar-toggle-anchor" class="pc-handbook-sidebar-close" role="button" aria-label="关闭目录" tabindex="0" ${sidebarMarker}>` +
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512" aria-hidden="true"><path d="M342.6 150.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0L192 210.7 86.6 105.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3L146.7 256 41.4 361.4c-12.5 12.5-12.5 32.8 0 45.3s32.8 12.5 45.3 0L192 301.3l105.4 105.4c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L237.3 256l105.3-105.4z"/></svg></label>`;
+const sidebarBackdrop = `<label for="mdbook-sidebar-toggle-anchor" class="pc-handbook-sidebar-backdrop" aria-hidden="true" ${sidebarMarker}></label>`;
+// 补键盘路径：目录按钮与关闭按钮支持 Enter/空格，Esc 收起并把焦点还给目录按钮。
+const sidebarScript =
+  `<script ${sidebarMarker}>(function(){` +
+  `var panel=document.getElementById("mdbook-sidebar-toggle-anchor");` +
+  `var toggle=document.getElementById("mdbook-sidebar-toggle");` +
+  `if(!panel)return;` +
+  `if(toggle){if(!toggle.hasAttribute("tabindex"))toggle.setAttribute("tabindex","0");if(!toggle.hasAttribute("role"))toggle.setAttribute("role","button")}` +
+  `function isPhone(){return window.matchMedia&&window.matchMedia("(max-width:619.98px)").matches}` +
+  `function focusToggle(){if(toggle)toggle.focus({preventScroll:true})}` +
+  `function close(){if(!panel.checked||!isPhone())return;panel.click();focusToggle()}` +
+  `document.addEventListener("keydown",function(e){` +
+  `var t=e.target;` +
+  `if(e.key==="Escape"){close();return}` +
+  `if(e.key!=="Enter"&&e.key!==" ")return;` +
+  `if(!t||!t.closest)return;` +
+  `if(t.closest(".pc-handbook-sidebar-close")){e.preventDefault();close();return}` +
+  `if(toggle&&t.closest("#mdbook-sidebar-toggle")){e.preventDefault();toggle.click()}` +
+  `});` +
+  `document.addEventListener("click",function(e){` +
+  `var t=e.target;` +
+  `if(!t||!t.closest||!panel.checked||!isPhone())return;` +
+  `if(t.closest(".pc-handbook-sidebar-close")||t.closest(".pc-handbook-sidebar-backdrop"))focusToggle()` +
+  `});` +
+  `})();</script>`;
 const siteFont = `<style ${fontMarker}>@font-face{font-family:Archivo;src:url("/fonts/archivo-latin-wdth.woff2") format("woff2-variations");font-weight:100 900;font-stretch:62% 125%;font-style:normal;font-display:swap}</style>`;
 // 与官网保持同一解析顺序：显式偏好 → 系统偏好 → 正常模式。
 const themeBootstrap = `<script ${bootstrapMarker}>(function(){try{var k="zafu-pchospital:theme-mode",m=localStorage.getItem(k);if(m!=="dark"&&m!=="normal"){m=window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"normal"}localStorage.setItem("mdbook-theme",m==="dark"?"coal":"light")}catch(e){}})();</script>`;
@@ -66,7 +112,9 @@ export function validateHandbook(directory, requireCustomization = false) {
     }
     if (
       requireCustomization &&
-      ![returnMarker, bootstrapMarker, fontMarker].every((marker) => html.includes(marker))
+      ![returnMarker, bootstrapMarker, fontMarker, sidebarMarker].every((marker) =>
+        html.includes(marker),
+      )
     ) {
       throw new Error(`文档 HTML 缺少官网定制：${path.relative(root, htmlPath)}`);
     }
@@ -84,9 +132,11 @@ export function customizeHandbook(directory) {
   for (const filename of walkFiles(directory).filter((file) => file.endsWith(".html"))) {
     if (path.resolve(filename) === path.resolve(directory, "toc.html")) continue;
     let html = readFileSync(filename, "utf8");
+    const needsSidebar = !html.includes(sidebarMarker);
     const head = [
       !html.includes(bootstrapMarker) ? themeBootstrap : "",
       !html.includes(fontMarker) ? siteFont : "",
+      needsSidebar ? sidebarStyle : "",
     ].join("");
     if (head) {
       if (!html.includes("<!-- Custom HTML head -->"))
@@ -97,6 +147,19 @@ export function customizeHandbook(directory) {
       if (!html.includes('<div class="left-buttons">'))
         throw new Error(`缺少 mdBook 导航插入点：${filename}`);
       html = html.replace('<div class="left-buttons">', `<div class="left-buttons">${returnLink}`);
+    }
+    if (needsSidebar) {
+      if (!/<nav id="mdbook-sidebar"[^>]*>/.test(html))
+        throw new Error(`缺少 mdBook 0.5 侧栏结构（#mdbook-sidebar）：${filename}`);
+      if (!/<input type="checkbox" id="mdbook-sidebar-toggle-anchor"[^>]*>/.test(html))
+        throw new Error(`缺少 mdBook 0.5 侧栏开关（#mdbook-sidebar-toggle-anchor）：${filename}`);
+      if (!html.includes("</body>")) throw new Error(`缺少 mdBook 页面结尾：${filename}`);
+      html = html.replace(/<nav id="mdbook-sidebar"[^>]*>/, (match) => `${match}${sidebarClose}`);
+      html = html.replace(
+        /<input type="checkbox" id="mdbook-sidebar-toggle-anchor"[^>]*>/,
+        (match) => `${match}${sidebarBackdrop}`,
+      );
+      html = html.replace("</body>", `${sidebarScript}</body>`);
     }
     writeFileSync(filename, html);
   }

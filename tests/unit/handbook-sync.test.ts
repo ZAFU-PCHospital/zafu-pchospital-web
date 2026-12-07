@@ -33,7 +33,7 @@ function fixture() {
   writeFileSync(path.join(root, "theme/pc-hospital-new.js"), "/* custom js */");
   writeFileSync(path.join(root, "searchindex-new.js"), "/* new search index */");
   const html = (prefix: string) =>
-    `<html><head><!-- Custom HTML head --><link rel="stylesheet" href="${prefix}theme/pc-hospital-new.css"><script>window.path_to_searchindex_js="${prefix}searchindex-new.js";</script></head><body><div class="left-buttons"></div><script src="${prefix}theme/pc-hospital-new.js"></script></body></html>`;
+    `<html><head><!-- Custom HTML head --><link rel="stylesheet" href="${prefix}theme/pc-hospital-new.css"><script>window.path_to_searchindex_js="${prefix}searchindex-new.js";</script></head><body><input type="checkbox" id="mdbook-sidebar-toggle-anchor" class="hidden"><nav id="mdbook-sidebar" class="sidebar"><mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox></nav><div class="left-buttons"></div><script src="${prefix}theme/pc-hospital-new.js"></script></body></html>`;
   writeFileSync(path.join(root, "index.html"), html(""));
   writeFileSync(path.join(root, "Manual/Workflow.html"), html("../"));
   writeFileSync(path.join(root, "toc.html"), "<html><body>sidebar iframe</body></html>");
@@ -49,6 +49,19 @@ test("同步与本地构建共用定制，嵌套页面正确且重复执行幂�
     assert.match(html, /data-pc-hospital-theme-bootstrap="true"/);
     assert.match(html, /data-pc-hospital-return="true"/);
     assert.match(html, /data-pc-hospital-font="true"/);
+    assert.match(html, /data-pc-hospital-sidebar="true"/);
+    assert.match(html, /<nav id="mdbook-sidebar"[^>]*><label[^>]*pc-handbook-sidebar-close/);
+    assert.match(
+      html,
+      /<input type="checkbox" id="mdbook-sidebar-toggle-anchor"[^>]*><label[^>]*pc-handbook-sidebar-backdrop/,
+    );
+    assert.ok(html.indexOf("pc-handbook-sidebar-backdrop") < html.indexOf("</body>"));
+    assert.equal(html.split('data-pc-hospital-sidebar="true"').length - 1, 4);
+    const sidebarScript = html.match(
+      /<script data-pc-hospital-sidebar="true">([\s\S]*?)<\/script>/,
+    )?.[1];
+    assert.ok(sidebarScript);
+    assert.doesNotThrow(() => new Function(sidebarScript));
     assert.ok(
       html.indexOf("data-pc-hospital-theme-bootstrap") <
         html.indexOf('src="../theme/pc-hospital-new.js"'),
