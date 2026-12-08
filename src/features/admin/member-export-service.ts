@@ -53,7 +53,7 @@ export const memberExportService: MemberExportServiceContract = {
     requirePermission(actor, "data:export");
     if (format !== "CSV" && format !== "XLSX")
       throw new AppError("EXPORT_FORMAT_INVALID", "导出格式只支持 csv 或 xlsx");
-    const members = await memberRepository.exportRows(input);
+    const members = await memberRepository.exportRows(input, format);
     const rows: MemberExportRow[] = members.map((member) => ({
       realName: member.realName,
       nickname: member.nickname ?? "",

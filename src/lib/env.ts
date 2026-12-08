@@ -8,6 +8,38 @@ const REQUIRED_SERVER_ENV = [
   "PII_AUDIT_PEPPER",
 ] as const;
 
+/** 生产进程启动校验；只读配置，不建立数据库连接，也不要求构建机持有生产凭据。 */
+export function validateProductionEnv(env: NodeJS.ProcessEnv = process.env): void {
+  if (env.NODE_ENV !== "production") return;
+  const missing = [...REQUIRED_SERVER_ENV, "APP_BASE_URL", "RECRUITMENT_CYCLE"].filter(
+    (name) => !env[name]?.trim(),
+  );
+  if (missing.length) throw new AppError("INTERNAL_ERROR", `启动配置缺失：${missing.join(", ")}`);
+  let base: URL;
+  try {
+    base = new URL(env.APP_BASE_URL!);
+  } catch {
+    throw new AppError("INTERNAL_ERROR", "启动配置 APP_BASE_URL 必须是有效的 HTTPS 站点地址");
+  }
+  const host = base.hostname.toLowerCase();
+  if (
+    base.protocol !== "https:" ||
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host === "[::1]" ||
+    host === "0.0.0.0" ||
+    host.startsWith("127.") ||
+    base.username ||
+    base.password ||
+    base.pathname !== "/" ||
+    base.search ||
+    base.hash
+  )
+    throw new AppError("INTERNAL_ERROR", "启动配置 APP_BASE_URL 必须是非本机的 HTTPS 站点源地址");
+  if (env.RECRUITMENT_CYCLE!.trim() === "configure-before-opening")
+    throw new AppError("INTERNAL_ERROR", "启动配置 RECRUITMENT_CYCLE 必须填写实际招募批次");
+}
+
 export type ServerEnv = Record<(typeof REQUIRED_SERVER_ENV)[number], string> & {
   APP_BASE_URL: string;
   /** 邮件功能总开关，默认 false：未启用不影响应用启动。 */

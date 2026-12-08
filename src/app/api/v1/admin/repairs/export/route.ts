@@ -1,3 +1,4 @@
+import { withExportSlot } from "@/features/admin/export-admission";
 import { repairExportService } from "@/features/admin/repair-export-service";
 import { repairListInput } from "@/features/repairs/repair-http";
 import { AppError } from "@/lib/api/errors";
@@ -23,22 +24,24 @@ export async function GET(request: Request) {
       throw new AppError("EXPORT_FORMAT_INVALID", "导出格式只支持 csv 或 xlsx");
     // 分页参数对导出没有意义：用筛选解析器但固定 1/1，避免 pageSize 上限干扰。
     const filter = repairListInput(params, 1, 1);
-    const result = await repairExportService.export(
-      {
-        sort: filter.sort,
-        filters: filter.filters,
-        memberId: filter.memberId,
-        categoryId: filter.categoryId,
-        status: filter.status,
-        result: filter.result,
-        repairDateFrom: filter.repairDateFrom,
-        repairDateTo: filter.repairDateTo,
-        isDifficult: filter.isDifficult,
-        isTypical: filter.isTypical,
-        query: filter.query,
-      },
-      raw as Format,
-      actor,
+    const result = await withExportSlot(actor, request.signal, () =>
+      repairExportService.export(
+        {
+          sort: filter.sort,
+          filters: filter.filters,
+          memberId: filter.memberId,
+          categoryId: filter.categoryId,
+          status: filter.status,
+          result: filter.result,
+          repairDateFrom: filter.repairDateFrom,
+          repairDateTo: filter.repairDateTo,
+          isDifficult: filter.isDifficult,
+          isTypical: filter.isTypical,
+          query: filter.query,
+        },
+        raw as Format,
+        actor,
+      ),
     );
     return new Response(result.body, {
       status: 200,

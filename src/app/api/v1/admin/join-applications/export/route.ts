@@ -1,3 +1,4 @@
+import { withExportSlot } from "@/features/admin/export-admission";
 import { tableQueryInput } from "@/features/admin/table-http";
 import { queryOneOf, queryString } from "@/features/admin/admin-http";
 import { joinApplicationExportService } from "@/features/admin/join-application-export-service";
@@ -26,18 +27,20 @@ export async function GET(request: Request) {
     if (!(ExportFormat as readonly string[]).includes(raw)) {
       throw new AppError("EXPORT_FORMAT_INVALID", "导出格式只支持 csv 或 xlsx");
     }
-    const result = await joinApplicationExportService.export(
-      {
-        ...tableQueryInput(params, "join-applications"),
-        recruitmentCycle: queryString(params, "recruitmentCycle"),
-        status: queryOneOf(params, "status", JoinApplicationStatus),
-        provisionStatus: queryOneOf(params, "provisionStatus", ProvisionStatus),
-        submittedFrom: queryString(params, "submittedFrom"),
-        submittedTo: queryString(params, "submittedTo"),
-        query: queryString(params, "query"),
-      },
-      raw as Format,
-      actor,
+    const result = await withExportSlot(actor, request.signal, () =>
+      joinApplicationExportService.export(
+        {
+          ...tableQueryInput(params, "join-applications"),
+          recruitmentCycle: queryString(params, "recruitmentCycle"),
+          status: queryOneOf(params, "status", JoinApplicationStatus),
+          provisionStatus: queryOneOf(params, "provisionStatus", ProvisionStatus),
+          submittedFrom: queryString(params, "submittedFrom"),
+          submittedTo: queryString(params, "submittedTo"),
+          query: queryString(params, "query"),
+        },
+        raw as Format,
+        actor,
+      ),
     );
     return new Response(result.body, {
       status: 200,

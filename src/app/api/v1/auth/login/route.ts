@@ -2,6 +2,8 @@ import { authService } from "@/features/auth/auth-service";
 import { apiFailure, apiSuccess } from "@/lib/api/response";
 import { getRequestId } from "@/lib/api/request-id";
 import { AppError } from "@/lib/api/errors";
+import { clientIp } from "@/lib/api/client-ip";
+import { enforceRateLimit } from "@/lib/api/rate-limit";
 import { resolveAccountAccess } from "@/lib/auth/account-access";
 import { assertSameOrigin, requestContext, sessionCookie } from "@/lib/auth/request";
 
@@ -10,6 +12,9 @@ export async function POST(request: Request) {
   const requestId = getRequestId(request.headers);
   try {
     assertSameOrigin(request);
+    // 与 nginx auth zone 同为 60 次/分钟/IP，不再叠加更低的校园 NAT 配额。
+    // 解析正文前计数，随机 QQ 与非法 JSON 也消耗同一个 IP 桶。
+    enforceRateLimit(`login:ip:${clientIp(request)}`, 60, 60_000);
     const body = (await request.json()) as Record<string, unknown>;
     if (body.rememberMe !== undefined && typeof body.rememberMe !== "boolean")
       throw new AppError("VALIDATION_FAILED", "rememberMe 必须为布尔值");

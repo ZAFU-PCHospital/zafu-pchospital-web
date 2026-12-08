@@ -371,7 +371,7 @@ export const adminCopy = {
     /** 列表顶栏右侧的总数。 */
     count: "共 {count} 名成员",
     export: {
-      note: `最多 ${EXPORT_MAX_ROWS} 条，QQ 与手机号脱敏，不含邮箱`,
+      note: `CSV ${EXPORT_MAX_ROWS.CSV} 条 / Excel ${EXPORT_MAX_ROWS.XLSX} 条，QQ 与手机号脱敏，不含邮箱`,
       columns: {
         approvedRepairCount: "已通过维修次数",
         approvedRepairMinutes: "维修总时长（分钟）",
@@ -776,7 +776,7 @@ export const adminCopy = {
       xlsx: "Excel（.xlsx）",
     },
     submit: "导出",
-    note: `最多导出 ${EXPORT_MAX_ROWS} 条，超出时请缩小筛选范围`,
+    note: `CSV ${EXPORT_MAX_ROWS.CSV} 条 / Excel ${EXPORT_MAX_ROWS.XLSX} 条，超出时请缩小筛选范围`,
     done: "已开始下载，共 {count} 条记录",
     /* 导出前统计匹配条数；无结果时不生成文件，并显示当前筛选条件。 */
     preview: {
@@ -1071,7 +1071,7 @@ export const adminCopy = {
       retryUnavailable: "只有失败的发放任务可以重试",
     },
     export: {
-      note: `最多 ${EXPORT_MAX_ROWS} 条，含完整 QQ 与手机号，请妥善保管`,
+      note: `CSV ${EXPORT_MAX_ROWS.CSV} 条 / Excel ${EXPORT_MAX_ROWS.XLSX} 条，含完整 QQ 与手机号，请妥善保管`,
       csv: "导出 CSV",
       xlsx: "导出 Excel",
       done: "已开始下载，共 {count} 条报名记录",

@@ -1,7 +1,7 @@
+import { assertExportRowLimit, exportRowLimit } from "@/lib/export-policy";
 import { auditTableQuery } from "@/lib/table/audit-query";
 import { joinApplicationStatusLabels, provisionStatusLabels } from "@/config/admin";
 import { joinQueryIds } from "@/features/recruitment/join-application-query";
-import { AppError } from "@/lib/api/errors";
 import { appendAuditLog } from "@/lib/audit/audit-service";
 import { requirePermission } from "@/lib/auth/permissions";
 import { getDb } from "@/lib/db/client";
@@ -9,7 +9,6 @@ import { inSerializableTransaction } from "@/lib/db/transaction";
 import { toCsvWith, type ExportColumn } from "./export-csv";
 import { toXlsxWith } from "./export-xlsx";
 import {
-  EXPORT_MAX_ROWS,
   type AuthorizedActor,
   type ExportFormat,
   type JoinApplicationExportInput,
@@ -75,7 +74,7 @@ export const joinApplicationExportService: JoinApplicationExportServiceContract 
     actor: AuthorizedActor,
   ): Promise<JoinApplicationExportResult> {
     requirePermission(actor, "data:export");
-    const rows = await loadRows(input);
+    const rows = await loadRows(input, format);
     const body =
       format === "CSV"
         ? toCsvWith(APPLICATION_EXPORT_COLUMNS, rows)
@@ -113,13 +112,13 @@ export const joinApplicationExportService: JoinApplicationExportServiceContract 
   },
 };
 
-async function loadRows(input: JoinApplicationExportInput): Promise<JoinApplicationExportRow[]> {
-  const ids = await joinQueryIds(input, EXPORT_MAX_ROWS + 1);
-  if (ids.length > EXPORT_MAX_ROWS)
-    throw new AppError(
-      "EXPORT_ROW_LIMIT_EXCEEDED",
-      `导出行数超过上限 ${EXPORT_MAX_ROWS} 条，请缩小筛选范围后重试`,
-    );
+async function loadRows(
+  input: JoinApplicationExportInput,
+  format: ExportFormat,
+): Promise<JoinApplicationExportRow[]> {
+  const maxRows = exportRowLimit(format);
+  const ids = await joinQueryIds(input, maxRows + 1);
+  assertExportRowLimit(ids.length, format);
   const found = await getDb().joinApplication.findMany({
     where: { id: { in: ids.map((row) => row.id) }, deletedAt: null },
     select: {
@@ -138,19 +137,14 @@ async function loadRows(input: JoinApplicationExportInput): Promise<JoinApplicat
       lastReviewedAt: true,
     },
     // 多取一行判断是否超限，避免额外一次 count。
-    take: EXPORT_MAX_ROWS + 1,
+    take: maxRows + 1,
   });
   const byId = new Map(found.map((row) => [row.id, row]));
   const records = ids.flatMap((row) => {
     const record = byId.get(row.id);
     return record ? [record] : [];
   });
-  if (records.length > EXPORT_MAX_ROWS) {
-    throw new AppError(
-      "EXPORT_ROW_LIMIT_EXCEEDED",
-      `导出行数超过上限 ${EXPORT_MAX_ROWS} 条，请缩小筛选范围后重试`,
-    );
-  }
+  assertExportRowLimit(records.length, format);
   return records.map((record) => ({
     ticketNo: record.ticketNo,
     recruitmentCycle: record.recruitmentCycle,

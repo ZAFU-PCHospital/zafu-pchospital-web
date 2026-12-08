@@ -154,6 +154,14 @@ jobs:
       # 生产服务冒烟：证明"部署出去的产物"真的能访问到站内文档，
       # 而不只是磁盘上有文件。这类问题（构建成功但 URL 404）正是本次要防的。
       - name: 冒烟测试（生产服务访问站内文档）
+        # 仅供 CI 启动校验使用；数据库不可用时公开页面沿用既有降级。
+        env:
+          DATABASE_URL: mysql://ci:ci@127.0.0.1:1/pchospital_ci
+          AUTH_SECRET: ci-only-auth-secret-at-least-32-bytes
+          INVITE_CODE_PEPPER: ci-only-invite-pepper-at-least-32-bytes
+          PII_AUDIT_PEPPER: ci-only-audit-pepper-at-least-32-bytes
+          APP_BASE_URL: https://pchospital-ci.invalid
+          RECRUITMENT_CYCLE: ci-smoke
         run: |
           set -euo pipefail
           pnpm start --port 3311 > /tmp/next-start.log 2>&1 &

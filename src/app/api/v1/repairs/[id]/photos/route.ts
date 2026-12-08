@@ -1,4 +1,5 @@
 import { repairPhotoUploadGate } from "@/features/repairs/repair-photo-admission";
+import { assertPhotoRequestSize } from "@/features/repairs/repair-photo-request";
 import { idempotencyKey } from "@/features/repairs/repair-http";
 import { repairPhotoService } from "@/features/repairs/repair-photo-service";
 import { apiFailure, apiSuccess } from "@/lib/api/response";
@@ -10,6 +11,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   try {
     assertSameOrigin(request);
     const { actor } = await authenticateRequest(request, requestId);
+    assertPhotoRequestSize(request);
     // 先取上传名额再读 multipart：排队请求不应先把整批文件缓存进内存。
     const releaseUpload = await repairPhotoUploadGate.acquire(request.signal);
     try {

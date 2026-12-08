@@ -238,5 +238,6 @@ export class AppError extends Error {
 
 export function toPublicError(error: unknown): AppError {
   if (error instanceof AppError) return error;
+  if (error instanceof SyntaxError) return new AppError("VALIDATION_FAILED", "请求 JSON 格式无效");
   return new AppError("INTERNAL_ERROR", "服务暂时不可用，请稍后重试");
 }

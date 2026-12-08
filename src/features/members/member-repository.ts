@@ -1,3 +1,4 @@
+import { assertExportRowLimit, exportRowLimit } from "@/lib/export-policy";
 import { checkedGroup, groupSummary } from "@/lib/table/group-summary";
 import { TABLE_GROUPS } from "@/features/admin/table-fields";
 import type { TableListExtras } from "@/types/table";
@@ -9,7 +10,7 @@ import { AppError } from "@/lib/api/errors";
 import { getDb } from "@/lib/db/client";
 import { maskEmail, maskPhone, maskQq } from "@/lib/audit/redaction";
 import {
-  EXPORT_MAX_ROWS,
+  type ExportFormat,
   type MemberExportInput,
   type MemberListEntry,
   type MemberListInput,
@@ -128,18 +129,15 @@ export const memberRepository = {
   },
 
   /** 导出读取全量匹配数据；先判超限，再批量读取维修统计，不逐成员查询。 */
-  async exportRows(input: MemberExportInput): Promise<MemberListEntry[]> {
+  async exportRows(input: MemberExportInput, format: ExportFormat): Promise<MemberListEntry[]> {
+    const maxRows = exportRowLimit(format);
     const rows = await getDb().memberProfile.findMany({
       where: memberListWhere(input),
       select: adminProfileSelect,
       orderBy: memberOrderBy(input.sort),
-      take: EXPORT_MAX_ROWS + 1,
+      take: maxRows + 1,
     });
-    if (rows.length > EXPORT_MAX_ROWS)
-      throw new AppError(
-        "EXPORT_ROW_LIMIT_EXCEEDED",
-        `导出行数超过上限 ${EXPORT_MAX_ROWS} 条，请缩小筛选范围后重试`,
-      );
+    assertExportRowLimit(rows.length, format);
     const stats = await approvedRepairStats(rows.map((row) => row.id));
     return rows.map((row) => toEntry(row, stats.get(row.id) ?? { count: 0, minutes: 0 }));
   },

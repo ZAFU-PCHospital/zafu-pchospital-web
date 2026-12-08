@@ -1,3 +1,4 @@
+import { withExportSlot } from "@/features/admin/export-admission";
 import { memberExportService } from "@/features/admin/member-export-service";
 import { memberListInput } from "@/features/members/member-http";
 import { AppError } from "@/lib/api/errors";
@@ -18,16 +19,18 @@ export async function GET(request: Request) {
       throw new AppError("EXPORT_FORMAT_INVALID", "导出格式只支持 csv 或 xlsx");
     // 不受列表分页限制，也不导出统计；其余参数复用列表解析与白名单。
     const input = memberListInput(params, 1, 1);
-    const result = await memberExportService.export(
-      {
-        query: input.query,
-        status: input.status,
-        role: input.role,
-        sort: input.sort,
-        filters: input.filters,
-      },
-      format as Format,
-      actor,
+    const result = await withExportSlot(actor, request.signal, () =>
+      memberExportService.export(
+        {
+          query: input.query,
+          status: input.status,
+          role: input.role,
+          sort: input.sort,
+          filters: input.filters,
+        },
+        format as Format,
+        actor,
+      ),
     );
     return new Response(result.body, {
       headers: {
