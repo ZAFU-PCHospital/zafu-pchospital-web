@@ -36,10 +36,19 @@ pnpm db:seed
 pnpm db:health
 ```
 
-原 Compose 保留端口 `3307:3306` 和卷挂载 `/var/lib/mysql`，WSL 专用文件则绑定
-`127.0.0.1:3307` 并挂载镜像实际的数据目录 `/data/GreatSQL`。服务器若需调整挂载，
-必须另行核对现有数据目录、备份与恢复，不随本地环境配置一起修改。
-示例凭据只允许本地使用；`.env` 不得提交。查看状态：
+`compose.greatsql.yml` 与 `compose.greatsql.wsl.yml` 都固定端口 `3307:3306` 并把卷挂载到
+镜像实际的数据目录 `/data/GreatSQL`（固定镜像的 `@@datadir`）。**任何 compose 的卷目标都必须等于
+`@@datadir`**：挂到其它路径（例如旧文件的 `/var/lib/mysql`）会让卷一直为空、数据只存在容器可写层，
+重建容器即丢库（2026-12-08 生产事故）。
+
+- 旧环境仍是 `/var/lib/mysql` 挂载：先按 [旧挂载处理](database-windows.md#6-旧环境的数据挂载处理)
+  备份与迁移，再重建；直接 `up -d` 会丢容器层数据。
+- 重建数据库容器前后必须检查：
+  - 重建前：`docker inspect <container> --format '{{range .Mounts}}{{.Destination}}{{end}}'`
+    与 `SELECT @@datadir` 一致；确认最近备份 fresh；
+  - 重建后：不要只看 `SELECT 1`/health——核对 `information_schema.tables` 表数与
+    `users`/`repair_records` 行数，并用登录页/登录 API 做一次真实读写验证。
+    示例凭据只允许本地使用；`.env` 不得提交。查看状态：
 
 ```powershell
 docker compose -f compose.greatsql.yml ps
