@@ -41,6 +41,44 @@ async function main(): Promise<void> {
       throw new Error(`发现非 InnoDB 业务表：${JSON.stringify(nonInnoDb)}`);
     }
 
+    // 生产内存参数（issue #412）：只展示并提示明显越界，不作为失败条件——
+    // 本地开发/测试使用默认参数是正常的，判定仍在部署文档与压测里。
+    const tuning = await getDb().$queryRaw<
+      Array<{
+        performanceSchema: number | bigint;
+        maxConnections: number | bigint;
+        bufferPoolBytes: number | bigint;
+        logBufferBytes: number | bigint;
+        threadCacheSize: number | bigint;
+      }>
+    >`
+      SELECT @@performance_schema      AS performanceSchema,
+             @@max_connections         AS maxConnections,
+             @@innodb_buffer_pool_size AS bufferPoolBytes,
+             @@innodb_log_buffer_size  AS logBufferBytes,
+             @@thread_cache_size       AS threadCacheSize
+    `;
+    const tuningRow = tuning[0];
+    if (!tuningRow) throw new Error("无法读取数据库内存参数");
+    const memory = {
+      performanceSchema: Boolean(Number(tuningRow.performanceSchema)),
+      maxConnections: Number(tuningRow.maxConnections),
+      innodbBufferPoolMb: Math.round(Number(tuningRow.bufferPoolBytes) / 1024 / 1024),
+      innodbLogBufferMb: Math.round(Number(tuningRow.logBufferBytes) / 1024 / 1024),
+      threadCacheSize: Number(tuningRow.threadCacheSize),
+    };
+    const warnings: string[] = [];
+    if (memory.maxConnections > 200) {
+      warnings.push(
+        `max_connections=${memory.maxConnections} 对 1.6GB 单机偏大；生产建议 ≤64（见 docs/database.md）`,
+      );
+    }
+    if (memory.innodbBufferPoolMb > 512) {
+      warnings.push(
+        `innodb_buffer_pool_size=${memory.innodbBufferPoolMb}MB 对 1.6GB 单机偏大；生产建议 ≤128MB（见 docs/database.md）`,
+      );
+    }
+
     process.stdout.write(
       `${JSON.stringify({
         ok: true,
@@ -51,6 +89,8 @@ async function main(): Promise<void> {
         timeZone: info.timeZone,
         characterSet: info.characterSet,
         collation: info.collation,
+        memory,
+        warnings,
       })}\n`,
     );
   } finally {

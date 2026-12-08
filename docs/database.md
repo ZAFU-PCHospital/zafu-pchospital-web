@@ -253,3 +253,82 @@ Phase 2 完整部署必须运行 `pnpm build && pnpm start`，浏览器不能直
 评论 / 回复 / 提及及后台管理已下线；通知所有查询和单条 / 全部已读 / 删除操作仅开放 `REPAIR_APPROVED`、`REPAIR_REJECTED`。历史 `MENTIONED` / `REPAIR_COMMENTED` 行保留，不计入分页、未读数或工作台摘要，也不被全读改写。
 
 本轮不修改 Schema / Migration，不清理历史数据。`repair_comments`、`comment_mentions`、`notifications.comment_id` 及 RESTRICT 关联继续存在；#195 的目标接待草稿撤销仍按通知 → 提及 → 回复 → 根评论等原顺序处理历史关联，不扩大清理范围。历史评论审计照常可读。
+
+---
+
+## 生产内存预算（1.6GB 主机，issue #412）
+
+> 适用于 pczafu.cn 的单机生产环境：1613MB RAM + 2G swap，Next（`next start`）与
+> GreatSQL 容器同机，服务器上不构建。2026-12-08 实测：系统 used 1322MB / available 290MB，
+> Next RSS 460MB（MemoryPeak 553MB，Node 默认 heap 上限 831MB），MySQL 容器 343MB。
+
+### 目标
+
+| 组件         | 现状                       | 目标                        |
+| ------------ | -------------------------- | --------------------------- |
+| MySQL 容器   | 343MB                      | ≤220–260MB                  |
+| Next 进程    | 460MB / 峰值 553MB，无上限 | 硬上限 ≤850MB（heap 640MB） |
+| 系统可用内存 | 290MB                      | ≥400MB                      |
+
+### MySQL 参数（容器 `command`）
+
+当前生产已设置 `--performance-schema=OFF --max-connections=100 --innodb-buffer-pool-size=256M`。
+在现有参数基础上调整（`/opt/zafu-pchospital-db` 的 compose，不在本仓库）：
+
+```text
+--innodb-buffer-pool-size=128M     # 库仅 16MB，128M 有 8 倍余量
+--innodb-log-buffer-size=16M
+--max-connections=64               # 应用连接池只有 10
+--thread-cache-size=32
+--tmp-table-size=16M
+--max-heap-table-size=16M
+--sort-buffer-size=1M
+--join-buffer-size=1M
+--read-buffer-size=1M
+--read-rnd-buffer-size=1M
+--slow-query-log=1 --long-query-time=0.2
+# 保持 --performance-schema=OFF（内存大项，生产不需要在线诊断时不要开启）
+```
+
+容器资源限制（compose）：
+
+```yaml
+services:
+  greatsql:
+    mem_limit: 640m
+    memswap_limit: 768m
+    oom_score_adj: -500 # 保护数据库，让 Node 先被 OOM
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+```
+
+应用：
+
+```bash
+# 维护窗口：先确认备份（部署脚本 P4 已有），再 recreate 容器（10–30s 停机）
+cd /opt/zafu-pchospital-db
+docker compose up -d            # 或实际使用的 compose 文件名
+docker stats --no-stream        # 复核 RSS
+docker exec zafu-pchospital-db-greatsql-1 mysql -uroot -p"$GREATSQL_ROOT_PASSWORD" \
+  -e "SELECT @@innodb_buffer_pool_size, @@max_connections, @@performance_schema;"
+```
+
+回滚：恢复原 compose/命令后 `docker compose up -d`；不涉及数据迁移。
+
+### Node 内存上限（systemd drop-in）
+
+安装 `tools/deploy/systemd/zafu-pchospital-web.service.d/10-memory.conf` 到
+`/etc/systemd/system/zafu-pchospital-web.service.d/`，`daemon-reload` 后重启。
+验证：`systemctl show zafu-pchospital-web -p MemoryCurrent,MemoryPeak,MemoryMax`。
+
+### 验证清单
+
+1. `pnpm db:health` 输出新增的 `memory` / `warnings`，确认参数与目标一致；
+2. `free -m` 可用内存 ≥400MB；
+3. 并发 10 × 20s 首页/成员页基准吞吐较改前下降 ≤10%；
+4. 人为先后执行 Excel 导出、照片上传、备份，观察 `dmesg | grep -i oom` 为空、系统不 swap 到卡死；
+5. 回滚演练：删除 drop-in / 恢复 compose 参数，服务恢复且业务无影响。
+
+> 注意：`--max-old-space-size` 只限 V8 old space，`sharp` 解码、Buffer 等 native 内存另算，
+> 因此 `MemoryMax` 要比 heap 上限留约 200MB 余量；`OOMScoreAdjust=300` 让内核优先杀 Node 而非 MySQL。
