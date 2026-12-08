@@ -1333,6 +1333,19 @@ else
   warn "产物里没提取到 chunk 路径，跳过「新构建生效」校验（可核对服务器 .next/BUILD_ID 是否等于 $BUILD_ID）。"
 fi
 
+# 空库 / 数据卷挂错时公开页仍可能是 200，但登录会 P2021 500（2026-12-08 事故）。
+# 无账号时用一次伪造登录探针：401 = 登录服务与节流/身份/审计表可用；
+# 429 = 触发限流（不证明 DB，跳过）；其余（尤其 500）判冒烟失败。
+PROBE_CODE="$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' \
+  -X POST "$BASE_URL/api/v1/auth/login" \
+  -H "Origin: $BASE_URL" -H 'Content-Type: application/json' \
+  --data '{"qq":"10000000000","password":"deploy-smoke-probe"}' || echo 000)"
+case "$PROBE_CODE" in
+  401) ok "登录链路探针 -> 401（DB 表可用）" ;;
+  429) note "登录链路探针 -> 429（触发限流，跳过 DB 表证明）" ;;
+  *) warn "登录链路探针 -> $PROBE_CODE（期望 401；500 常见于空库/表缺失）"; SMOKE_FAIL=1 ;;
+esac
+
 if [ -n "${DEPLOY_SMOKE_QQ:-}" ] && [ -n "${DEPLOY_SMOKE_PASSWORD:-}" ]; then
   say "登录态验证（DEPLOY_SMOKE_QQ 已提供）…"
   CJ="$(mktemp)"

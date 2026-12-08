@@ -46,18 +46,18 @@ description: 把 ZAFU-PCHospital/zafu-pchospital-web 部署到生产站点 pczaf
 
 ## 0. 事实速查（不要在命令里硬编码密码，主机地址也不写进仓库）
 
-| 项           | 值                                                                                                                                                          |
-| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 公网         | https://pczafu.cn（nginx + certbot，反代 127.0.0.1:3311）                                                                                                   |
-| 服务器       | 生产主机（Ubuntu）地址与 SSH 私钥**只走内部运维渠道**：运行时用 `--host` / `DEPLOY_HOST` 与 `--key` / `DEPLOY_SSH_KEY` 传入，**不要提交进仓库**             |
-| 应用         | `/opt/zafu-pchospital-web`（仓库检出，属 `zafu-web`，跟踪 `origin/main`）                                                                                   |
-| 服务         | systemd `zafu-pchospital-web.service`（`User=zafu-web`，`next start -H 127.0.0.1 -p 3311`，`enabled`）                                                      |
-| 数据库       | 容器 `zafu-pchospital-db-greatsql-1`（GreatSQL 8.0.32-27），只监听 `127.0.0.1:3307`，库名 `zafu_pchospital`                                                 |
-| 站内文档     | `/handbook/` 由 nginx 静态服务（不经过 Next）；`docs-sync.timer` 每 2 小时把文档站产物同步进 `public/handbook`（canonical 脚本 `tools/docs-sync/`）         |
-| 密钥位置     | 库：`/opt/zafu-pchospital-db/.env`（600，`GREATSQL_ROOT_PASSWORD` / `GREATSQL_APP_PASSWORD`）；应用：`/opt/zafu-pchospital-web/.env`（640 `root:zafu-web`） |
-| 服务器运行时 | `node` v22.23.2、`pnpm` 12.4.1、`mdbook` v0.5.4（都在 `/usr/local/bin`）                                                                                    |
-| 构建机要求   | Node ≥ 20.19（本仓库 engines）、pnpm（或 `corepack pnpm`）、mdbook v0.5.4、可访问 GitHub 与服务器；本地 `.env`（构建只读，**不连生产库**）                  |
-| 备份         | `/opt/zafu-pchospital-backups/`（700，文件名含提交短 sha）；脚本日志默认 `${TMPDIR:-/tmp}/pczafu-deploy-<时间戳>.log`（运行时会打印路径）                   |
+| 项           | 值                                                                                                                                                              |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 公网         | https://pczafu.cn（nginx + certbot，反代 127.0.0.1:3311）                                                                                                       |
+| 服务器       | 生产主机（Ubuntu）地址与 SSH 私钥**只走内部运维渠道**：运行时用 `--host` / `DEPLOY_HOST` 与 `--key` / `DEPLOY_SSH_KEY` 传入，**不要提交进仓库**                 |
+| 应用         | `/opt/zafu-pchospital-web`（仓库检出，属 `zafu-web`，跟踪 `origin/main`）                                                                                       |
+| 服务         | systemd `zafu-pchospital-web.service`（`User=zafu-web`，`next start -H 127.0.0.1 -p 3311`，`enabled`）                                                          |
+| 数据库       | 容器 `zafu-pchospital-db-greatsql-1`（GreatSQL 8.0.32-27），只监听 `127.0.0.1:3307`，库名 `zafu_pchospital`；镜像 datadir 为 `/data/GreatSQL`，数据卷必须挂这里 |
+| 站内文档     | `/handbook/` 由 nginx 静态服务（不经过 Next）；`docs-sync.timer` 每 2 小时把文档站产物同步进 `public/handbook`（canonical 脚本 `tools/docs-sync/`）             |
+| 密钥位置     | 库：`/opt/zafu-pchospital-db/.env`（600，`GREATSQL_ROOT_PASSWORD` / `GREATSQL_APP_PASSWORD`）；应用：`/opt/zafu-pchospital-web/.env`（640 `root:zafu-web`）     |
+| 服务器运行时 | `node` v22.23.2、`pnpm` 12.4.1、`mdbook` v0.5.4（都在 `/usr/local/bin`）                                                                                        |
+| 构建机要求   | Node ≥ 20.19（本仓库 engines）、pnpm（或 `corepack pnpm`）、mdbook v0.5.4、可访问 GitHub 与服务器；本地 `.env`（构建只读，**不连生产库**）                      |
+| 备份         | `/opt/zafu-pchospital-backups/`（700，文件名含提交短 sha）；脚本日志默认 `${TMPDIR:-/tmp}/pczafu-deploy-<时间戳>.log`（运行时会打印路径）                       |
 
 **任何密钥只从上面两个 `.env` 里 `source` 出来用，不要 echo、不要写进仓库或日志。**
 
@@ -225,6 +225,10 @@ ssh -i "$KEY" "$DEPLOY_HOST" '
 
   （设 `DEPLOY_SMOKE_QQ` / `DEPLOY_SMOKE_PASSWORD` 可让脚本自动做这一步。）
 
+- 脚本 P9 默认还会做一次**伪造登录探针**（无需账号）：合法 JSON 返回 **401** 才说明登录服务与
+  `login_throttles` / 身份 / 审计表可用；500（典型 `P2021 table does not exist`）会直接判冒烟失败。
+  设置 `DEPLOY_SMOKE_QQ` / `DEPLOY_SMOKE_PASSWORD` 时再额外做真实登录。
+
 - 按本次改动补验证：新页面、新 API（**能返回 200 就说明新表真的建出来了**，空表返回 `data:[]`
   也算通过）、菜单入口（点开浮层看条目在不在）。
 - 浏览器验证注意（踩过的坑）：**「从未可见」的无头渲染器里，React 流式页面的选择性 hydration
@@ -265,6 +269,21 @@ ssh -i "$KEY" "$DEPLOY_HOST" '
     P8 未执行、旧 `.next` 与数据库未变、P4 备份已完成；只能由云控制台重启。当前脚本的 P6 已
     先停应用并限内存执行（见 §2 注）；若再次遇到 SSH 失联，先控制台重启，再 `systemctl start
 zafu-pchospital-web` 验证旧版本，最后重跑部署（天然幂等）。
+14. **2026-12-08 事故：数据库数据卷挂错，重建容器丢库**。GreatSQL 镜像的 datadir 是
+    `/data/GreatSQL`，生产 DB compose 却把 `greatsql-data` 挂在 `/var/lib/mysql`，数据只存在
+    容器可写层；17:13 应用 DB 内存配置重建容器后库被初始化为空，登录页面/API 全部
+    `P2021 table does not exist`，公开页却仍是 200。用 P4 的 17:10 备份恢复（43 表、834 条维修
+    记录）并把卷改挂 `/data/GreatSQL` 后恢复。**改 DB compose / 镜像 / 卷，或重建、删除 DB
+    容器前必须先做一次逻辑备份**（P4 备份只覆盖部署流程，不覆盖手工 DB 操作）：
+
+    ```bash
+    set -a; . /opt/zafu-pchospital-db/.env; set +a
+    docker exec -e MYSQL_PWD="$GREATSQL_ROOT_PASSWORD" zafu-pchospital-db-greatsql-1 \
+      mysqldump -uroot --single-transaction --routines --triggers zafu_pchospital \
+      | gzip > /opt/zafu-pchospital-backups/manual-$(date +%Y%m%d-%H%M%S).sql.gz
+    ```
+
+    重建后先确认 `SELECT @@datadir` 为 `/data/GreatSQL/`、卷内确有文件，再恢复并核对行数。
 
 ## 9. 站内文档与 docs-sync（与部署的交集）
 

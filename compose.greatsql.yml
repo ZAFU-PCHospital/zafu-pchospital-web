@@ -21,7 +21,10 @@ services:
     ports:
       - "3307:3306"
     volumes:
-      - greatsql-data:/var/lib/mysql
+      # GreatSQL 固定镜像的 datadir 是 /data/GreatSQL，不是 /var/lib/mysql。
+      # 挂错时数据只存在容器可写层，任何 recreate/rm 都会丢库（2026-12-08 生产事故）。
+      # 已有旧容器/旧挂载的数据也在可写层：本地旧环境先按 docs/database-windows.md §6 备份迁移。
+      - greatsql-data:/data/GreatSQL
     healthcheck:
       test:
         ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_ROOT_PASSWORD mysql -h 127.0.0.1 -uroot -Nse 'SELECT 1'"]
