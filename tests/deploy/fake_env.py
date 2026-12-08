@@ -265,9 +265,21 @@ def run_pnpm(args):
 
 def run_curl(args):
     positional, options = option_values(
-        args, {"-o", "-w", "-H", "-d", "-c", "--max-time", "--connect-timeout"}
+        args, {"-o", "-w", "-H", "-d", "--data", "-c", "--max-time", "--connect-timeout"}
     )
     url = positional[-1] if positional else ""
+    # deploy-prod.sh P9 的登录链路探针：真实站点对错误凭据返回 401（空库则是 500）。
+    # 测试替身按健康库返回 401，避免把探针当成公开页 200。
+    if (
+        "--data" in options
+        and "/api/v1/auth/login" in url
+        and "deploy-smoke-probe" in options["--data"]
+    ):
+        if "-w" in options:
+            print("401")
+        else:
+            print(json.dumps({"success": False, "error": {"code": "AUTH_INVALID_CREDENTIALS"}}))
+        return 0
     if "-d" in options:
         print(json.dumps({"success": True}))
         return 0
