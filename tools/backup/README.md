@@ -46,24 +46,36 @@ journalctl -u zafu-backup -n 50 --no-pager
 `manifest.txt` 包含表数、INSERT 数、文件 SHA256、git HEAD、BUILD_ID 和磁盘余量；
 `db.sql.gz` 需通过 `gzip -t`。恢复演练建议每月一次，恢复到一个临时库/临时目录，**不要直接覆盖生产**。
 
-## QQ bot 告警交接（bot 管理 agent 负责）
+## 告警交接（issue #413 后）
 
-备份脚本只负责产生状态和调用 hook，不包含 QQ 凭据/发送逻辑。
+备份失败有两条互补路径，都只复用现有 QQ / 运维通知通道，仓库里没有凭据：
 
-- 配置项（`/etc/zafu-backup.conf`，root 600）：
-  - `ALERT_HOOK`：可执行文件的绝对路径；脚本调用时传两个参数：`success|failure`、简短摘要。
-  - `ALERT_ON_SUCCESS=0`：默认只在失败时调用；需要每日成功摘要时设为 1。
+1. **systemd `OnFailure=`（模板已接好，默认）**：`zafu-backup.service` 失败即触发
+   `zafu-alert@zafu-backup.service.service`，由 `tools/ops/zafu-alert.sh` 去重/限频后调用
+   root-only `ALERT_HOOK`。安装与配置见 [tools/ops/README.md](../ops/README.md)。
+   此时 `/etc/zafu-backup.conf` 的 `ALERT_HOOK` **留空**即可，避免同一故障双报。
+2. **脚本内 `ALERT_HOOK`（可选）**：链路更短、能带失败原因。配置项（`/etc/zafu-backup.conf`，root 600）：
+   - `ALERT_HOOK`：可执行文件的绝对路径；脚本调用时传两个参数：`success|failure`、简短摘要。
+     也可指向 `zafu-alert`（它兼容两参数形式，来源记为 `backup`），自动获得去重。
+   - `ALERT_ON_SUCCESS=0`：默认只在失败时调用；需要每日成功摘要时设为 1。若指向 `zafu-alert`，
+     设为 1 只会在「此前失败过」时补恢复通知，正常成功不会每天刷屏。
+   - 两条路径**不要同时启用**，否则同一故障会收到两条。
+
+另外，`tools/ops/healthcheck.sh` 每 5 分钟检查 `/var/lib/zafu-backup/status.json` 是否为
+`success` 且 `finished_at` 在 26 小时内；它对「备份失败了」与「timer 根本没跑」都有效，
+与 `OnFailure` 互补，见[可观测性](../../docs/observability.md#3-生产健康巡检与告警issue-413)。
+
 - 状态文件：`/var/lib/zafu-backup/status.json`，包含 `status`、`finished_at`、`host`、
   `backup_dir`、`disk_free_bytes`、`message`；不含数据库口令或客户数据。
 - 失败退出码非 0；`journalctl -u zafu-backup` 有完整日志。
-- bot agent 的实现要求：
+- 告警 hook 的实现要求：
   1. 用现有 QQ bot 的运维通道发送到固定管理群；token 只放服务器 root-only 文件/环境，不进仓库、日志或聊天。
-  2. hook 读取 `status.json`，消息至少包含：主机、时间、成功/失败、备份目录（失败可省略）、磁盘可用字节；
+  2. 消息至少包含：主机、时间、成功/失败、备份目录（失败可省略）、磁盘可用字节；
      禁止发送 `.env`、连接串、手机号、姓名或请求正文。
-  3. 失败立即发送；成功摘要（若开启）每日一次；对相同失败做去重/限频，避免 QQ 刷屏。
-  4. 安装后先 `zafu-backup` 正常跑一次，再手动执行 hook：
-     `/usr/local/bin/<hook> failure "备份告警联调"`，确认收到消息；把 hook 路径写回 `ALERT_HOOK`。
-  5. 若选择 `OnFailure=` 而不是 hook，必须在 drop-in 中实现同样的脱敏与限频规则，并回写安装说明。
+  3. 失败立即发送；成功摘要（若开启）每日一次；对相同失败做去重/限频，避免 QQ 刷屏
+     （`zafu-alert` 已按来源 + 摘要去重，hook 内不必再实现一遍）。
+  4. 安装后先 `zafu-backup` 正常跑一次，再手动执行
+     `/usr/local/bin/zafu-alert selftest failure "备份告警联调"`，确认收到消息。
 
 ## 恢复
 

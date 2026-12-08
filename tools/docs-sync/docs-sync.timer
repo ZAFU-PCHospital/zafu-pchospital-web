@@ -1,8 +1,10 @@
 [Unit]
-Description=每 30 分钟检查一次文档仓库是否有更新
+Description=每 2 小时检查一次文档仓库是否有更新
 
 [Timer]
-OnCalendar=*:0/30
+# 每 2 小时整点触发；不要写 *:0/120 —— systemd 的分钟字段步进不能超过 59，
+# 该写法无法解析。0/2 是“小时从 0 开始每 2 小时”。
+OnCalendar=*-*-* 0/2:00:00
 RandomizedDelaySec=120
 Persistent=true
 Unit=docs-sync.service

@@ -51,7 +51,7 @@ description: 把 ZAFU-PCHospital/zafu-pchospital-web 部署到生产站点 pczaf
 | 应用 | `/opt/zafu-pchospital-web`（仓库检出，属 `zafu-web`，跟踪 `origin/main`） |
 | 服务 | systemd `zafu-pchospital-web.service`（`User=zafu-web`，`next start -H 127.0.0.1 -p 3311`，`enabled`） |
 | 数据库 | 容器 `zafu-pchospital-db-greatsql-1`（GreatSQL 8.0.32-27），只监听 `127.0.0.1:3307`，库名 `zafu_pchospital` |
-| 站内文档 | `/handbook/` 由 nginx 静态服务（不经过 Next）；`docs-sync.timer` 每 30 分钟把文档站产物同步进 `public/handbook`（canonical 脚本 `tools/docs-sync/`） |
+| 站内文档 | `/handbook/` 由 nginx 静态服务（不经过 Next）；`docs-sync.timer` 每 2 小时把文档站产物同步进 `public/handbook`（canonical 脚本 `tools/docs-sync/`） |
 | 密钥位置 | 库：`/opt/zafu-pchospital-db/.env`（600，`GREATSQL_ROOT_PASSWORD` / `GREATSQL_APP_PASSWORD`）；应用：`/opt/zafu-pchospital-web/.env`（640 `root:zafu-web`） |
 | 服务器运行时 | `node` v22.23.2、`pnpm` 12.4.1、`mdbook` v0.5.4（都在 `/usr/local/bin`） |
 | 构建机要求 | Node ≥ 20.19（本仓库 engines）、pnpm（或 `corepack pnpm`）、mdbook v0.5.4、可访问 GitHub 与服务器；本地 `.env`（构建只读，**不连生产库**） |
@@ -254,7 +254,7 @@ ssh -i "$KEY" "$DEPLOY_HOST" '
 
 ## 9. 站内文档与 docs-sync（与部署的交集）
 
-- `/handbook/` = nginx 静态服务 + `docs-sync.timer` 每 30 分钟同步文档站产物；与部署（换
+- `/handbook/` = nginx 静态服务 + `docs-sync.timer` 每 2 小时同步文档站产物；与部署（换
   `public/handbook`）有低概率竞争 —— 部署脚本在停机阶段会自动停该定时器、收尾时恢复。
 - **文档源必须是最新检出**：显式 `--docs-source` 也会先 `fetch origin main` + `merge --ff-only`；
   更新失败默认中止（防止把旧文档打进产物）。只有明确接受旧快照时才加 `--allow-stale-docs`。

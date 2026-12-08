@@ -1,15 +1,20 @@
-# Example only: replace APPLICATION_USER and node path with the existing app runtime.
+# Example only: replace APPLICATION_USER and WorkingDirectory/EnvironmentFile with the existing app runtime.
+# Node 由 systemd 默认 PATH（含 /usr/local/bin）解析；生产若不在 PATH 再改成绝对路径。
 [Unit]
 Description=PC Hospital application account notification batch
+Documentation=https://github.com/ZAFU-PCHospital/zafu-pchospital-web/blob/main/docs/account-notifications.md
 After=network-online.target
 Wants=network-online.target
+# 失败即告警（DB 不可达、配置缺失等）；普通 SMTP 暂时失败由 worker 自己转 PENDING/UNCERTAIN，
+# 不以非零退出码表达。告警单元与去重规则见 tools/ops/README.md。
+OnFailure=zafu-alert@%n.service
 
 [Service]
 Type=oneshot
 User=APPLICATION_USER
 WorkingDirectory=/opt/zafu-pchospital-web
 EnvironmentFile=/opt/zafu-pchospital-web/.env
-ExecStart=/usr/bin/node --import tsx tools/account-notifications.ts --batch=10
+ExecStart=/usr/bin/env node --import tsx tools/account-notifications.ts --batch=10
 TimeoutStartSec=8min
 TimeoutStopSec=15s
 Restart=no

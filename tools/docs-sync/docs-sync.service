@@ -3,6 +3,8 @@ Description=同步站内文档（ZAFU-PCHospital-Doc gh-pages → public/handboo
 Documentation=https://github.com/ZAFU-PCHospital/zafu-pchospital-web
 After=network-online.target
 Wants=network-online.target
+# 失败即告警；告警单元与去重规则见 tools/ops/README.md。
+OnFailure=zafu-alert@%n.service
 
 [Service]
 Type=oneshot
@@ -13,3 +15,7 @@ Environment=GIT_TERMINAL_PROMPT=0
 ExecStart=/usr/local/bin/docs-sync
 Nice=10
 IOSchedulingClass=idle
+# 单次同步含下载/解包/HTTP 校验，给足 8 分钟；超过视为失败并由 OnFailure 告警。
+TimeoutStartSec=8min
+# 1.6GB 主机上给同步进程一个硬上限，避免 tar/node 峰值挤压 MySQL 与 Next。
+MemoryMax=256M

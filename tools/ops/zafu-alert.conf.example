@@ -1,0 +1,15 @@
+# 安装为 /etc/zafu-alert.conf，权限 600（root 只读）。
+# 本文件会被 zafu-alert 用 bash source；含空格的值必须加引号。
+# 这里只放告警通道的入口路径；token / webhook 等凭据属于 ALERT_HOOK 自己的文件，
+# 绝不写进本仓库、journal、Issue 或群聊。
+
+# 唯一需要外部提供的东西：可执行的告警发送脚本，契约与 tools/backup 一致：
+#   <hook> failure|success <脱敏摘要>
+# 由 bot 管理 agent 安装到 root-only 路径（目录 700、文件 700/600）。
+ALERT_HOOK=/usr/local/bin/zafu-alert-hook
+
+# 同一来源、同一摘要的失败在该窗口内只外发一次；摘要变化或恢复时立即发送。
+ALERT_DEDUP_SECONDS=3600
+
+# 去重/恢复状态目录（首次运行自动创建，root 700）。
+ALERT_STATE_DIR=/var/lib/zafu-alert

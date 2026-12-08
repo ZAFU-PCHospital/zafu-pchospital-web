@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
 # 定时备份：GreatSQL + 上传文件 + 配置。
-# 只做本地备份；保留策略与磁盘闸门在本脚本内，告警通过 ALERT_HOOK 交给外部 QQ bot。
+# 只做本地备份；保留策略与磁盘闸门在本脚本内，失败由 systemd OnFailure（tools/ops）
+# 或本文件的 ALERT_HOOK 交给外部 QQ bot；两者二选一，不要同时启用。
 # 安装/恢复/告警交接见 tools/backup/README.md。
 #
 set -euo pipefail

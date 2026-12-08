@@ -45,19 +45,56 @@ MAIL_ENABLED=false 保留待发任务，不领取、不计发送次数；超时 
 3. 沿用 DATABASE_URL、AUTH_SECRET、INVITE_CODE_PEPPER、PII_AUDIT_PEPPER 及邮件配置 MAIL_ENABLED / SMTP_HOST / SMTP_PORT / SMTP_USER / SMTP_PASSWORD / MAIL_FROM / EMAIL_CODE_PEPPER / EMAIL_DAILY_BUDGET；无需新增环境变量。数据库必须是与网页相同的目标环境。环境文件不得公开或进 Git。
 4. 在部署目录可手动运行 `pnpm email:notify --batch=10`（读取 .env），或环境已注入时 `node --import tsx tools/account-notifications.ts --batch=10`。批次缺省 10、上限 50，执行一次即退出；输出只含统计，不含收件人、密码或原始 SMTP 错误。故障查看受控任务状态 / 审计及运维日志，不开启 SMTP 原始 debug。
 
-## systemd 安装示例
+## systemd 安装步骤（生产尚未安装，issue #413 已确认）
 
-确认代码、依赖、生成客户端、Migration 和 SMTP 配置后，复制 `tools/deploy/systemd/pchospital-account-notifications.service` / `.timer` 到 `/etc/systemd/system/`。修改示例 `APPLICATION_USER`、Node 绝对路径、WorkingDirectory 与 EnvironmentFile 为现有部署值。环境文件须符合 systemd EnvironmentFile 语法，通常形如 `KEY=value`，复杂值需按 systemd 引号规则配置，不能依赖 shell 展开。随后由发布负责人执行：
+2026-12-08 审计发现生产 `systemctl list-timers` 里**没有** `pchospital-account-notifications.timer`，
+而数据库已有 3 条 `PENDING` 任务（`MAIL_ENABLED=true`、`EMAIL_GATE_MODE=all`）。网页只入队、
+不发信，所以 timer 未安装时这些通知会一直停在 `PENDING`。仓库只提供模板，安装与发信验收
+由发布负责人在服务器执行。
+
+确认代码、依赖、生成客户端、Migration 和 SMTP 配置后，复制模板并改成现有部署值：
 
 ```sh
+cd /opt/zafu-pchospital-web
+sudo install -m 644 tools/deploy/systemd/pchospital-account-notifications.service /etc/systemd/system/
+sudo install -m 644 tools/deploy/systemd/pchospital-account-notifications.timer   /etc/systemd/system/
+# 编辑 service：APPLICATION_USER、WorkingDirectory、EnvironmentFile
+# Node 用 /usr/bin/env node 从 systemd 默认 PATH 解析；若生产 Node 不在 PATH，再改成绝对路径
 sudo systemctl daemon-reload
-sudo systemctl enable --now pchospital-account-notifications.timer
-systemctl list-timers pchospital-account-notifications.timer
-systemctl status pchospital-account-notifications.service
-journalctl -u pchospital-account-notifications.service
 ```
 
-timer 每分钟触发；同一 oneshot 尚未完成不会再启动第二份。即便额外手动进程竞争，数据库领取所有权仍保护任务。单批有界，服务超时最多八分钟；租约到期按未知处理，绝不因为重启自动补发可能已提交的邮件。调大批次 / worker 并行不增加共享预算。
+`service` 的 `OnFailure=zafu-alert@%n.service` 依赖 [健康巡检与告警](observability.md#3-生产健康巡检与告警issue-413)
+里的 `zafu-alert@.service` 与 root-only 告警配置；未安装时 systemd 只在主 unit 日志里报找不到
+告警单元，不影响 worker 本身。环境文件须符合 systemd EnvironmentFile 语法，通常形如
+`KEY=value`，复杂值需按 systemd 引号规则配置，不能依赖 shell 展开。
+
+### 安装后先消化现有 PENDING
+
+timer 改为**每 5 分钟**一批（原模板是每分钟；单批 Node 进程峰值约 122 MB，在 1.6 GB 主机上
+降低启动频率可减少与 Next / MySQL 的内存峰值叠加）。`PENDING` 包含正常等待、额度等待与
+明确暂时拒绝后的等待，**不能**把它全部当作必须发完：先手工跑几批，让真正的待发任务进入
+`ACCEPTED` / `FAILED` / `UNCERTAIN`，再交给 timer。
+
+```sh
+# 查状态分布（在应用服务器上，复用数据库容器与 root-only .env；只读，不改数据）
+sudo bash -c 'set -a; . /opt/zafu-pchospital-db/.env; set +a; docker exec -e MYSQL_PWD="$GREATSQL_ROOT_PASSWORD" zafu-pchospital-db-greatsql-1 mysql -uroot zafu_pchospital -e "SELECT status, COUNT(*) FROM account_notifications GROUP BY status;"'
+
+# 立即消化积压：重复手工触发（每次有界 10 条，执行一次即退出）
+sudo systemctl start pchospital-account-notifications.service
+journalctl -u pchospital-account-notifications.service -n 50 --no-pager
+
+# 确认 timer 已安装并会继续消费
+sudo systemctl enable --now pchospital-account-notifications.timer
+systemctl list-timers pchospital-account-notifications.timer
+```
+
+同一 oneshot 尚未完成不会启动第二份；即便额外手动进程竞争，数据库领取所有权仍保护任务。
+单批有界，服务超时最多八分钟；租约到期按未知处理，绝不因为重启自动补发可能已提交的邮件。
+调大批次 / worker 并行不增加共享预算。
+
+> 若负责人确认**不**需要自动发信：不要启用 timer，并在 Issue / 运维记录里明确关闭；
+> 此时 `PENDING` 会保留，健康巡检里的 `pchospital-account-notifications.timer` 检查项也需要
+> 从 `UNITS` 中移除（否则每 5 分钟告警一次）。仓库默认仍按「需要自动发信」安装。
 
 ## 停用与回退
 

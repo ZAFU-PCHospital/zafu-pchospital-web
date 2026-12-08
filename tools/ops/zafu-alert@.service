@@ -1,0 +1,14 @@
+[Unit]
+# 模板单元：由其它 unit 的 OnFailure=zafu-alert@%n.service 触发。
+# %i 是被触发失败的 unit 名（含 .service 后缀），例如 docs-sync.service。
+# 需要先安装 /usr/local/bin/zafu-alert 与 /etc/zafu-alert.conf（见 tools/ops/README.md）。
+# 同一个失败由 zafu-alert 去重/限频，不会每 5 分钟刷屏。
+Description=ZAFU PC Hospital failure alert for %i
+Documentation=file:///opt/zafu-pchospital-web/tools/ops/README.md
+
+[Service]
+Type=oneshot
+User=root
+# 告警脚本自己去重、限频并读取 root-only 通道配置；这里只传来源与摘要。
+ExecStart=/usr/local/bin/zafu-alert "%i" failure "unit %i failed; see journalctl -u %i"
+TimeoutStartSec=30s
