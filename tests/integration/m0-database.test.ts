@@ -732,7 +732,7 @@ dbTest("M2 草稿、照片、提交、审核、可见性与统计形成闭环", 
   });
   assert.equal(content.status, 200);
   assert.equal(content.headers.get("content-type"), "image/webp");
-  assert.equal(content.headers.get("cache-control"), "private, no-cache");
+  assert.equal(content.headers.get("cache-control"), "private, max-age=300");
   const etag = content.headers.get("etag");
   assert.ok(etag);
   const contentMeta = await sharp(Buffer.from(await content.arrayBuffer())).metadata();
@@ -754,6 +754,7 @@ dbTest("M2 草稿、照片、提交、审核、可见性与统计形成闭环", 
     { params: Promise.resolve({ photoId: photo.id }) },
   );
   assert.equal(thumb.status, 200);
+  assert.equal(thumb.headers.get("cache-control"), "private, max-age=3600");
   const thumbMeta = await sharp(Buffer.from(await thumb.arrayBuffer())).metadata();
   assert.equal(thumbMeta.width, 8);
   assert.equal(thumbMeta.height, 8);

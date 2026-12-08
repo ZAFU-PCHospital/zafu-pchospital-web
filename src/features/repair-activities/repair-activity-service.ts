@@ -31,9 +31,11 @@ import {
   type RepairActivityStatus,
 } from "@/features/repair-activities/repair-activity-validation";
 import {
+  assertCustomerBlockInactive,
   assertCustomerNotBlocked,
   syncCustomerForRegistration,
 } from "@/features/repair-activities/repair-activity-customer-service";
+import { normalizeCustomerName } from "@/features/repair-activities/repair-activity-no-show";
 import { pickNonEndedRepairActivitiesForHomePreview } from "@/features/repair-activities/repair-activity-sort";
 import { publicActivitySegmentWheres } from "@/features/repair-activities/repair-activity-public-query";
 import { AppError } from "@/lib/api/errors";
@@ -190,6 +192,74 @@ async function countEffectiveRegistrations(activityId: string): Promise<number> 
   return getDb().repairActivityRegistration.count({
     where: { activityId, ...effectiveStatusFilter },
   });
+}
+
+/**
+ * 报名前的只读预检：活动不存在 / 已结束 / 本设备已报 / 窗口未开始或已截止 / 手机号重复 /
+ * 名额已满都在这里直接失败，不再为了一个必然失败的请求去锁活动行、排队进可串行化事务。
+ *
+ * 预检只读、不产生任何写入；并发下仍以事务内的 `SELECT ... FOR UPDATE` 复核为准，
+ * 它只减少锁竞争，不改变最终判定。
+ */
+async function assertRegistrationFastFail(
+  activityId: string,
+  input: { name: string; phone: string },
+  device: { registrationId: string } | null,
+): Promise<void> {
+  const activity = await getDb().repairActivity.findFirst({
+    where: { id: activityId, deletedAt: null },
+  });
+  if (!activity) throw new AppError("ACTIVITY_NOT_FOUND", "活动不存在");
+  const now = new Date();
+  if (now.getTime() >= activityEndBoundary(activity.activityAt, activity.endsAt).getTime()) {
+    throw new AppError("ACTIVITY_ENDED", "活动已结束");
+  }
+  // 四个判据互不依赖，并发取回减少一次往返；报错顺序仍与事务内口径一致。
+  const [deviceRegistration, effectiveCount, block, duplicate] = await Promise.all([
+    device
+      ? getDb().repairActivityRegistration.findFirst({
+          where: { id: device.registrationId, activityId, deletedAt: null },
+          select: { id: true },
+        })
+      : null,
+    countEffectiveRegistrations(activityId),
+    getDb().repairActivityCustomerBlock.findUnique({
+      where: {
+        nameNormalized_phone: {
+          nameNormalized: normalizeCustomerName(input.name),
+          phone: input.phone,
+        },
+      },
+      select: { blockedUntil: true, liftedAt: true },
+    }),
+    getDb().repairActivityRegistration.findFirst({
+      where: { activityId, phone: input.phone, deletedAt: null },
+      select: { id: true },
+    }),
+  ]);
+  if (deviceRegistration) {
+    throw new AppError(
+      "ACTIVITY_DEVICE_ALREADY_REGISTERED",
+      "本设备已提交过本场报名，请使用「已经报名？」查询，或联系管理员",
+    );
+  }
+  const status = deriveRepairActivityStatus({
+    now,
+    activityAt: activity.activityAt,
+    endsAt: activity.endsAt,
+    signupOpensAt: activity.signupOpensAt,
+    signupClosesAt: activity.signupClosesAt,
+    effectiveRegistrationCount: effectiveCount,
+    capacity: activity.capacity,
+  });
+  if (status === "ENDED") throw new AppError("ACTIVITY_ENDED", "活动已结束");
+  if (status === "UPCOMING") throw new AppError("ACTIVITY_NOT_OPEN", "报名尚未开始");
+  if (status === "CLOSED") throw new AppError("ACTIVITY_NOT_OPEN", "报名已截止");
+  assertCustomerBlockInactive(block, now);
+  if (duplicate) {
+    throw new AppError("ACTIVITY_REGISTRATION_DUPLICATE", "你已报名本场活动，无需重复提交");
+  }
+  if (status === "FULL") throw new AppError("ACTIVITY_FULL", "活动名额已满");
 }
 
 function toPublicView(
@@ -827,10 +897,11 @@ export const repairActivityService = {
     if (input.consentAccepted !== true) {
       throw new AppError("ACTIVITY_CONSENT_REQUIRED", "请先阅读并同意报名须知与免责声明");
     }
-    // 历史 no-show 按需补齐，避免另造定时任务；随后在事务内复核封锁，防止并发人工封禁。
-    await syncCustomerForRegistration(name, phone, activityId);
+    // 常见失败先只读预检：已结束 / 窗口未开或已截止 / 本设备已报 / 手机号重复 / 名额已满
+    // 都不进入行锁事务，避免报名高峰为一个必然失败的请求排队。
+    await assertRegistrationFastFail(activityId, { name, phone }, device);
 
-    return inSerializableTransaction(async (tx) => {
+    const registration = await inSerializableTransaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM repair_activities WHERE id = ${activityId} FOR UPDATE`;
       const activity = await tx.repairActivity.findUnique({ where: { id: activityId } });
       if (!activity || activity.deletedAt) {
@@ -873,6 +944,8 @@ export const repairActivityService = {
       if (status === "CLOSED") {
         throw new AppError("ACTIVITY_NOT_OPEN", "报名已截止");
       }
+      // 事务内复核已落库的封锁（MANUAL 与已补齐的 AUTO）。历史 no-show 的「补齐」移到
+      // 报名成功之后执行，避免它把行锁事务拖长；补齐本身幂等，不在这里重复。
       await assertCustomerNotBlocked(tx, name, phone, now);
       const duplicate = await tx.repairActivityRegistration.findFirst({
         where: { activityId, phone, deletedAt: null },
@@ -923,6 +996,19 @@ export const repairActivityService = {
         createdAt: created.createdAt.toISOString(),
       };
     });
+
+    // 报名成功后再按需补齐本客户的历史 no-show：它只影响后续报名的封锁判定，
+    // 不属于报名的关键路径，失败也不能把已经提交的报名变成错误响应（事件/封锁写入幂等，
+    // 下次报名或管理端打开黑名单时会重试并补审计）。
+    try {
+      await syncCustomerForRegistration(name, phone, activityId);
+    } catch (error) {
+      console.error(
+        `[repair-activities] 报名成功后补齐 no-show 记录失败 activity=${activityId}`,
+        error,
+      );
+    }
+    return registration;
   },
 
   /**

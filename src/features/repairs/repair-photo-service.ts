@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { appendAuditLog } from "@/lib/audit/audit-service";
 import { AppError } from "@/lib/api/errors";
 import { formatBytes } from "@/config/repairs";
@@ -6,6 +6,11 @@ import type { Prisma } from "@/generated/prisma/client";
 import { getDb } from "@/lib/db/client";
 import { inSerializableTransaction } from "@/lib/db/transaction";
 import { assertCanAttachRepairPhotos, assertCanReadRepair } from "./repair-policy";
+import {
+  repairPhotoContentEtag,
+  repairPhotoVariantStorageKeys,
+  type RepairPhotoContentVariant,
+} from "./repair-photo-content";
 import { repairRepository } from "./repair-repository";
 import { timeline } from "./repair-service";
 import {
@@ -263,56 +268,126 @@ export function createRepairPhotoService(storage: RepairPhotoStorage) {
       return view(updated);
     },
 
-    async open(photoId: string, actor: AuthorizedActor, variant: "display" | "thumb" = "display") {
-      const photo = await getDb().repairPhoto.findFirst({
-        where: { id: photoId, deletedAt: null },
-        include: { record: { include: { memberProfile: true } } },
-      });
-      if (!photo || photo.record.deletedAt) throw new AppError("REPAIR_NOT_FOUND", "照片不存在");
-      assertCanReadRepair(actor, photo.record);
-      // 历史照片没有 thumbnailKey；新照片缩略图缺失也回退到展示图，避免 404。
-      const candidates =
-        variant === "thumb"
-          ? [photo.thumbnailKey, photo.storageKey].filter((key): key is string => Boolean(key))
-          : [photo.storageKey];
-      let lastError: unknown;
-      for (const key of candidates) {
-        try {
-          const bytes = await storage.open(key);
-          if (key === photo.storageKey && bytes.byteLength !== photo.sizeBytes)
-            throw new Error("stored photo size mismatch");
-          return {
-            photo,
-            bytes,
-            mimeType: key === photo.storageKey ? photo.mimeType : "image/webp",
-            etag: `"${createHash("sha256")
-              .update(`${Buffer.from(photo.sha256Digest).toString("hex")}:${variant}:${key}`)
-              .digest("hex")}"`,
-          };
-        } catch (error) {
-          lastError = error;
-        }
-      }
-      await inSerializableTransaction((tx) =>
-        appendAuditLog(tx, {
-          actor,
-          actorType: "USER",
-          actorUserId: actor.userId,
-          action: "repair.photo.storage_failed",
-          targetType: "RepairPhoto",
-          targetId: photo.id,
-          result: "FAILURE",
-          errorCode: "REPAIR_PHOTO_STORAGE_FAILED",
-        }),
+    /**
+     * 只读照片元数据并算 ETag：不读盘，供 content 路由先判断 `If-None-Match`。
+     *
+     * 权限校验与 `open()` 相同；命中 304 时整条链路不触碰文件系统。
+     */
+    async describe(
+      photoId: string,
+      actor: AuthorizedActor,
+      variant: RepairPhotoContentVariant = "display",
+    ) {
+      return describePhotoContent(await loadContentPhoto(photoId, actor), variant);
+    },
+
+    /** 按 `describe()` 的结果读盘；文件缺失时回退候选键，最终失败才写存储失败审计。 */
+    async read(descriptor: RepairPhotoContentDescriptor, actor: AuthorizedActor) {
+      return openPhotoContent(storage, actor, descriptor);
+    },
+
+    async open(
+      photoId: string,
+      actor: AuthorizedActor,
+      variant: RepairPhotoContentVariant = "display",
+    ) {
+      return openPhotoContent(
+        storage,
+        actor,
+        describePhotoContent(await loadContentPhoto(photoId, actor), variant),
       );
-      throw new AppError("REPAIR_PHOTO_STORAGE_FAILED", "照片暂时不可读取", {
-        cause: lastError,
-      });
     },
   };
 }
 
 export const repairPhotoService = createRepairPhotoService(localRepairPhotoStorage);
+
+/** 读取照片行并复核可见性（详情 / 通知同一判据），content 的元数据与读盘路径共用。 */
+async function loadContentPhoto(photoId: string, actor: AuthorizedActor) {
+  const photo = await getDb().repairPhoto.findFirst({
+    where: { id: photoId, deletedAt: null },
+    include: { record: { include: { memberProfile: true } } },
+  });
+  if (!photo || photo.record.deletedAt) throw new AppError("REPAIR_NOT_FOUND", "照片不存在");
+  assertCanReadRepair(actor, photo.record);
+  return photo;
+}
+
+type ContentPhoto = Awaited<ReturnType<typeof loadContentPhoto>>;
+
+type RepairPhotoContentDescriptor = {
+  photo: ContentPhoto;
+  variant: RepairPhotoContentVariant;
+  storageKeys: string[];
+  etag: string;
+};
+
+type RepairPhotoContentBytes = {
+  photo: ContentPhoto;
+  bytes: Uint8Array;
+  mimeType: string;
+  etag: string;
+};
+
+/** ETag 只用数据库元数据计算：候选键的第一项就是实际优先读取的文件。 */
+function describePhotoContent(
+  photo: ContentPhoto,
+  variant: RepairPhotoContentVariant,
+): RepairPhotoContentDescriptor {
+  const storageKeys = repairPhotoVariantStorageKeys(photo, variant);
+  return {
+    photo,
+    variant,
+    storageKeys,
+    etag: repairPhotoContentEtag({
+      sha256Digest: photo.sha256Digest,
+      variant,
+      storageKey: storageKeys[0]!,
+    }),
+  };
+}
+
+async function openPhotoContent(
+  storage: RepairPhotoStorage,
+  actor: AuthorizedActor,
+  descriptor: RepairPhotoContentDescriptor,
+): Promise<RepairPhotoContentBytes> {
+  let lastError: unknown;
+  for (const key of descriptor.storageKeys) {
+    try {
+      const bytes = await storage.open(key);
+      if (key === descriptor.photo.storageKey && bytes.byteLength !== descriptor.photo.sizeBytes)
+        throw new Error("stored photo size mismatch");
+      return {
+        photo: descriptor.photo,
+        bytes,
+        mimeType: key === descriptor.photo.storageKey ? descriptor.photo.mimeType : "image/webp",
+        etag: repairPhotoContentEtag({
+          sha256Digest: descriptor.photo.sha256Digest,
+          variant: descriptor.variant,
+          storageKey: key,
+        }),
+      };
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  await inSerializableTransaction((tx) =>
+    appendAuditLog(tx, {
+      actor,
+      actorType: "USER",
+      actorUserId: actor.userId,
+      action: "repair.photo.storage_failed",
+      targetType: "RepairPhoto",
+      targetId: descriptor.photo.id,
+      result: "FAILURE",
+      errorCode: "REPAIR_PHOTO_STORAGE_FAILED",
+    }),
+  );
+  throw new AppError("REPAIR_PHOTO_STORAGE_FAILED", "照片暂时不可读取", {
+    cause: lastError,
+  });
+}
 
 /**
  * 有效照片的顺序不变量：始终为 0..n-1 的连续序号。

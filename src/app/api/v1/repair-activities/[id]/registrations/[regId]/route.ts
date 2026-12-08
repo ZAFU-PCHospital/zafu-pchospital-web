@@ -1,10 +1,9 @@
 import {
-  repairActivityIpRateLimitKey,
-  repairActivityPhoneRateLimitKey,
+  enforceRepairActivityIpRateLimit,
+  enforceRepairActivityPhoneRateLimit,
 } from "@/features/repair-activities/repair-activity-rate-limit";
 import { repairActivityService } from "@/features/repair-activities/repair-activity-service";
 import { AppError } from "@/lib/api/errors";
-import { enforceRateLimit } from "@/lib/api/rate-limit";
 import { apiFailure, apiSuccess } from "@/lib/api/response";
 import { getRequestId } from "@/lib/api/request-id";
 import { assertSameOrigin, requestContext } from "@/lib/auth/request";
@@ -21,8 +20,8 @@ export async function PATCH(
   try {
     assertSameOrigin(request);
     const ip = context.ipAddress ?? "unknown";
-    // IP 只是防刷兜底，主力是手机号（5 次/分钟 + 同场唯一）；30 次/分钟让校园网 NAT 后的正常用户不被误伤。
-    enforceRateLimit(repairActivityIpRateLimitKey(ip), 30, 60_000);
+    // 改类型独占 update 桶（120 次/分钟），不与报名 / 查号 / 取消互相挤占额度。
+    enforceRepairActivityIpRateLimit("update", ip);
     const { id, regId } = await params;
     if (!id || !regId) throw new AppError("VALIDATION_FAILED", "参数无效");
     const body = (await request.json()) as Record<string, unknown>;
@@ -30,7 +29,7 @@ export async function PATCH(
     // 改类型沿用报名/查号的手机号限流；格式错误交由 service 统一校验。
     try {
       const phone = normalizePhone(phoneRaw);
-      enforceRateLimit(repairActivityPhoneRateLimitKey(phone), 5, 60_000);
+      enforceRepairActivityPhoneRateLimit(phone);
     } catch (error) {
       if (!(error instanceof AppError) || error.code !== "VALIDATION_FAILED") throw error;
     }

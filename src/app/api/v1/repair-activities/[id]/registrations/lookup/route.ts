@@ -1,10 +1,9 @@
 import {
-  repairActivityIpRateLimitKey,
-  repairActivityPhoneRateLimitKey,
+  enforceRepairActivityIpRateLimit,
+  enforceRepairActivityPhoneRateLimit,
 } from "@/features/repair-activities/repair-activity-rate-limit";
 import { repairActivityService } from "@/features/repair-activities/repair-activity-service";
 import { AppError } from "@/lib/api/errors";
-import { enforceRateLimit } from "@/lib/api/rate-limit";
 import { apiFailure, apiSuccess } from "@/lib/api/response";
 import { getRequestId } from "@/lib/api/request-id";
 import { logActivityRouteResult } from "@/lib/api/route-log";
@@ -20,13 +19,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   try {
     assertSameOrigin(request);
     const ip = context.ipAddress ?? "unknown";
-    // IP 只是防刷兜底，主力是手机号（5 次/分钟 + 同场唯一）；30 次/分钟让校园网 NAT 后的正常用户不被误伤。
-    enforceRateLimit(repairActivityIpRateLimitKey(ip), 30, 60_000);
+    // 查号独占 lookup 桶（120 次/分钟）：名额满后的重试 / 刷新不再挤占报名额度，
+    // 真正防枚举的仍是姓名 + 手机号双匹配、手机号 5 次/分钟与 nginx 边缘限流。
+    enforceRepairActivityIpRateLimit("lookup", ip);
     const body = (await request.json()) as Record<string, unknown>;
     const phoneRaw = String(body.phone ?? "");
     try {
       const phone = normalizePhone(phoneRaw);
-      enforceRateLimit(repairActivityPhoneRateLimitKey(phone), 5, 60_000);
+      enforceRepairActivityPhoneRateLimit(phone);
     } catch (error) {
       if (!(error instanceof AppError) || error.code !== "VALIDATION_FAILED") throw error;
     }
