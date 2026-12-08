@@ -9,6 +9,8 @@ import { inSerializableTransaction } from "@/lib/db/transaction";
 import { assertCanReadRepair } from "@/features/repairs/repair-policy";
 import { repairRepository } from "@/features/repairs/repair-repository";
 import { toFavoriteView } from "./community-view";
+import type { FavoriteRow } from "./community-view";
+import { Prisma } from "@/generated/prisma/client";
 import type {
   FavoriteListResult,
   FavoriteView,
@@ -134,17 +136,74 @@ export async function summarizeFavorites(memberProfileId: string) {
   const where = { memberProfileId, deletedAt: null };
   const [count, latest] = await Promise.all([
     getDb().repairFavorite.count({ where }),
-    getDb().repairFavorite.findMany({
-      where,
-      include: favoriteInclude,
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      take: MEMBER_DASHBOARD_FAVORITE_LIMIT,
-    }),
+    loadLatestFavoriteRows(memberProfileId),
   ]);
   return { count, latest: latest.map(toFavoriteView) };
 }
 
-export async function isFavorited(memberProfileId: string, repairRecordId: string): Promise<boolean> {
+type SummaryFavoriteJoinRow = {
+  id: string;
+  createdAt: Date | string;
+  repairRecordId: string;
+  repairDate: string | null;
+  content: string | null;
+  remark: string | null;
+  isDifficult: number | boolean;
+  isTypical: number | boolean;
+  categoryName: string | null;
+  memberId: string;
+  memberNickname: string | null;
+  memberRealName: string;
+  memberDisplayName: string | null;
+};
+
+/**
+ * 最新收藏用显式 JOIN 一次取回（收藏 + 记录 + 分类 + 机主）。
+ * 嵌套 `include` 会被 Prisma 拆成多条 SQL，而工作台只展示极少行。
+ */
+async function loadLatestFavoriteRows(memberProfileId: string): Promise<FavoriteRow[]> {
+  const rows = await getDb().$queryRaw<SummaryFavoriteJoinRow[]>(Prisma.sql`
+    SELECT f.id, f.created_at AS createdAt, f.repair_record_id AS repairRecordId,
+           DATE_FORMAT(rr.repair_date, '%Y-%m-%d') AS repairDate,
+           rr.content, rr.remark, rr.is_difficult AS isDifficult, rr.is_typical AS isTypical,
+           c.name AS categoryName,
+           mp.id AS memberId, mp.nickname AS memberNickname,
+           mp.real_name AS memberRealName, u.display_name AS memberDisplayName
+    FROM repair_favorites f
+    JOIN repair_records rr ON rr.id = f.repair_record_id
+    LEFT JOIN repair_categories c ON c.id = rr.category_id
+    JOIN member_profiles mp ON mp.id = rr.member_profile_id
+    JOIN users u ON u.id = mp.user_id
+    WHERE f.member_profile_id = ${memberProfileId} AND f.deleted_at IS NULL
+    ORDER BY f.created_at DESC, f.id DESC
+    LIMIT ${MEMBER_DASHBOARD_FAVORITE_LIMIT}
+  `);
+  return rows.map((row) => ({
+    id: row.id,
+    createdAt: new Date(row.createdAt),
+    repairRecordId: row.repairRecordId,
+    record: {
+      // toFavoriteView 只需要 Date；转成 UTC 零点避免时区写回偏移。
+      repairDate: row.repairDate ? new Date(`${row.repairDate}T00:00:00.000Z`) : null,
+      content: row.content,
+      remark: row.remark,
+      isDifficult: Boolean(row.isDifficult),
+      isTypical: Boolean(row.isTypical),
+      category: row.categoryName === null ? null : { name: row.categoryName },
+      memberProfile: {
+        id: row.memberId,
+        nickname: row.memberNickname,
+        realName: row.memberRealName,
+        user: { displayName: row.memberDisplayName },
+      },
+    },
+  }));
+}
+
+export async function isFavorited(
+  memberProfileId: string,
+  repairRecordId: string,
+): Promise<boolean> {
   const row = await getDb().repairFavorite.findFirst({
     where: { memberProfileId, repairRecordId, deletedAt: null },
     select: { id: true },

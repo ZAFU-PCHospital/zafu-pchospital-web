@@ -9,6 +9,7 @@ import { ShellHomeLink } from "@/components/layout/ShellHomeLink";
 import { ShellTabBar, type ShellTab } from "@/components/layout/ShellTabBar";
 import { Icon } from "@/components/ui/Icon";
 import { adminCopy, adminNavGroups } from "@/config/admin";
+import { adminFetch } from "@/features/admin/admin-client";
 import type { AdminDashboardSummary } from "@/features/admin/admin-dashboard";
 
 /** 后台持久导航；待办角标加载失败时隐藏，导航按意图预取。 */
@@ -29,13 +30,10 @@ export function AdminNav({ displayName = null }: AdminNavProps) {
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      try {
-        const response = await fetch("/api/v1/admin/dashboard", { cache: "no-store" });
-        const json = await response.json();
-        if (!cancelled && json?.success) setSummary(json.data as AdminDashboardSummary);
-      } catch {
-        // 角标是增强信息：失败静默。
-      }
+      // 与 AdminHome 共用 `adminFetch` 的 15 秒短期缓存与在途去重：
+      // 待办角标允许最多 15 秒延迟，换来后台首屏只打一次 dashboard 接口。
+      const result = await adminFetch<AdminDashboardSummary>("/api/v1/admin/dashboard");
+      if (!cancelled && result.ok) setSummary(result.data);
     })();
     return () => {
       cancelled = true;

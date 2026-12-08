@@ -46,7 +46,7 @@ export const memberProfileService = {
   /** `GET /api/v1/member/profile` —— 本人完整资料 + 已通过摘要 + 最近已通过记录。 */
   async getSelf(actor: AuthorizedActor, now: Date = new Date()): Promise<MemberSelfProfileView> {
     requirePermission(actor, "member.profile.read_self");
-    const row = await memberProfileRepository.activeForUser(actor.userId);
+    const row = await memberProfileRepository.findActiveByUserId(actor.userId);
     // 「本月 / 本学年」是日期相对口径，必须显式传入区间；
     // 缺省调用会让 monthApprovedCount 恒为 0、yearApprovedCount 恒为 UNAVAILABLE。
     // 这里复用工作台的 `resolveMemberRanges`，保证个人主页与工作台口径完全一致。
@@ -109,7 +109,7 @@ export const memberProfileService = {
       });
     }
 
-    const current = await memberProfileRepository.activeForUser(actor.userId);
+    const current = await memberProfileRepository.findActiveByUserId(actor.userId);
     const nextNickname = nickname.kind === "CLEAR" ? null : nickname.value;
 
     await inSerializableTransaction(async (tx) => {

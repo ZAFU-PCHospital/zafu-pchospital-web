@@ -37,7 +37,8 @@ import { MEMBER_RECENT_REPAIR_LIMIT } from "@/types/contracts";
 export const memberDashboardService: MemberDashboardServiceContract = {
   async getDashboard(actor: AuthorizedActor, now: Date = new Date()): Promise<MemberDashboard> {
     requirePermission(actor, "member.profile.read_self");
-    const row = await memberProfileRepository.activeForUser(actor.userId);
+    // 工作台标题区要展示档案摘要，因此一次取回摘要所需字段；其余自助操作只取 id。
+    const row = await memberProfileRepository.findActiveByUserId(actor.userId);
 
     const [skills, overview, notifications, favorites, ranking, pendingServes] = await Promise.all([
       skillRepository.listMemberSkills(row.id),

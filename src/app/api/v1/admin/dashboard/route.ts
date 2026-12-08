@@ -7,7 +7,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /**
- * 管理后台首页聚合：各域待办计数（`pageSize: 1` 复用列表口径）。
+ * 管理后台首页聚合：各域待办计数（只做 COUNT，口径与列表 `pagination.total` 同源）。
  * 单域失败只让那一项为 `null`，整包不失败。
  */
 export async function GET(request: Request) {

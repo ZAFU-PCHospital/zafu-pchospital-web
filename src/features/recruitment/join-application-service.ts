@@ -74,6 +74,12 @@ export class JoinApplicationService implements JoinApplicationServiceContract {
     };
   }
 
+  /** 与 `list()` 的 `pagination.total` 使用同一个 `joinQueryTotal` 谓词。 */
+  async count(input: JoinApplicationListInput, actor: AuthorizedActor): Promise<number> {
+    requirePermission(actor, "join:read");
+    return joinQueryTotal(input);
+  }
+
   async get(applicationId: string, actor: AuthorizedActor): Promise<JoinApplicationDetail> {
     requirePermission(actor, "join:read");
     const record = await getDb().joinApplication.findUnique({

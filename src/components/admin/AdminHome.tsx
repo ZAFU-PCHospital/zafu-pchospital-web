@@ -6,6 +6,7 @@ import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { DashStat, DashStats, DashTile } from "@/components/ui/dash";
 import { adminCopy, adminNavGroups } from "@/config/admin";
+import { adminFetch } from "@/features/admin/admin-client";
 import type { AdminDashboardSummary } from "@/features/admin/admin-dashboard";
 import { buildCommitInfo } from "@/lib/build-info";
 
@@ -31,15 +32,15 @@ export function AdminHome() {
 
   const load = useCallback(async () => {
     setState("loading");
-    try {
-      const response = await fetch("/api/v1/admin/dashboard", { cache: "no-store" });
-      const json = await response.json();
-      if (!json.success) throw new Error(json?.error?.code ?? "DASHBOARD_FAILED");
-      setSummary(json.data as AdminDashboardSummary);
-      setState("ready");
-    } catch {
+    // 复用 `adminFetch` 的缓存与在途去重：与 AdminNav 同一路径只会发一次请求。
+    // 15 秒缓存对首页待办计数可接受，重试按钮在缓存过期后仍会取最新值。
+    const result = await adminFetch<AdminDashboardSummary>("/api/v1/admin/dashboard");
+    if (!result.ok) {
       setState("error");
+      return;
     }
+    setSummary(result.data);
+    setState("ready");
   }, []);
 
   useEffect(() => {

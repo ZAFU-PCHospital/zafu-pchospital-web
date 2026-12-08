@@ -56,21 +56,25 @@ export const rankingService: RankingServiceContract = {
     // 与 getRankings 同一道权限闸门：本方法接受显式 memberProfileId，
     // 不校验就会变成读任意成员名次的旁路。
     requirePermission(actor, "analytics:read_internal");
-    const ranking = await buildRanking({
-      scope: "ACADEMIC_YEAR",
-      metric: "REPAIR_COUNT",
-      page: 1,
-      pageSize: RANKING_PREVIEW_LIMIT,
-      currentMemberProfileId: memberProfileId,
-      now,
-    });
+    // 预览只展示前 N 名与本人民次，不需要「入榜总人数」——省一次窗口聚合。
+    const ranking = await loadRanking(
+      {
+        scope: "ACADEMIC_YEAR",
+        metric: "REPAIR_COUNT",
+        page: 1,
+        pageSize: RANKING_PREVIEW_LIMIT,
+        currentMemberProfileId: memberProfileId,
+        now,
+      },
+      false,
+    );
     return {
       available: true,
       scope: "ACADEMIC_YEAR",
       metric: "REPAIR_COUNT",
-      leaders: ranking.items,
+      leaders: ranking.entries,
       currentMember: ranking.currentMember,
-      generatedAt: ranking.generatedAt,
+      generatedAt: ranking.base.generatedAt,
     };
   },
 };
@@ -85,14 +89,16 @@ type BuildRankingOptions = {
 };
 
 /**
- * 榜单构建的唯一实现。
+ * 榜单数据的唯一读取实现（分页、名次与「我的排名」）。
  *
- * 分页与名次都在数据库内完成；这里额外做两件事：
- * 1. 把分页结果与「我的排名」涉及到的成员 ID 合并成**一次**成员信息查询，
- *    避免按行 N+1 取展示名；
- * 2. 用 `resolveDisplayName()` 统一回退展示名，**不返回任何身份字段**。
+ * 完整榜单与工作台预览共用本函数：
+ * - `withTotal` 为 `true` 时才统计入榜总人数（完整榜单分页需要）；
+ * - 预览只取前 N 名与本人民次，因此省掉一次窗口聚合与分页元数据。
+ *
+ * 展示名通过一次批量成员信息查询回填，避免按行 N+1；`resolveDisplayName()`
+ * 统一回退链，不返回任何身份字段。
  */
-async function buildRanking(options: BuildRankingOptions): Promise<RankingResult> {
+async function loadRanking(options: BuildRankingOptions, withTotal: boolean) {
   const { range } = resolveScopeRange(options.scope, options.now);
   const base = {
     scope: options.scope,
@@ -105,7 +111,7 @@ async function buildRanking(options: BuildRankingOptions): Promise<RankingResult
   const skip = (options.page - 1) * options.pageSize;
   const [rows, total, currentRow] = await Promise.all([
     listRankingPage(options.metric, range, skip, options.pageSize),
-    countRankedMembers(range),
+    withTotal ? countRankedMembers(range) : Promise.resolve(undefined),
     getMemberRankingRow(options.metric, range, options.currentMemberProfileId),
   ]);
 
@@ -132,9 +138,22 @@ async function buildRanking(options: BuildRankingOptions): Promise<RankingResult
   };
 
   return {
-    ...base,
-    items: rows.map(toEntry),
+    base,
+    entries: rows.map(toEntry),
     currentMember: currentRow ? toEntry(currentRow) : null,
-    pagination: paginationMeta({ page: options.page, pageSize: options.pageSize }, total),
+    total,
+  };
+}
+
+async function buildRanking(options: BuildRankingOptions): Promise<RankingResult> {
+  const ranking = await loadRanking(options, true);
+  return {
+    ...ranking.base,
+    items: ranking.entries,
+    currentMember: ranking.currentMember,
+    pagination: paginationMeta(
+      { page: options.page, pageSize: options.pageSize },
+      ranking.total ?? 0,
+    ),
   };
 }

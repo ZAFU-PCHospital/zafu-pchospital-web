@@ -8,7 +8,7 @@ import {
 import { checkedGroup, groupSummary } from "@/lib/table/group-summary";
 import { REPAIR_FILTERABLE, TABLE_GROUPS } from "@/features/admin/table-fields";
 import { RepairStatus, RepairResult } from "@/types/contracts";
-import type { Prisma } from "@/generated/prisma/client";
+import { Prisma } from "@/generated/prisma/client";
 import { AppError } from "@/lib/api/errors";
 import { paginationMeta } from "@/lib/api/pagination";
 import { shanghaiDayToDateOnly, toDateOnlyBounds, type UtcRange } from "@/lib/academic-term";
@@ -84,6 +84,15 @@ export const repairQueryService: RepairQueryServiceContract = {
       pagination: paginationMeta(input, total),
     };
   },
+  async count(input, actor) {
+    // 与 list 完全相同的权限与可见范围判定，只把 `findMany` 换成一次 COUNT。
+    requirePermission(actor, "repair:read");
+    if (input.groupBy) requirePermission(actor, "repair:review");
+    if (!actor.permissions.includes("repair:review")) {
+      await repairRepository.activeMemberForUser(actor.userId);
+    }
+    return getDb().repairRecord.count({ where: listWhere(input, actor) });
+  },
   async getById(recordId, actor) {
     const record = await repairRepository.getById(recordId);
     assertCanReadRepair(actor, record);
@@ -109,6 +118,53 @@ export function approvedRepairWhere(
   scope: Omit<Prisma.RepairRecordWhereInput, "status" | "deletedAt"> = {},
 ): Prisma.RepairRecordWhereInput {
   return { ...scope, status: "APPROVED", deletedAt: null };
+}
+
+/**
+ * `approvedRepairWhere()` 在无附加条件时必须**恰好**产出这些键。
+ *
+ * 断言「键集合完全一致」而不是逐个检查已知字段：否则将来有人给正式谓词新增
+ * 第三个条件（例如排除某类记录），原生 SQL 会**静默忽略**它 —— 界面上的数字与
+ * 数据库里的口径就悄悄分叉了，而且没有任何报错。
+ * 这里宁可让翻译层当场抛错，迫使改动方同时更新 SQL。
+ */
+const EXPECTED_PREDICATE_KEYS = ["deletedAt", "status"] as const;
+
+/**
+ * 把唯一正式谓词翻译成参数化 SQL 片段（`approvedRepairWhere()` 的原生 SQL 出口）。
+ *
+ * MySQL 的窗口函数、`DATE_FORMAT` 与条件聚合无法用 Prisma 查询构造器表达，
+ * 必须走 `$queryRaw`；但**取值仍来自 `approvedRepairWhere()` 这一唯一入口**，
+ * 本函数自身不重复书写 `APPROVED` / `deleted_at IS NULL` 字面量。
+ * 同时它是一道断言：谓词的键集合或取值语义一旦与假设不符就立刻抛错。
+ */
+export function approvedRepairSql(alias = "rr"): Prisma.Sql {
+  const predicate = approvedRepairWhere();
+
+  const keys = Object.keys(predicate).sort();
+  if (keys.join(",") !== [...EXPECTED_PREDICATE_KEYS].join(",")) {
+    throw new AppError(
+      "INTERNAL_ERROR",
+      `正式谓词的条件集合已变化（${keys.join(", ")}），原生 SQL 尚未同步`,
+    );
+  }
+  if (typeof predicate.status !== "string") {
+    throw new AppError("INTERNAL_ERROR", "正式谓词的状态条件不是字面量");
+  }
+  if (predicate.deletedAt !== null) {
+    throw new AppError("INTERNAL_ERROR", "正式谓词的删除条件不是 IS NULL");
+  }
+  // status 走参数绑定；别名与本文件其余 SQL 一样是受控字面量。
+  return Prisma.sql`${Prisma.raw(`${alias}.status`)} = ${predicate.status} AND ${Prisma.raw(
+    `${alias}.deleted_at`,
+  )} IS NULL`;
+}
+
+/** 原生聚合结果里的 COUNT / SUM 可能是 BIGINT 或 DECIMAL，统一转成 number。 */
+function toNumber(value: unknown): number {
+  if (typeof value === "bigint") return Number(value);
+  const parsed = Number(value ?? 0);
+  return Number.isFinite(parsed) ? parsed : 0;
 }
 
 export async function listApprovedRepairsForAnalytics(input: { from?: Date; to?: Date } = {}) {
@@ -153,97 +209,109 @@ export async function listRepairMemberOptions(
 // ---------------------------------------------------------------------------
 
 /**
- * 正式摘要只在唯一正式谓词上追加**参与关系**与可选日期范围。
- *
- *  起，统计归属从「维修人单字段」切到「参与关系」：参与人也计入自己的
- * 次数与时长（时长不分人，记录上的 `duration_minutes` 对全部参与者生效）。
- * 关系过滤用 `some`，一条记录只会命中一次，值不会因参与行重复而放大。
- */
-function approvedForMember(
-  memberProfileId: string,
-  range?: UtcRange,
-): Prisma.RepairRecordWhereInput {
-  return approvedRepairWhere({
-    participants: { some: { memberProfileId } },
-    // `repair_date` 是 DATE 列：区间必须换成日期边界再交给查询构造器，
-    // 否则本月/学年统计会被整体挪一天。
-    repairDate: range ? toDateOnlyBounds(range) : undefined,
-  });
-}
-
-/**
  * 成员维修摘要。`yearRange` 缺省只出现在直接调用（页面路径都会传入固定的学年区间），
  * 此时 `yearApprovedCount` 返回 `{ value: null, status: "UNAVAILABLE" }`，**绝不回退为 0**。
+ *
+ * 四个指标合并为**一条条件聚合**：同一个正式谓词 + 同一个参与关系子查询，
+ * 用 `SUM(CASE WHEN ...)` 分别统计本月 / 本学年，避免四次扫描同一批记录。
+ * 日期区间先经 `toDateOnlyBounds()` 换成 `DATE` 列边界，与 Prisma 查询构造器口径一致。
  */
 export async function listMemberRepairSummary(
   memberProfileId: string,
   options: { monthRange?: UtcRange; yearRange?: UtcRange } = {},
 ): Promise<MemberRepairSummary> {
-  const db = getDb();
   const generatedAt = new Date().toISOString();
+  const month = options.monthRange ? toDateOnlyBounds(options.monthRange) : null;
+  const year = options.yearRange ? toDateOnlyBounds(options.yearRange) : null;
+  const monthCount = month
+    ? Prisma.sql`COALESCE(SUM(CASE WHEN rr.repair_date >= ${month.gte} AND rr.repair_date < ${month.lt} THEN 1 ELSE 0 END), 0)`
+    : Prisma.sql`0`;
+  const yearCount = year
+    ? Prisma.sql`COALESCE(SUM(CASE WHEN rr.repair_date >= ${year.gte} AND rr.repair_date < ${year.lt} THEN 1 ELSE 0 END), 0)`
+    : Prisma.sql`NULL`;
 
-  const [totalApprovedCount, monthApprovedCount, durationAggregate, yearApprovedCount] =
-    await Promise.all([
-      db.repairRecord.count({ where: approvedForMember(memberProfileId) }),
-      options.monthRange
-        ? db.repairRecord.count({ where: approvedForMember(memberProfileId, options.monthRange) })
-        : Promise.resolve(0),
-      db.repairRecord.aggregate({
-        where: approvedForMember(memberProfileId),
-        _sum: { durationMinutes: true },
-      }),
-      options.yearRange
-        ? db.repairRecord.count({ where: approvedForMember(memberProfileId, options.yearRange) })
-        : Promise.resolve(null),
-    ]);
+  const [row] = await getDb().$queryRaw<MemberSummaryRow[]>(Prisma.sql`
+    SELECT COUNT(*) AS total,
+           ${monthCount} AS monthApprovedCount,
+           ${yearCount} AS yearApprovedCount,
+           COALESCE(SUM(rr.duration_minutes), 0) AS totalDuration
+    FROM repair_records rr
+    WHERE ${approvedRepairSql("rr")}
+      AND EXISTS (
+        SELECT 1 FROM repair_record_participants p
+        WHERE p.repair_record_id = rr.id AND p.member_profile_id = ${memberProfileId}
+      )
+  `);
 
+  const yearApprovedCount = row?.yearApprovedCount;
   return {
-    totalApprovedCount: available(totalApprovedCount),
+    totalApprovedCount: available(toNumber(row?.total)),
     yearApprovedCount:
-      yearApprovedCount === null
+      yearApprovedCount === null || yearApprovedCount === undefined
         ? { value: null, status: "UNAVAILABLE" }
-        : available(yearApprovedCount),
-    monthApprovedCount: available(monthApprovedCount),
+        : available(toNumber(yearApprovedCount)),
+    monthApprovedCount: available(toNumber(row?.monthApprovedCount)),
     // 时长为空表示该成员尚无已通过记录；有记录但时长为空则合计为 0 分钟（真实值）。
-    totalApprovedDurationMinutes: available(durationAggregate._sum.durationMinutes ?? 0),
+    totalApprovedDurationMinutes: available(toNumber(row?.totalDuration)),
     source: "M2_APPROVED_REPAIRS",
     generatedAt,
   };
 }
 
+type MemberSummaryRow = {
+  total: unknown;
+  monthApprovedCount: unknown;
+  yearApprovedCount: unknown;
+  totalDuration: unknown;
+};
+
 /**
  * 成员最近**已通过**维修记录（个人主页与内部主页使用）。
  * 只返回最小字段集，不带照片二进制、审核备注或内部时间线。
+ * 分类名用一次 JOIN 取回，避免 `include` 被拆成第二条 SQL。
  */
 export async function listMemberRecentRepairs(
   memberProfileId: string,
   limit: number,
 ): Promise<MemberRecentRepair[]> {
-  const rows = await getDb().repairRecord.findMany({
-    where: approvedForMember(memberProfileId),
-    select: {
-      id: true,
-      repairDate: true,
-      durationMinutes: true,
-      result: true,
-      content: true,
-      remark: true,
-      updatedAt: true,
-      category: { select: { name: true } },
-    },
-    orderBy: [{ repairDate: "desc" }, { updatedAt: "desc" }, { id: "desc" }],
-    take: limit,
-  });
+  const rows = await getDb().$queryRaw<MemberRecentRepairRow[]>(Prisma.sql`
+    SELECT rr.id,
+           DATE_FORMAT(rr.repair_date, '%Y-%m-%d') AS repairDate,
+           rr.duration_minutes AS durationMinutes,
+           rr.result, rr.content, rr.remark,
+           rr.updated_at AS updatedAt,
+           c.name AS categoryName
+    FROM repair_records rr
+    LEFT JOIN repair_categories c ON c.id = rr.category_id
+    WHERE ${approvedRepairSql("rr")}
+      AND EXISTS (
+        SELECT 1 FROM repair_record_participants p
+        WHERE p.repair_record_id = rr.id AND p.member_profile_id = ${memberProfileId}
+      )
+    ORDER BY rr.repair_date DESC, rr.updated_at DESC, rr.id DESC
+    LIMIT ${limit}
+  `);
   return rows.map((row) => ({
     id: row.id,
-    repairDate: row.repairDate ? row.repairDate.toISOString().slice(0, 10) : null,
+    repairDate: row.repairDate ?? null,
     durationMinutes: row.durationMinutes,
-    categoryName: row.category?.name ?? null,
+    categoryName: row.categoryName ?? null,
     result: row.result,
     contentExcerpt: excerpt(row.remark, row.content),
-    updatedAt: row.updatedAt.toISOString(),
+    updatedAt: new Date(row.updatedAt).toISOString(),
   }));
 }
+
+type MemberRecentRepairRow = {
+  id: string;
+  repairDate: string | null;
+  durationMinutes: number | null;
+  result: string | null;
+  content: string | null;
+  remark: string | null;
+  updatedAt: string | Date;
+  categoryName: string | null;
+};
 
 /**
  * 成员工作队列与最近操作。可包含未通过记录，因此与 `listMemberRecentRepairs` 区分开，
@@ -253,15 +321,26 @@ export async function listMemberRecentRepairs(
  * 「我要去处理的事」，只有创建人能编辑与提交；参与者不该在自己队列里看到别人的作业。
  */
 export async function listMemberWorkQueue(memberProfileId: string): Promise<MemberWorkQueue> {
-  const db = getDb();
-  const base = { deletedAt: null, memberProfileId } as const;
-  const [draftCount, pendingCount, rejectedCount] = await Promise.all([
-    db.repairRecord.count({ where: { ...base, status: "DRAFT" } }),
-    db.repairRecord.count({ where: { ...base, status: "PENDING" } }),
-    db.repairRecord.count({ where: { ...base, status: "REJECTED" } }),
-  ]);
-  return { draftCount, pendingCount, rejectedCount };
+  // 三个计数合并为一条条件聚合：同一批「本人未删除记录」只扫描一次。
+  const [row] = await getDb().$queryRaw<MemberWorkQueueRow[]>(Prisma.sql`
+    SELECT COALESCE(SUM(status = ${"DRAFT"}), 0) AS draftCount,
+           COALESCE(SUM(status = ${"PENDING"}), 0) AS pendingCount,
+           COALESCE(SUM(status = ${"REJECTED"}), 0) AS rejectedCount
+    FROM repair_records
+    WHERE deleted_at IS NULL AND member_profile_id = ${memberProfileId}
+  `);
+  return {
+    draftCount: toNumber(row?.draftCount),
+    pendingCount: toNumber(row?.pendingCount),
+    rejectedCount: toNumber(row?.rejectedCount),
+  };
 }
+
+type MemberWorkQueueRow = {
+  draftCount: unknown;
+  pendingCount: unknown;
+  rejectedCount: unknown;
+};
 
 /** 最近操作（口径：仍按创建人）——「我在弄的记录」的最新动态。 */
 export async function listMemberRecentActivity(

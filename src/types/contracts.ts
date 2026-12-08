@@ -1394,6 +1394,8 @@ export interface MemberAnalyticsServiceContract {
 export interface MemberServiceContract {
   create(input: CreateMemberInput, actor: AuthorizedActor): Promise<MemberMutationResult>;
   list(input: MemberListInput, actor: AuthorizedActor): Promise<MemberListResult>;
+  /** 只取列表口径总数（后台首页角标用），与 `list().pagination.total` 同源。 */
+  count(input: MemberListInput, actor: AuthorizedActor): Promise<number>;
   getDetail(memberId: string, actor: AuthorizedActor): Promise<MemberDetail>;
   update(
     memberId: string,
@@ -1485,6 +1487,8 @@ export interface JoinApplicationServiceContract {
     input: JoinApplicationListInput,
     actor: AuthorizedActor,
   ): Promise<TableListExtras & { items: JoinApplicationSummary[]; pagination: PaginationMeta }>;
+  /** 只取列表口径总数（后台首页角标用），与 `list().pagination.total` 同源。 */
+  count(input: JoinApplicationListInput, actor: AuthorizedActor): Promise<number>;
   get(applicationId: string, actor: AuthorizedActor): Promise<JoinApplicationDetail>;
   /** 更正通知邮箱：按通知任务状态决定是否同步任务收件地址。 */
   correctNotificationEmail(
@@ -1501,6 +1505,8 @@ export interface JoinApplicationServiceContract {
 
 export interface InviteCodeServiceContract {
   list(input: InviteCodeListInput, actor: AuthorizedActor): Promise<InviteCodeListResult>;
+  /** 只取列表口径总数（后台首页角标用），与 `list().pagination.total` 同源。 */
+  count(input: InviteCodeListInput, actor: AuthorizedActor): Promise<number>;
   create(input: CreateInviteCodeInput, actor: AuthorizedActor): Promise<CreateInviteCodeResult>;
   update(
     inviteCodeId: string,
@@ -1570,6 +1576,8 @@ export interface RepairReviewServiceContract {
 }
 export interface RepairQueryServiceContract {
   list(input: RepairListInput, actor: AuthorizedActor): Promise<RepairListResult>;
+  /** 只取列表口径总数（后台首页角标用），与 `list().pagination.total` 同源。 */
+  count(input: RepairListInput, actor: AuthorizedActor): Promise<number>;
   getById(recordId: string, actor: AuthorizedActor): Promise<RepairDetailView>;
 }
 

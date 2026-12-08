@@ -214,3 +214,32 @@ test("调用方修改网络结果或缓存命中对象不会污染后续读取",
   assert.ok(third.ok);
   assert.equal(third.data.length, 1);
 });
+
+test("同一路径的并发 GET 共享一次在途请求（角标与首页不会双发）", async () => {
+  const reads: string[] = [];
+  let finish!: (value: Response) => void;
+  globalThis.fetch = async (url) => {
+    reads.push(String(url));
+    return new Promise<Response>((resolve) => {
+      finish = resolve;
+    });
+  };
+  const first = adminFetch<{ value: string }>("/api/v1/admin/dashboard");
+  await setImmediate();
+  const second = adminFetch<{ value: string }>("/api/v1/admin/dashboard");
+  await setImmediate();
+  assert.equal(reads.length, 1, "同键并发只发一次请求");
+  finish(response({ value: "once" }));
+  const [a, b] = await Promise.all([first, second]);
+  assert.ok(a.ok);
+  assert.ok(b.ok);
+  assert.deepEqual(a.data, { value: "once" });
+  assert.deepEqual(b.data, { value: "once" });
+  // 请求完成后写入缓存：后续调用不再请求。
+  assert.deepEqual(await adminFetch("/api/v1/admin/dashboard"), {
+    ok: true,
+    data: { value: "once" },
+    pagination: undefined,
+  });
+  assert.equal(reads.length, 1);
+});

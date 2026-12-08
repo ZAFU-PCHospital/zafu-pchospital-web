@@ -62,32 +62,7 @@ export class InviteCodeService implements InviteCodeServiceContract {
   async list(input: InviteCodeListInput, actor: AuthorizedActor): Promise<InviteCodeListResult> {
     requirePermission(actor, "invite:read");
     const now = new Date();
-    const where: Prisma.InviteCodeWhereInput = {
-      deletedAt: null,
-
-      OR: buildSearch(input.query),
-      AND: [
-        effectiveStatusWhere(input.status, now),
-        ...checkedFilters(input.filters, INVITE_FILTERABLE).map(
-          (rule): Prisma.InviteCodeWhereInput => {
-            if (rule.field === "status") {
-              if (!(EffectiveStatuses as readonly string[]).includes(rule.value))
-                throw new AppError("VALIDATION_FAILED", "邀请码状态无效");
-              const where = effectiveStatusWhere(rule.value as InviteCodeEffectiveStatus, now);
-              return rule.op === "neq" ? { NOT: where } : where;
-            }
-            return {
-              [rule.field]:
-                rule.field === "displayPrefix"
-                  ? textFilter(rule)
-                  : rule.field === "maxUses" || rule.field === "usedCount"
-                    ? numberFilter(rule)
-                    : dateFilter(rule),
-            };
-          },
-        ),
-      ],
-    };
+    const where = inviteCodeListWhere(input, now);
     const group = checkedGroup(input.groupBy, TABLE_GROUPS["invite-codes"]);
     const [records, total] = await Promise.all([
       getDb().inviteCode.findMany({
@@ -115,6 +90,13 @@ export class InviteCodeService implements InviteCodeServiceContract {
       pagination: paginationMeta(input, total),
     };
   }
+
+  /** 与 `list()` 的 `pagination.total` 使用同一个谓词构造器。 */
+  async count(input: InviteCodeListInput, actor: AuthorizedActor): Promise<number> {
+    requirePermission(actor, "invite:read");
+    return getDb().inviteCode.count({ where: inviteCodeListWhere(input, new Date()) });
+  }
+
   async create(
     input: CreateInviteCodeInput,
     actor: AuthorizedActor,
@@ -415,6 +397,36 @@ function toView(record: InviteCode, now?: Date): InviteCodeView {
     expiresAt: record.expiresAt?.toISOString() ?? null,
     maxUses: record.maxUses,
     usedCount: record.usedCount,
+  };
+}
+
+/** 列表、计数与导出共用同一个邀请码筛选谓词。 */
+function inviteCodeListWhere(input: InviteCodeListInput, now: Date): Prisma.InviteCodeWhereInput {
+  return {
+    deletedAt: null,
+
+    OR: buildSearch(input.query),
+    AND: [
+      effectiveStatusWhere(input.status, now),
+      ...checkedFilters(input.filters, INVITE_FILTERABLE).map(
+        (rule): Prisma.InviteCodeWhereInput => {
+          if (rule.field === "status") {
+            if (!(EffectiveStatuses as readonly string[]).includes(rule.value))
+              throw new AppError("VALIDATION_FAILED", "邀请码状态无效");
+            const where = effectiveStatusWhere(rule.value as InviteCodeEffectiveStatus, now);
+            return rule.op === "neq" ? { NOT: where } : where;
+          }
+          return {
+            [rule.field]:
+              rule.field === "displayPrefix"
+                ? textFilter(rule)
+                : rule.field === "maxUses" || rule.field === "usedCount"
+                  ? numberFilter(rule)
+                  : dateFilter(rule),
+          };
+        },
+      ),
+    ],
   };
 }
 

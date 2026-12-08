@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { Prisma } from "@/generated/prisma/client";
+import { Prisma } from "@/generated/prisma/client";
 import { paginationMeta } from "@/lib/api/pagination";
 import { AppError } from "@/lib/api/errors";
 import { requirePermission } from "@/lib/auth/permissions";
@@ -7,6 +7,7 @@ import { getDb } from "@/lib/db/client";
 import { inSerializableTransaction } from "@/lib/db/transaction";
 import { repairRepository } from "@/features/repairs/repair-repository";
 import { toNotificationView } from "./community-view";
+import type { NotificationRow } from "./community-view";
 import type {
   AuthorizedActor,
   NotificationListResult,
@@ -132,6 +133,7 @@ export const notificationService: NotificationServiceContract = {
   },
 };
 
+/** 工作台摘要只需要未读数与最新几条；可见范围过滤与列表共用同一个常量。 */
 export async function summarizeNotifications(memberProfileId: string, actor: AuthorizedActor) {
   const where = {
     ...visibleNotificationWhere,
@@ -140,14 +142,84 @@ export async function summarizeNotifications(memberProfileId: string, actor: Aut
   };
   const [unreadCount, latest] = await Promise.all([
     getDb().notification.count({ where: { ...where, status: "UNREAD" } }),
-    getDb().notification.findMany({
-      where,
-      include: notificationInclude,
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      take: MEMBER_DASHBOARD_NOTIFICATION_LIMIT,
-    }),
+    loadLatestNotificationRows(memberProfileId),
   ]);
   return { unreadCount, latest: latest.map((row) => toNotificationView(row, actor)) };
+}
+
+type SummaryNotificationJoinRow = {
+  id: string;
+  type: string;
+  status: string;
+  repairRecordId: string | null;
+  createdAt: Date | string;
+  readAt: Date | string | null;
+  actorId: string | null;
+  actorNickname: string | null;
+  actorRealName: string | null;
+  actorDisplayName: string | null;
+  recordContent: string | null;
+  recordRemark: string | null;
+  recordStatus: string | null;
+  recordDeletedAt: Date | string | null;
+  recordMemberUserId: string | null;
+};
+
+/**
+ * 最新通知用显式 JOIN 一次取回（通知 + 操作人 + 记录 + 记录归属账号）。
+ * 嵌套 `include` 会被 Prisma 拆成多条 SQL，而工作台只展示极少行。
+ */
+async function loadLatestNotificationRows(memberProfileId: string): Promise<NotificationRow[]> {
+  const visibleTypes = Prisma.join(
+    visibleNotificationWhere.type.in.map((type) => Prisma.sql`${type}`),
+  );
+  const rows = await getDb().$queryRaw<SummaryNotificationJoinRow[]>(Prisma.sql`
+    SELECT n.id, n.type, n.status, n.repair_record_id AS repairRecordId,
+           n.created_at AS createdAt, n.read_at AS readAt,
+           actor.id AS actorId, actor.nickname AS actorNickname,
+           actor.real_name AS actorRealName, actor_user.display_name AS actorDisplayName,
+           rr.content AS recordContent, rr.remark AS recordRemark,
+           rr.status AS recordStatus, rr.deleted_at AS recordDeletedAt,
+           record_owner.user_id AS recordMemberUserId
+    FROM notifications n
+    LEFT JOIN member_profiles actor ON actor.id = n.actor_member_profile_id
+    LEFT JOIN users actor_user ON actor_user.id = actor.user_id
+    LEFT JOIN repair_records rr ON rr.id = n.repair_record_id
+    LEFT JOIN member_profiles record_owner ON record_owner.id = rr.member_profile_id
+    WHERE n.recipient_member_profile_id = ${memberProfileId}
+      AND n.deleted_at IS NULL
+      AND n.type IN (${visibleTypes})
+    ORDER BY n.created_at DESC, n.id DESC
+    LIMIT ${MEMBER_DASHBOARD_NOTIFICATION_LIMIT}
+  `);
+  return rows.map((row) => ({
+    id: row.id,
+    type: row.type,
+    status: row.status,
+    repairRecordId: row.repairRecordId,
+    commentId: null,
+    createdAt: new Date(row.createdAt),
+    readAt: row.readAt === null ? null : new Date(row.readAt),
+    actor:
+      row.actorId === null
+        ? null
+        : {
+            id: row.actorId,
+            nickname: row.actorNickname,
+            realName: row.actorRealName ?? "",
+            user: { displayName: row.actorDisplayName },
+          },
+    record:
+      row.recordStatus === null || row.recordMemberUserId === null
+        ? null
+        : {
+            content: row.recordContent,
+            remark: row.recordRemark,
+            status: row.recordStatus,
+            deletedAt: row.recordDeletedAt === null ? null : new Date(row.recordDeletedAt),
+            memberProfile: { userId: row.recordMemberUserId },
+          },
+  }));
 }
 
 /** 审核事务内通知全部参与者；去重并跳过审核人本人，兼容无成员档案管理员。 */
