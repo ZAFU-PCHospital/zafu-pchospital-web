@@ -32,6 +32,14 @@
 生产响应不包含堆栈、SQL、表名、连接串、完整联系方式或账户存在性细节。客户端可以传
 合法的 `X-Request-Id`，否则服务端生成 `req_<uuid>`。
 
+非法 JSON 正文返回 400 `VALIDATION_FAILED`，不回显解析异常。API 的 5xx 在服务端输出一条
+`api_error` JSON 日志，含 `requestId`、稳定错误码、状态、异常类型与最多 5 层调用位置；
+日志不记录错误消息、cause、请求正文、Cookie 或联系方式。
+
+登录 `POST /api/v1/auth/login` 在解析正文和验密之前按 IP 限流：60 次 / 60 秒，超限返回
+429 `RATE_LIMITED`，与已有 `(QQ, IP)` 数据库登录节流同时生效。应用阈值与 nginx auth
+zone 的 60 次 / 分钟一致，反向代理必须覆写客户端 IP 头。
+
 分页默认 `page=1&pageSize=20`，`pageSize` 范围为 1–100。
 
 ## 通用列表查询参数
@@ -434,8 +442,13 @@ DELETE     /api/v1/admin/comments/:id
 
 导出与批量操作的约定：
 
+- 维修、报名、成员三类导出统一采用 CSV 20000 行 / XLSX 5000 行上限，超限返回
+  409 `EXPORT_ROW_LIMIT_EXCEEDED`，Excel 超限提示可改用 CSV。三条 HTTP 导出入口共用
+  进程级闸门：1 个执行、1 个等待，等待最长 5 秒；队列满或超时返回 429 `RATE_LIMITED`。
+  取得名额后才读取导出数据；成功、异常与排队取消均释放名额。
+
 - 导出筛选条件与 `GET /api/v1/admin/repairs` **同源**（复用同一个 `listWhere`），
-  所以「筛选后导出」等于「界面所见即所得」；行数上限 20000，超出返回 409
+  所以「筛选后导出」等于「界面所见即所得」；CSV 上限 20000 行、XLSX 上限 5000 行，超出返回 409
   `EXPORT_ROW_LIMIT_EXCEEDED` 而**不静默截断**。
 - 管理端列表与导出默认**不含草稿**（issue #220）：`status` 缺省时「全部」=
   `PENDING`/`APPROVED`/`REJECTED`；显式 `status=DRAFT` 仍可查看与导出草稿（客服 / 异常处理用）。
@@ -623,6 +636,10 @@ DELETE     /api/v1/admin/comments/:id
 - 历史记录在 P1b 回填前继续可读：`storage_key` 仍是原图，缩略图请求回退到它；回填完成后
   `storage_key` 指向 display，删除原图并写入 `thumbnail_key`、`width`、`height`。
 - `POST /api/v1/repairs/:id/photos` 的批量语义、数量/体积限制、权限和审核窗口不变。
+- 上传在解析 multipart 之前校验 `Content-Length`：上限为
+  `UPLOAD_MAX_FILES_PER_REPAIR × UPLOAD_MAX_BYTES + 1MiB`（默认 91MiB），超限返回
+  413 `REPAIR_PHOTO_TOO_LARGE`，不会读取文件。无长度头的请求由 nginx 的 100m 请求体限制兜底；
+  单文件仍限 10MiB，体积与数量采用服务端配置。
 - 上传入口有进程级准入：同一时刻只处理 **1 个**上传请求，另允许 **1 个**等待（等待超时 5 秒）。
   超出容量或等待超时返回 **429 `RATE_LIMITED`** 和可重试提示；请求在 `multipart` 解析前即被拒绝，
   不会产生照片行或变体文件。图像解码与双变体生成另有进程级单任务闸门，成功、失败、超时和

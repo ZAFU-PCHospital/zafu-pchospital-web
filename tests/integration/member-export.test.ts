@@ -195,8 +195,8 @@ dbTest("成员导出超限拒绝而不截断，不写成功审计；审计失败
     runtime.__pcHospitalDb = {
       memberProfile: {
         findMany: async (args: { take: number }) => {
-          assert.equal(args.take, EXPORT_MAX_ROWS + 1);
-          return Array.from({ length: EXPORT_MAX_ROWS + 1 }, () => ({}));
+          assert.equal(args.take, EXPORT_MAX_ROWS.CSV + 1);
+          return Array.from({ length: EXPORT_MAX_ROWS.CSV + 1 }, () => ({}));
         },
       },
     } as unknown as typeof db;

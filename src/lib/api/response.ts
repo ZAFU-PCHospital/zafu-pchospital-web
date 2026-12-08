@@ -38,6 +38,34 @@ export function apiSuccess<T>(
 
 export function apiFailure(error: unknown, requestId: string) {
   const publicError = toPublicError(error);
+  if (publicError.status >= 500) {
+    // Error.message、cause 与堆栈首行可能含 SQL、请求内容或凭据，只记录调用位置。
+    const header = error instanceof Error ? `${error.name}: ${error.message}` : "";
+    const frames =
+      error instanceof Error && header && error.stack?.startsWith(header)
+        ? error.stack
+            .slice(header.length)
+            .split("\n")
+            .filter((line) => /^\s+at /.test(line))
+            .slice(0, 5)
+        : [];
+    const errorName = error instanceof Error ? error.name : "NonError";
+    console.error(
+      JSON.stringify({
+        event: "api_error",
+        requestId,
+        code: publicError.code,
+        status: publicError.status,
+        errorName:
+          /^(?:AppError|Error|TypeError|RangeError|ReferenceError|SyntaxError|URIError|EvalError|PrismaClient\w*Error)$/.test(
+            errorName,
+          )
+            ? errorName
+            : "Error",
+        stack: frames.map((frame) => frame.replaceAll(process.cwd(), "<app>").trim()),
+      }),
+    );
+  }
   return NextResponse.json<ApiFailure>(
     {
       success: false,

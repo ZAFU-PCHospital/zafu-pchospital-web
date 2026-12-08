@@ -1,8 +1,8 @@
+import { assertExportRowLimit, exportRowLimit } from "@/lib/export-policy";
 import { auditTableQuery } from "@/lib/table/audit-query";
 import { repairOrderBy } from "@/features/repairs/repair-sort";
 import { repairResultLabels, repairStatusLabels } from "@/config/repairs";
 import { listWhere } from "@/features/repairs/repair-query-service";
-import { AppError } from "@/lib/api/errors";
 import { appendAuditLog } from "@/lib/audit/audit-service";
 import { requirePermission } from "@/lib/auth/permissions";
 import { getDb } from "@/lib/db/client";
@@ -10,7 +10,6 @@ import { inSerializableTransaction } from "@/lib/db/transaction";
 import { toCsv } from "./export-csv";
 import { toXlsx } from "./export-xlsx";
 import {
-  EXPORT_MAX_ROWS,
   type AuthorizedActor,
   type ExportFormat,
   type RepairExportInput,
@@ -37,7 +36,7 @@ export const repairExportService: RepairExportServiceContract = {
     actor: AuthorizedActor,
   ): Promise<RepairExportResult> {
     requirePermission(actor, "data:export");
-    const rows = await loadRows(input, actor);
+    const rows = await loadRows(input, actor, format);
     const body = format === "CSV" ? toCsv(rows) : await toXlsx(rows);
     const fileName = buildFileName(format);
     await inSerializableTransaction(async (tx) => {
@@ -71,14 +70,16 @@ export const repairExportService: RepairExportServiceContract = {
  * 读取导出数据。
  *
  * 与列表共用 `listWhere`，但**不受列表分页上限约束**（分页上限 100 行，导出显然更多），
- * 因此这里单独取数并按 `EXPORT_MAX_ROWS` 卡上限。字段裁剪到导出真正需要的列，
+ * 因此这里单独取数并按格式对应的上限拒绝超量数据。字段裁剪到导出真正需要的列，
  * 不带 reviews / timeline（那些会让导出查询放大十几倍）。
  */
 async function loadRows(
   input: RepairExportInput,
   actor: AuthorizedActor,
+  format: ExportFormat,
 ): Promise<RepairExportRow[]> {
-  const where = listWhere({ ...input, page: 1, pageSize: EXPORT_MAX_ROWS }, actor);
+  const maxRows = exportRowLimit(format);
+  const where = listWhere({ ...input, page: 1, pageSize: maxRows }, actor);
   const records = await getDb().repairRecord.findMany({
     where,
     select: {
@@ -101,13 +102,9 @@ async function loadRows(
     },
     orderBy: repairOrderBy(input.sort),
     // 多取一行用于判断是否超限，避免额外的 count 查询。
-    take: EXPORT_MAX_ROWS + 1,
+    take: maxRows + 1,
   });
-  if (records.length > EXPORT_MAX_ROWS)
-    throw new AppError(
-      "EXPORT_ROW_LIMIT_EXCEEDED",
-      `导出行数超过上限 ${EXPORT_MAX_ROWS} 条，请缩小筛选范围后重试`,
-    );
+  assertExportRowLimit(records.length, format);
   return records.map((record) => ({
     repairDate: record.repairDate?.toISOString().slice(0, 10) ?? "",
     memberName: record.memberProfile.nickname || record.memberProfile.realName,

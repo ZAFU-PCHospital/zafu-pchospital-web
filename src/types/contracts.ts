@@ -89,7 +89,7 @@ export type ExportFormat = ValueOf<typeof ExportFormat>;
  * 单次导出行数上限。超过即拒绝（`EXPORT_ROW_LIMIT_EXCEEDED`），**不得**静默截断 ——
  * 静默截断会让管理员以为拿到了全量数据。
  */
-export const EXPORT_MAX_ROWS = 20000;
+export const EXPORT_MAX_ROWS = { CSV: 20000, XLSX: 5000 } as const;
 /** 批量操作单次上限。逐条调用既有 Service，因此上限也是事务次数的上限。 */
 export const ADMIN_BATCH_LIMIT = 50;
 

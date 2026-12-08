@@ -64,7 +64,7 @@ test("M6 新错误码都有明确 HTTP 状态，且批量/导出上限是正整�
     assert.equal(new AppError(code, "x").status, status, code);
   }
   assert.equal(Number.isInteger(ADMIN_BATCH_LIMIT) && ADMIN_BATCH_LIMIT > 0, true);
-  assert.equal(Number.isInteger(EXPORT_MAX_ROWS) && EXPORT_MAX_ROWS > 0, true);
+  assert.deepEqual(EXPORT_MAX_ROWS, { CSV: 20000, XLSX: 5000 });
   assert.deepEqual([...ExportFormat], ["CSV", "XLSX"]);
 });
 
