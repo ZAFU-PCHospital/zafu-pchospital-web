@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
+import { SessionMonitor } from "@/components/auth/SessionMonitor";
 import { MemberShell } from "@/components/member/MemberShell";
 import { memberCopy } from "@/config/member";
 import { requireMemberPage } from "@/lib/auth/member-page";
@@ -20,6 +21,9 @@ export const metadata: Metadata = {
 export default async function MemberLayout({ children }: { children: ReactNode }) {
   const principal = await requireMemberPage();
   return (
-    <MemberShell displayName={principal.displayName ?? null}>{children}</MemberShell>
+    <MemberShell displayName={principal.displayName ?? null}>
+      <SessionMonitor />
+      {children}
+    </MemberShell>
   );
 }

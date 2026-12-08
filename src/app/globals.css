@@ -20,7 +20,7 @@
 /* ------------------------------------------------------------------ 字体 */
 @font-face {
   font-family: "Archivo";
-  src: url("/fonts/archivo-latin-wdth.woff2") format("woff2-variations");
+  src: url("/fonts/archivo-latin-wdth-subset.woff2") format("woff2-variations");
   font-weight: 100 900;
   font-stretch: 62% 125%;
   font-style: normal;
@@ -29,7 +29,7 @@
 
 /* 与 Archivo **度量对齐**的回退字体：字体替换时不再让文字重排。
  *
- * 为什么需要它：Archivo 是 87 KB 的可变字体（`wdth` + `wght` 两个轴，展示级标题靠
+ * 为什么需要它：Archivo 是约 56 KB 的可变字体（`wdth` + `wght` 两个轴，展示级标题靠
  * `font-stretch: 118%` 这类取值），冷启动 + 慢网络下要一秒多才到位，而 `font-display: swap`
  * 会先用回退字体画一遍、到了再换 —— 两套字体的**上沿高度**不同（实测 100px 下
  * Archivo 是 88、Arial 是 91），行盒高度跟着变，于是整段文字上下跳。
@@ -1549,12 +1549,14 @@ html[data-theme="black-yellow"] {
     flex: none;
     width: clamp(4rem, 7vw, 6rem);
     aspect-ratio: 1;
-    /* 浅色透明底，深色圆形白底；两种模式保持相同尺寸。 */
-    background: url("/icon-normal.svg") center / contain no-repeat;
+    /* 浅色透明底，深色圆形白底；两种模式保持相同尺寸。
+       素材是 160px 宽的 WebP（原先 114 KB 的 SVG 只为首页出现一次），
+       尺寸变化敏感，换图时同时改文件名（public 资源带 immutable 缓存）。 */
+    background: url("/logo-160.webp") center / contain no-repeat;
   }
 
   html[data-theme="black-yellow"] .hero__logo {
-    background-image: url("/icon-dark.svg");
+    background-image: url("/logo-160-dark.webp");
   }
 
   .hero__title {

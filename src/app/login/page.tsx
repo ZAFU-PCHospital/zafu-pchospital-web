@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { LoginPanel, type AuthPanelMode } from "@/components/auth/LoginPanel";
+import { SessionMonitor } from "@/components/auth/SessionMonitor";
 import { Section } from "@/components/ui/Section";
 import { authService } from "@/features/auth/auth-service";
 import { AppError } from "@/lib/api/errors";
@@ -61,8 +62,12 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
   const mode = resolveMode(params.mode);
 
   return (
-    <Section variant="page-head" className="auth-login" labelledBy="login-title">
-      <LoginPanel mode={mode} returnTo={candidate} />
-    </Section>
+    <>
+      {/* 登录页只保留「会话已过期」提示所需的挂点，公开页不再加载会话跟随。 */}
+      <SessionMonitor />
+      <Section variant="page-head" className="auth-login" labelledBy="login-title">
+        <LoginPanel mode={mode} returnTo={candidate} />
+      </Section>
+    </>
   );
 }

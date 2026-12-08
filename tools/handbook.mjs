@@ -55,7 +55,7 @@ const sidebarScript =
   `if(t.closest(".pc-handbook-sidebar-close")||t.closest(".pc-handbook-sidebar-backdrop"))focusToggle()` +
   `});` +
   `})();</script>`;
-const siteFont = `<style ${fontMarker}>@font-face{font-family:Archivo;src:url("/fonts/archivo-latin-wdth.woff2") format("woff2-variations");font-weight:100 900;font-stretch:62% 125%;font-style:normal;font-display:swap}</style>`;
+const siteFont = `<style ${fontMarker}>@font-face{font-family:Archivo;src:url("/fonts/archivo-latin-wdth-subset.woff2") format("woff2-variations");font-weight:100 900;font-stretch:62% 125%;font-style:normal;font-display:swap}</style>`;
 // 与官网保持同一解析顺序：显式偏好 → 系统偏好 → 正常模式。
 const themeBootstrap = `<script ${bootstrapMarker}>(function(){try{var k="zafu-pchospital:theme-mode",m=localStorage.getItem(k);if(m!=="dark"&&m!=="normal"){m=window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"normal"}localStorage.setItem("mdbook-theme",m==="dark"?"coal":"light")}catch(e){}})();</script>`;
 

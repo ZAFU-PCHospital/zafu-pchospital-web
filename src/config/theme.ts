@@ -33,8 +33,8 @@ export type ThemeDefinition = {
   colorScheme: "light" | "dark";
   /** 写入 `<meta name="theme-color">`，影响移动端地址栏配色 */
   browserThemeColor: string;
-  /** SVG 网页图标；两种模式统一使用圆形白底红标 */
-  iconHref: string;
+  /** 网页图标候选；两种模式统一使用圆形白底红标，浏览器按 `sizes` 选择。 */
+  icon: { href: string; sizes: string }[];
 };
 
 /** 主题注册表：新增主题时在这里登记，并在 `globals.css` 补一段同名选择器。 */
@@ -45,7 +45,10 @@ export const themeRegistry: Record<ThemeId, ThemeDefinition> = {
     mode: "normal",
     colorScheme: "light",
     browserThemeColor: "#f5f5f2",
-    iconHref: "/icon-origin.svg",
+    icon: [
+      { href: "/icon-32.png", sizes: "32x32" },
+      { href: "/icon-192.png", sizes: "192x192" },
+    ],
   },
   "black-yellow": {
     id: "black-yellow",
@@ -53,7 +56,10 @@ export const themeRegistry: Record<ThemeId, ThemeDefinition> = {
     mode: "dark",
     colorScheme: "dark",
     browserThemeColor: "#0b0a08",
-    iconHref: "/icon-origin.svg",
+    icon: [
+      { href: "/icon-32.png", sizes: "32x32" },
+      { href: "/icon-192.png", sizes: "192x192" },
+    ],
   },
 };
 

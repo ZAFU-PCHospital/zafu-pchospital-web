@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
 import { AdminNav } from "@/components/admin/AdminNav";
+import { SessionMonitor } from "@/components/auth/SessionMonitor";
 import { MemberShell } from "@/components/member/MemberShell";
 import { headers } from "next/headers";
 import { requireActivityPage } from "@/lib/auth/activity-page";
@@ -21,12 +22,20 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   const activityObject = isActivityObjectPath((await headers()).get(INTERNAL_PATHNAME_HEADER));
   const principal = await (activityObject ? requireActivityPage() : requireAdminPage());
   if (!principal.roles.includes("ADMIN")) {
-    return <MemberShell displayName={principal.displayName}>{children}</MemberShell>;
+    return (
+      <MemberShell displayName={principal.displayName}>
+        <SessionMonitor />
+        {children}
+      </MemberShell>
+    );
   }
   return (
     <div className="admin-shell">
       <AdminNav displayName={principal.displayName} />
-      <div className="admin-shell__main">{children}</div>
+      <div className="admin-shell__main">
+        <SessionMonitor />
+        {children}
+      </div>
     </div>
   );
 }
