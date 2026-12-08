@@ -18,6 +18,8 @@
 #   P4  数据库备份（mysqldump + 闸门：表数≥27、有 INSERT、gzip 完整）
 #   P5  上传产物并暂存校验（双端 sha256 对比 + 服务器端解包断言）
 #   P6  更新服务器代码与依赖（ff-only、.docs-source、pnpm install、db:generate）
+#       1.6GB 主机上安装/Prisma 生成会额外占内存：本阶段会先停应用并限制 Node 内存，
+#       失败/成功都由 trap 拉起旧版本（2026-12-08 OOM 事故后加固）
 #       服务器 fetch 缺省只等 30s，失败立即走本地 bundle，不再先等 8 分钟
 #   P7  【停机】数据库变更（需要时）：迁移 + seed + 迁移前后行数核对
 #       纯代码发布跳过本阶段，服务保持运行
@@ -266,7 +268,7 @@ on_exit() {
              say "  · 常见原因：本机缺 mdbook（export MDBOOK_BIN=/path/to/mdbook）、.docs-source 缺 theme/。修好重跑。";;
       4)     say "  · 数据库备份闸门未过。先查 /opt/zafu-pchospital-backups 里的 dump 内容与报错，修好重跑（不会动线上数据）。";;
       5)     say "  · 上传或服务器端解包校验失败，服务器尚未改代码。检查 /tmp 空间与网络，重跑即可（会重传）。";;
-      6)     say "  · 服务器代码/依赖更新阶段失败：旧产物仍在正常服务（服务从未停）。"
+      6)     say "  · 服务器代码/依赖更新阶段失败：脚本已尝试用 trap 拉起旧版本；先确认 systemctl is-active zafu-pchospital-web，未起来就手动 start。若 SSH 也失联，需控制台重启。"
              say "  · 排障：ssh 上去看 git status / pnpm 输出；修好后重跑本脚本。";;
       7)     say "  · ${C_YELLOW}服务已停、迁移可能未完成。${C_OFF}先看上面的 migrate/seed 输出与数据库报错。"
              say "  · 快速恢复旧版站点：ssh 后执行 systemctl start $SERVICE（旧产物还在）。"
@@ -837,7 +839,7 @@ else
 fi
 say ""
 ok "评估完成。接下来：本地构建（数分钟）→ 备份 → 上传 → 更新代码 → 数据库阶段：$DB_PLAN_LABEL → 切换 → 冒烟。"
-confirm "按以上计划开始部署？（本地构建数分钟；数据库阶段：$DB_PLAN_LABEL；停机窗口为数据库阶段与切换阶段的秒级停机）"
+confirm "按以上计划开始部署？（本地构建数分钟；数据库阶段：$DB_PLAN_LABEL；停机窗口：P6 依赖阶段约 30–90s（先停应用，失败自动拉起旧版本）+ 数据库/切换阶段的秒级停机）"
 
 # ---------------------------------------------------------------------------
 # [P3] 本地构建与打包（服务器完全不动；构建耗时在停机窗口之外）
@@ -1041,9 +1043,9 @@ REMOTE
 ok "暂存产物校验通过（commit / BUILD_ID / 文档 三项断言）。（服务全程正常）"
 
 # ---------------------------------------------------------------------------
-# [P6] 更新服务器代码与依赖（服务仍在运行，不受影响）
+# [P6] 更新服务器代码与依赖（依赖阶段短暂停应用，失败自动拉起旧版本）
 # ---------------------------------------------------------------------------
-step 6 "更新服务器代码与依赖（服务仍在运行）"
+step 6 "更新服务器代码与依赖（依赖阶段短暂停应用）"
 
 say "git fetch（单次超时 ${FETCH_TIMEOUT}s，最多 ${FETCH_MAX_ATTEMPTS} 次；失败立即切本地 bundle）…"
 FETCH_STARTED=$SECONDS
@@ -1120,16 +1122,47 @@ REMOTE
 DOCS_FETCH_WAIT_SECONDS=$((SECONDS - DOCS_FETCH_STARTED))
 
 say "依赖与 Prisma Client（注意：pnpm install 在锁文件没变时会跳过 postinstall，db:generate 必须单独跑）…"
+# 2026-12-08 事故：1.6GB 主机上旧 Next（RSS≈460MB）+ MySQL（≈343MB）仍在运行时执行
+# pnpm install/prisma generate，会把整机压进 swap，SSH 与站点一起失联。加固：
+#   1) 先停应用，失败/成功都由 trap 拉起旧版本（旧 .next 未切换，拉起即恢复服务）；
+#   2) 限制 Node old space（应用已停，省出的内存主要留给 install/generate）；
+#   3) 完成后校验服务 active，否则明确失败而不是继续往下走。
 remote_script <<'REMOTE'
 set -e
 cd /opt/zafu-pchospital-web
+was_active=0
+if systemctl is-active --quiet zafu-pchospital-web; then
+  was_active=1
+fi
+restore_service() {
+  if [ "$was_active" = "1" ]; then
+    systemctl start zafu-pchospital-web >/dev/null 2>&1 || true
+  fi
+}
+trap restore_service EXIT
+if [ "$was_active" = "1" ]; then
+  systemctl stop zafu-pchospital-web
+  echo "已暂停应用（P6 依赖阶段；完成后自动拉起旧版本）"
+  sleep 2
+fi
+free -m | sed -n '1,2p'
+export NODE_OPTIONS="--max-old-space-size=256"
 pnpm install --frozen-lockfile --reporter=append-only
 pnpm db:generate
 chown -R zafu-web:zafu-web node_modules src/generated
 echo "Prisma Client 模型抽查（前 5 个）："
 ls src/generated/prisma/models | head -5
+trap - EXIT
+restore_service
+sleep 1
+if ! systemctl is-active --quiet zafu-pchospital-web; then
+  echo "! 旧版本未能在 P6 后启动；请 ssh 检查 journalctl -u zafu-pchospital-web -n 50"
+  exit 1
+fi
+free -m | sed -n '1,2p'
+echo "依赖阶段完成，旧版本已恢复运行"
 REMOTE
-ok "服务器代码 / 依赖 / Prisma Client 就绪。（线上一直跑着旧产物，全程未受影响）"
+ok "服务器代码 / 依赖 / Prisma Client 就绪；旧版本已在 P6 后恢复运行。"
 
 # ---------------------------------------------------------------------------
 # [P7] 数据库变更（需要时）；纯代码发布保持服务运行

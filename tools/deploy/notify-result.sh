@@ -5,7 +5,13 @@ NOTIFY_PREVIOUS=""
 NOTIFY_SMOKE=not_run
 NOTIFY_RESULT=""
 NOTIFY_ATTEMPT=""
-NOTIFY_PYTHON="${WHALE_NOTIFY_PYTHON:-python}"
+if [ -n "${WHALE_NOTIFY_PYTHON:-}" ]; then
+  NOTIFY_PYTHON="$WHALE_NOTIFY_PYTHON"
+elif command -v python3 >/dev/null 2>&1; then
+  NOTIFY_PYTHON=python3
+else
+  NOTIFY_PYTHON=python
+fi
 NOTIFY_SPOOL="$REPO_ROOT/.runtime/deploy-notifications"
 NOTIFY_ATTEMPT="$("$NOTIFY_PYTHON" "$SCRIPT_DIR/notify_deploy.py" --spool "$NOTIFY_SPOOL" --begin)" ||
   warn "无法建立本机通知记录；请检查 Python 3 与记录目录。"

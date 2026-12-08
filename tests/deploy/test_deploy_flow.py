@@ -401,7 +401,8 @@ class DeployFlowTests(unittest.TestCase):
         self.assertNotIn("迁移前快照", log)
         self.assertIn("阶段耗时（本地墙钟）", log)
         self.assertEqual(sandbox.server_head(), sandbox.target)
-        self.assertEqual(len(sandbox.service_stops()), 1)
+        # P6 依赖安装阶段会先停应用（2026-12-08 OOM 加固），P8 切换再停一次。
+        self.assertEqual(len(sandbox.service_stops()), 2)
         self.assertTrue((sandbox.app / ".next.old/BUILD_ID").exists())
         self.assertTrue((sandbox.app / "public/handbook.old/index.html").exists())
         self.assertFalse(sandbox.docs_sync_state.exists())
@@ -423,7 +424,8 @@ class DeployFlowTests(unittest.TestCase):
         self.assertIn("seed（幂等）", log)
         self.assertIn("迁移后核对", log)
         self.assertIn("已应用 3 / 目录 3", log)
-        self.assertEqual(len(sandbox.service_stops()), 1)
+        # P6 依赖安装阶段会先停应用（2026-12-08 OOM 加固），P8 切换再停一次。
+        self.assertEqual(len(sandbox.service_stops()), 2)
         migrations = (sandbox.db_state / "migrations.txt").read_text(encoding="utf-8").splitlines()
         self.assertEqual(len(migrations), 3)
         payload = sandbox.notification()
@@ -439,7 +441,8 @@ class DeployFlowTests(unittest.TestCase):
         self.assertIn("待应用迁移 1 个", log)
         self.assertIn("迁移前快照", log)
         self.assertNotIn("纯代码发布：无待应用迁移", log)
-        self.assertEqual(len(sandbox.service_stops()), 1)
+        # P6 依赖安装阶段会先停应用（2026-12-08 OOM 加固），P8 切换再停一次。
+        self.assertEqual(len(sandbox.service_stops()), 2)
         migrations = (sandbox.db_state / "migrations.txt").read_text(encoding="utf-8").splitlines()
         self.assertEqual(len(migrations), 2)
         self.assertEqual(sandbox.notification()["status"], "success")

@@ -18,8 +18,9 @@ description: 把 ZAFU-PCHospital/zafu-pchospital-web 部署到生产站点 pczaf
    盯脚本输出；失败时按脚本打印的「恢复指引」处理（下面各节就是兜底知识，重跑脚本天然幂等）；
    成功后按第 7 节补做本次改动的针对性验证，并认下结尾的 `DEPLOY RESULT: SUCCESS sha=… build_id=…` 行才算成功。
 3. **服务器原地构建已弃用**：生产机只有 1613MB 内存，原地构建曾多次把整机压死（换页占满 2G swap、
-   SSH 失联），所以一律「本地构建 + 上传产物」。纯代码发布的停机窗口只有「停服务 → 换目录 → 起服务」
-   的秒级；有数据库变更时才在 P7 额外占用迁移/seed/行数核对的时间。
+   SSH 失联），所以一律「本地构建 + 上传产物」。**P6 的依赖安装 / Prisma 生成也会吃内存**：脚本现在
+   会先停应用、限制 Node 内存并低优先级执行，失败/成功都自动拉起旧版本（约 30–90s 停机）；
+   P8 切换仍是秒级。有数据库变更时才在 P7 额外占用迁移/seed/行数核对的时间。
 4. 脚本失败不是终点：它按中断阶段打印具体恢复动作（停机前失败时线上照常；停机后可用
    `--rollback` 秒级回退产物），修好重跑即可继续。
 
@@ -45,18 +46,18 @@ description: 把 ZAFU-PCHospital/zafu-pchospital-web 部署到生产站点 pczaf
 
 ## 0. 事实速查（不要在命令里硬编码密码，主机地址也不写进仓库）
 
-| 项 | 值 |
-| --- | --- |
-| 公网 | https://pczafu.cn（nginx + certbot，反代 127.0.0.1:3311） |
-| 服务器 | 生产主机（Ubuntu）地址与 SSH 私钥**只走内部运维渠道**：运行时用 `--host` / `DEPLOY_HOST` 与 `--key` / `DEPLOY_SSH_KEY` 传入，**不要提交进仓库** |
-| 应用 | `/opt/zafu-pchospital-web`（仓库检出，属 `zafu-web`，跟踪 `origin/main`） |
-| 服务 | systemd `zafu-pchospital-web.service`（`User=zafu-web`，`next start -H 127.0.0.1 -p 3311`，`enabled`） |
-| 数据库 | 容器 `zafu-pchospital-db-greatsql-1`（GreatSQL 8.0.32-27），只监听 `127.0.0.1:3307`，库名 `zafu_pchospital` |
-| 站内文档 | `/handbook/` 由 nginx 静态服务（不经过 Next）；`docs-sync.timer` 每 2 小时把文档站产物同步进 `public/handbook`（canonical 脚本 `tools/docs-sync/`） |
-| 密钥位置 | 库：`/opt/zafu-pchospital-db/.env`（600，`GREATSQL_ROOT_PASSWORD` / `GREATSQL_APP_PASSWORD`）；应用：`/opt/zafu-pchospital-web/.env`（640 `root:zafu-web`） |
-| 服务器运行时 | `node` v22.23.2、`pnpm` 12.4.1、`mdbook` v0.5.4（都在 `/usr/local/bin`） |
-| 构建机要求 | Node ≥ 20.19（本仓库 engines）、pnpm（或 `corepack pnpm`）、mdbook v0.5.4、可访问 GitHub 与服务器；本地 `.env`（构建只读，**不连生产库**） |
-| 备份 | `/opt/zafu-pchospital-backups/`（700，文件名含提交短 sha）；脚本日志默认 `${TMPDIR:-/tmp}/pczafu-deploy-<时间戳>.log`（运行时会打印路径） |
+| 项           | 值                                                                                                                                                          |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 公网         | https://pczafu.cn（nginx + certbot，反代 127.0.0.1:3311）                                                                                                   |
+| 服务器       | 生产主机（Ubuntu）地址与 SSH 私钥**只走内部运维渠道**：运行时用 `--host` / `DEPLOY_HOST` 与 `--key` / `DEPLOY_SSH_KEY` 传入，**不要提交进仓库**             |
+| 应用         | `/opt/zafu-pchospital-web`（仓库检出，属 `zafu-web`，跟踪 `origin/main`）                                                                                   |
+| 服务         | systemd `zafu-pchospital-web.service`（`User=zafu-web`，`next start -H 127.0.0.1 -p 3311`，`enabled`）                                                      |
+| 数据库       | 容器 `zafu-pchospital-db-greatsql-1`（GreatSQL 8.0.32-27），只监听 `127.0.0.1:3307`，库名 `zafu_pchospital`                                                 |
+| 站内文档     | `/handbook/` 由 nginx 静态服务（不经过 Next）；`docs-sync.timer` 每 2 小时把文档站产物同步进 `public/handbook`（canonical 脚本 `tools/docs-sync/`）         |
+| 密钥位置     | 库：`/opt/zafu-pchospital-db/.env`（600，`GREATSQL_ROOT_PASSWORD` / `GREATSQL_APP_PASSWORD`）；应用：`/opt/zafu-pchospital-web/.env`（640 `root:zafu-web`） |
+| 服务器运行时 | `node` v22.23.2、`pnpm` 12.4.1、`mdbook` v0.5.4（都在 `/usr/local/bin`）                                                                                    |
+| 构建机要求   | Node ≥ 20.19（本仓库 engines）、pnpm（或 `corepack pnpm`）、mdbook v0.5.4、可访问 GitHub 与服务器；本地 `.env`（构建只读，**不连生产库**）                  |
+| 备份         | `/opt/zafu-pchospital-backups/`（700，文件名含提交短 sha）；脚本日志默认 `${TMPDIR:-/tmp}/pczafu-deploy-<时间戳>.log`（运行时会打印路径）                   |
 
 **任何密钥只从上面两个 `.env` 里 `source` 出来用，不要 echo、不要写进仓库或日志。**
 
@@ -94,19 +95,19 @@ description: 把 ZAFU-PCHospital/zafu-pchospital-web 部署到生产站点 pczaf
 
 ## 2. 脚本会做什么（P0–P10）
 
-| 阶段 | 内容 | 服务状态 |
-| --- | --- | --- |
-| P0 | 参数与本地环境预检（pnpm / mdbook / node / ssh / 目标提交已合并 / 脚本与目标提交一致） | 正常 |
-| P1 | 服务器侦察（只读：HEAD、工作区、服务、内存、磁盘） | 正常 |
-| P2 | 变更评估（提交列表 / 迁移风险扫描 / **数据库变更计划 + 已应用版本核对** / .env.example 变化）+ **人工确认①** | 正常 |
-| P3 | 本地构建与打包（先 fetch/ff-only 文档源码，更新失败默认中止；独立 worktree，仓库同级的 `.zafu-deploy-build/`，不碰当前工作区；同提交**且文档 revision 相同**才复用产物） | 正常 |
-| P4 | 数据库备份 + 闸门（表数 ≥ 27、有 INSERT、gzip 完整；纯代码发布也保留） | 正常 |
-| P5 | 上传产物并暂存校验（双端 sha256 + 服务器端解包断言） | 正常 |
-| P6 | 更新服务器代码（ff-only）与 `.docs-source`、依赖、`pnpm db:generate`；服务器 fetch 缺省只等 30 秒，失败立即走本地 bundle | 正常 |
-| P7 | **【需要时停机】人工确认② → 迁移 + seed + 迁移前后全表行数 diff 核对**；纯代码发布跳过本阶段 | 纯代码：正常；DB：**停机** |
-| P8 | **纯代码发布的停机点**：确认后停服务、原子切换产物（`.next` / `public/handbook`，旧版留 `.next.old`）并启动服务 | 停机→起 |
-| P9 | 冒烟验证（见第 7 节）+「新构建 chunk 已生效」校验 | 正常 |
-| P10 | 总结与回滚指引，并按阶段打印耗时与停机窗口；成功输出 `DEPLOY RESULT: SUCCESS sha=… build_id=…` | 正常 |
+| 阶段 | 内容                                                                                                                                                                                             | 服务状态                      |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------- |
+| P0   | 参数与本地环境预检（pnpm / mdbook / node / ssh / 目标提交已合并 / 脚本与目标提交一致）                                                                                                           | 正常                          |
+| P1   | 服务器侦察（只读：HEAD、工作区、服务、内存、磁盘）                                                                                                                                               | 正常                          |
+| P2   | 变更评估（提交列表 / 迁移风险扫描 / **数据库变更计划 + 已应用版本核对** / .env.example 变化）+ **人工确认①**                                                                                     | 正常                          |
+| P3   | 本地构建与打包（先 fetch/ff-only 文档源码，更新失败默认中止；独立 worktree，仓库同级的 `.zafu-deploy-build/`，不碰当前工作区；同提交**且文档 revision 相同**才复用产物）                         | 正常                          |
+| P4   | 数据库备份 + 闸门（表数 ≥ 27、有 INSERT、gzip 完整；纯代码发布也保留）                                                                                                                           | 正常                          |
+| P5   | 上传产物并暂存校验（双端 sha256 + 服务器端解包断言）                                                                                                                                             | 正常                          |
+| P6   | 更新服务器代码（ff-only）与 `.docs-source`、依赖、`pnpm db:generate`；依赖阶段**先停应用**、限内存执行、失败自动拉起旧版本（约 30–90s 停机）；服务器 fetch 缺省只等 30 秒，失败立即走本地 bundle | **停机（依赖阶段约 30–90s）** |
+| P7   | **【需要时停机】人工确认② → 迁移 + seed + 迁移前后全表行数 diff 核对**；纯代码发布跳过本阶段                                                                                                     | 纯代码：正常；DB：**停机**    |
+| P8   | **纯代码发布的停机点**：确认后停服务、原子切换产物（`.next` / `public/handbook`，旧版留 `.next.old`）并启动服务                                                                                  | 停机→起                       |
+| P9   | 冒烟验证（见第 7 节）+「新构建 chunk 已生效」校验                                                                                                                                                | 正常                          |
+| P10  | 总结与回滚指引，并按阶段打印耗时与停机窗口；成功输出 `DEPLOY RESULT: SUCCESS sha=… build_id=…`                                                                                                   | 正常                          |
 
 常用参数：
 
@@ -128,6 +129,11 @@ description: 把 ZAFU-PCHospital/zafu-pchospital-web 部署到生产站点 pczaf
 
 脚本退出时会打印各阶段耗时、服务器 fetch 等待与停机窗口，便于比较「等待」和「停机」；
 纯代码发布不应出现 P7 的迁移输出。
+
+> **P6 停机是 2026-12-08 事故后的加固**：旧 Next（RSS≈460MB）+ MySQL（≈343MB）在 1.6GB 主机上
+> 同时运行时，服务器端 `pnpm install` / `prisma generate` 会把整机压进 swap，导致 SSH 与站点一起失联。
+> 现在 P6 先停应用、`NODE_OPTIONS=--max-old-space-size=256` 限制 Node 堆，
+> 并用 `trap` 保证任何失败都会把旧版本拉起来。不要为了省这 30–90s 去掉这层保护。
 
 服务器网络等待可用环境变量调整（缺省值已经是「短等待 + 立即 bundle」）：
 
@@ -171,17 +177,17 @@ ssh -i "$KEY" "$DEPLOY_HOST" '
 
 ## 5. 常见中断与恢复
 
-| 中断阶段 | 现象 | 处理 |
-| --- | --- | --- |
-| P0–P2 | 本地工具缺失 / 目标未合并 / 迁移或 env 闸门 / schema 无迁移中止 | 修对应问题重跑；**服务器未做任何变更** |
-| P3 | 本地构建失败（缺 mdbook / `.docs-source` 太旧 / 日志报错） | 看 `build-<sha>.log` 修好重跑；服务器未动 |
-| P4 | 备份闸门未过 | 查 `/opt/zafu-pchospital-backups` 里的 dump 与报错；修好重跑（不动线上数据） |
-| P5 | 上传 / 解包校验失败 | 查网络与 `/tmp` 空间；重跑会重传 |
-| P6 | 服务器代码 / 依赖更新失败 | 线上仍跑着旧产物；ssh 看 git / pnpm 输出，修好重跑 |
-| P7 | 数据库阶段迁移失败（仅需要 DB 变更时进入） | 服务已停、迁移可能未完成；可先 `systemctl start zafu-pchospital-web` 拉回旧版再排查库 |
-| P8 | 纯代码发布停机切换；或切换未完成 / 站点没起来 | `bash tools/deploy/deploy-prod.sh --rollback`；或 ssh 手动换回 |
-| P9 | 冒烟失败 | 新版已上线但有问题 → `--rollback`，排查后重来 |
-| P10 | 收尾失败 | 不影响站点；重跑或手动清理 |
+| 中断阶段 | 现象                                                            | 处理                                                                                                                                                                                                      |
+| -------- | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P0–P2    | 本地工具缺失 / 目标未合并 / 迁移或 env 闸门 / schema 无迁移中止 | 修对应问题重跑；**服务器未做任何变更**                                                                                                                                                                    |
+| P3       | 本地构建失败（缺 mdbook / `.docs-source` 太旧 / 日志报错）      | 看 `build-<sha>.log` 修好重跑；服务器未动                                                                                                                                                                 |
+| P4       | 备份闸门未过                                                    | 查 `/opt/zafu-pchospital-backups` 里的 dump 与报错；修好重跑（不动线上数据）                                                                                                                              |
+| P5       | 上传 / 解包校验失败                                             | 查网络与 `/tmp` 空间；重跑会重传                                                                                                                                                                          |
+| P6       | 服务器代码 / 依赖更新失败                                       | 脚本已用 trap 尝试拉起旧版本；先确认 `systemctl is-active zafu-pchospital-web`，未起来就 `systemctl start`；再看 git / pnpm 输出，修好重跑。若 SSH 也失联，说明整机被压死，需控制台重启（见 §8 第 13 条） |
+| P7       | 数据库阶段迁移失败（仅需要 DB 变更时进入）                      | 服务已停、迁移可能未完成；可先 `systemctl start zafu-pchospital-web` 拉回旧版再排查库                                                                                                                     |
+| P8       | 纯代码发布停机切换；或切换未完成 / 站点没起来                   | `bash tools/deploy/deploy-prod.sh --rollback`；或 ssh 手动换回                                                                                                                                            |
+| P9       | 冒烟失败                                                        | 新版已上线但有问题 → `--rollback`，排查后重来                                                                                                                                                             |
+| P10      | 收尾失败                                                        | 不影响站点；重跑或手动清理                                                                                                                                                                                |
 
 - 重跑天然幂等；`--rebuild` 强制重建、`--redeploy` 允许重复部署同一提交。
 - **服务器连 GitHub 时通时断（GFW）**：缺省单次 fetch 只等 30 秒、1 次失败就**自动改用本地 bundle 传提交**；
@@ -218,6 +224,7 @@ ssh -i "$KEY" "$DEPLOY_HOST" '
   ```
 
   （设 `DEPLOY_SMOKE_QQ` / `DEPLOY_SMOKE_PASSWORD` 可让脚本自动做这一步。）
+
 - 按本次改动补验证：新页面、新 API（**能返回 200 就说明新表真的建出来了**，空表返回 `data:[]`
   也算通过）、菜单入口（点开浮层看条目在不在）。
 - 浏览器验证注意（踩过的坑）：**「从未可见」的无头渲染器里，React 流式页面的选择性 hydration
@@ -240,7 +247,8 @@ ssh -i "$KEY" "$DEPLOY_HOST" '
    `prisma/schema.prisma` 有实质变化但目标提交没有新增迁移时，脚本会在 P2 直接中止 ——
    这是发布配置错误，不要用「纯代码发布」绕过；只改格式（缩进/对齐/换行）不会触发。
    确实已确认 schema 与数据库一致、或变化不涉及数据库时，才用 `--allow-schema-without-migration` 放行。
-8. **内存**：生产机 1613MB + 2G swap —— **绝不要在服务器上构建**（旧路线曾四次压死机器）。
+8. **内存**：生产机 1613MB + 2G swap —— **绝不要在服务器上构建**（旧路线曾四次压死机器）；
+   P6 的 `pnpm install` / `prisma generate` 同样会压死整机，脚本已停应用 + 限内存执行，不要绕过。
 9. **`next start` 对静态资源逐请求读盘**：换产物必须「先停服务 → 换目录 → 再起服务」，
    不停服务换目录会出现「内存里旧路由、盘上新文件」的不一致。
 10. **显式 `--docs-source` 曾经绕过更新**：传入一个旧检出时，旧脚本只检查 theme 就直接构建，
@@ -252,6 +260,11 @@ ssh -i "$KEY" "$DEPLOY_HOST" '
 12. **产物缓存也要看文档 revision**：`pc-artifact-<提交>.tar.gz` 的 `BUILD_COMMIT` 写入
     `docs_revision`；文档源更新后同一代码提交会重建，不再复用旧文档产物。看到
     「已有产物与当前文档源码不一致，重新构建」是预期行为，不是故障。
+13. **2026-12-08 事故：P6 依赖安装把 1.6GB 主机压死**。旧版本仍在运行时执行服务器端
+    `pnpm install` + `pnpm db:generate`，内存/IO 叠加进入 swap，SSH banner 与公网 HTTPS 均超时，
+    P8 未执行、旧 `.next` 与数据库未变、P4 备份已完成；只能由云控制台重启。当前脚本的 P6 已
+    先停应用并限内存执行（见 §2 注）；若再次遇到 SSH 失联，先控制台重启，再 `systemctl start
+zafu-pchospital-web` 验证旧版本，最后重跑部署（天然幂等）。
 
 ## 9. 站内文档与 docs-sync（与部署的交集）
 
