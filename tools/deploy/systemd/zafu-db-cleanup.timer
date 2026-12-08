@@ -1,0 +1,13 @@
+# 每天 04:30（UTC+8 低峰）跑一次数据保留清理。默认 dry-run，删除需另行切换
+# ExecStart（见同目录 zafu-db-cleanup.service 与 docs/database.md「数据保留与清理」）。
+[Unit]
+Description=Run ZAFU PC Hospital database retention cleanup daily at 04:30
+
+[Timer]
+OnCalendar=*-*-* 04:30:00
+AccuracySec=30min
+Persistent=true
+Unit=zafu-db-cleanup.service
+
+[Install]
+WantedBy=timers.target

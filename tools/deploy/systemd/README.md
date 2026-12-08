@@ -51,4 +51,8 @@ systemctl restart zafu-pchospital-web
 
 - 账号邮件通知：`pchospital-account-notifications.service/.timer`（安装与频率见
   `docs/account-notifications.md`；生产当前未安装，见 issue #413）。
+- 数据保留清理：`zafu-db-cleanup.service/.timer`（issue #415）。每天 04:30 跑一次，
+  `Nice=10 IOSchedulingClass=idle`、`MemoryMax=256M`、失败走 `zafu-alert@%n.service`；
+  **默认 dry-run 只统计候选**，观察一周后再切 `--apply`。安装、切换与回滚见
+  `docs/database.md`「数据保留与清理」。
 - 健康巡检 / 备份告警模板：`tools/ops/`（issue #413）。

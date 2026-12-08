@@ -79,6 +79,7 @@ model LoginThrottle {
   updatedAt       DateTime  @updatedAt @map("updated_at") @db.DateTime(3)
 
   @@index([blockedUntil], map: "login_throttles_blocked_idx")
+  @@index([updatedAt], map: "login_throttles_updated_idx")
   @@map("login_throttles")
 }
 
@@ -318,6 +319,7 @@ model AuditLog {
   @@index([targetType, targetId, createdAt], map: "audit_logs_target_created_idx")
   @@index([actorUserId, createdAt], map: "audit_logs_actor_created_idx")
   @@index([requestId], map: "audit_logs_request_idx")
+  @@index([createdAt, id], map: "audit_logs_created_id_idx")
   @@map("audit_logs")
 }
 
@@ -601,6 +603,8 @@ model Notification {
   @@index([recipientMemberProfileId, deletedAt, createdAt], map: "notifications_recipient_deleted_created_idx")
   @@index([repairRecordId], map: "notifications_record_idx")
   @@index([commentId], map: "notifications_comment_idx")
+  @@index([readAt], map: "notifications_read_idx")
+  @@index([deletedAt], map: "notifications_deleted_idx")
   @@map("notifications")
 }
 
@@ -646,6 +650,7 @@ model RepairActivity {
   noShowEvents   RepairActivityNoShowEvent[]
 
   @@index([deletedAt, activityAt], map: "repair_activities_deleted_activity_idx")
+  @@index([deletedAt, activityAt, createdAt], map: "repair_activities_deleted_activity_created_idx")
   @@index([signupOpensAt, signupClosesAt], map: "repair_activities_signup_window_idx")
   @@map("repair_activities")
 }
@@ -965,5 +970,6 @@ model ToolSite {
   creator     User?        @relation("ToolSiteCreator", fields: [createdBy], references: [id], onDelete: Restrict)
 
   @@index([categoryId, isActive, deletedAt, sortOrder], map: "tool_sites_category_active_deleted_sort_idx")
+  @@index([deletedAt, isActive, sortOrder, name], map: "tool_sites_deleted_active_sort_name_idx")
   @@map("tool_sites")
 }

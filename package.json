@@ -30,6 +30,7 @@
     "import:repair-history": "tsx --env-file=.env tools/import-repair-history.ts",
     "email:notify": "tsx --env-file=.env tools/account-notifications.ts",
     "email:cleanup": "tsx --env-file=.env tools/email-cleanup.ts",
+    "db:cleanup": "tsx --env-file=.env tools/db-cleanup.ts",
     "retire:repair-drafts": "tsx --env-file=.env tools/retire-repair-drafts.ts",
     "repair:photos:backfill": "tsx --env-file=.env tools/repair-photo-backfill.ts",
     "repair:photos:prune-originals": "tsx --env-file=.env tools/repair-photo-prune-originals.ts",

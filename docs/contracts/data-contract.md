@@ -99,7 +99,8 @@
 verify_failed / verify_blocked`、`email.reset.authorization.issued / consumed`；
   审计摘要里的邮箱字段统一打码（`a***@example.com`），验证码与令牌绝不进审计。
 - 清理：`pnpm email:cleanup`（`tools/email-cleanup.ts`）分批删除 7 天前已结束的挑战、
-  过期授权与过期计数桶，幂等、可重复执行。
+  过期授权与过期计数桶，幂等、可重复执行。站点级保留清理 `pnpm db:cleanup --apply`
+  复用同一 Service（不重复删除口径），详见 `docs/database.md`「数据保留与清理」。
 
 ## 成员部门（issue #171）
 
