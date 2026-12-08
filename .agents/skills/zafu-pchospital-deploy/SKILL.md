@@ -32,7 +32,8 @@ description: 把 ZAFU-PCHospital/zafu-pchospital-web 部署到生产站点 pczaf
 - 本机须有 Python 3（标准库即可）。用 `WHALE_NOTIFY_CONFIG` 指向私密 JSON，或通知 CLI 的
   `--config` 显式指定；各维护者私密领取独立可撤销 token，不硬编码某个人的路径。
   非默认 Python 使用 `WHALE_NOTIFY_PYTHON`；维护者称呼可设 `WHALE_NOTIFY_ACTOR`。
-- 每个终态保存独立 UUID 的完整 payload 到 `.runtime/deploy-notifications/`，12 秒请求一次。
+- 每个终态保存独立 UUID 的完整 payload 到 `.runtime/deploy-notifications/`。
+  失败和结果未知请求一次，超时为 12 秒。成功和回滚成功留在本机，由小鲸鱼巡检版本后提醒。
   失败后运行原 `--rollback` 会生成新 UUID 并关联本机最近失败编号。不得换新 ID 盲目补发。
 - `202` 仅代表入队；用 `python tools/deploy/notify_deploy.py --check <原UUID>` 查询。
   `accepted` 仅代表 QQ 接口接收，不是送达/已读；404 和 unknown 都不能作为重新发送的依据。

@@ -84,7 +84,9 @@ zone 的 60 次 / 分钟一致，反向代理必须覆写客户端 IP 头。
 
 ### `GET /api/v1/health`
 
-执行服务端数据库探测。成功返回 `{ status: "ok", database: "reachable" }`。
+执行服务端数据库探测。成功响应的 `data` 包含 `status: "ok"`、`database: "reachable"`
+和 `commit`。`commit` 为当前构建的完整 Git SHA，与后台版本显示同源。缺少完整 SHA 时返回
+`null`。响应设置 `Cache-Control: no-store`，供巡检读取当前运行版本。
 
 ### `POST /api/v1/join-applications`
 

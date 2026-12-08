@@ -107,6 +107,18 @@ class NotifyTests(unittest.TestCase):
         self.assertEqual(self.invoke(["--status", "unknown"], accepted)[0], 2)
         self.assertEqual(len(list((self.folder / "spool").glob("*.json"))), 1)
 
+    def test_success_and_rollback_can_be_saved_without_credentials_or_requests(self):
+        self.config.unlink()
+        for status in ("success", "rollback"):
+            code, output = self.invoke(
+                ["--status", status, "--commit", SHA, "--smoke", "passed", "--local-only"],
+                lambda *a, **k: self.fail("local-only must not send"),
+            )
+            self.assertEqual(code, 0)
+            self.assertNotIn("--check", output)
+        payloads = [json.loads(p.read_text(encoding="utf-8")) for p in (self.folder / "spool").glob("*.json")]
+        self.assertCountEqual([p["status"] for p in payloads], ["success", "rollback"])
+
     def test_real_exit_hook_stages_preserve_exit_code_even_notification_timeout(self):
         bash = str(Path(os.environ.get("ProgramFiles", "C:/Program Files")) / "Git/bin/bash.exe") if os.name == "nt" else shutil.which("bash")
         if not bash or not Path(bash).exists():
@@ -155,6 +167,7 @@ exit {code}
                 payload = next(json.loads(p.read_text(encoding="utf-8")) for p in spool.glob("*.json") if not p.name.startswith("attempt-"))
                 self.assertEqual(payload["status"], result or ("unknown" if phase in (7, 8) else "failed"))
                 self.assertEqual(payload["smoke"], smoke)
+                self.assertEqual("通知未确认：" in run.stderr, result not in ("success", "rollback"))
                 self.assertNotIn("commit", payload) if not result else self.assertEqual(payload["commit"], SHA)
 
 

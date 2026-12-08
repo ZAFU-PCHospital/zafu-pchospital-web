@@ -71,6 +71,7 @@ def main(argv=None, opener=None):
     parser.add_argument("--smoke", default="unknown", choices=["passed", "failed", "not_run", "unknown"])
     parser.add_argument("--summary")
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--local-only", action="store_true", help="Save the result locally without sending it")
     parser.add_argument("--payload", help="Saved immutable payload; never automatically retry")
     parser.add_argument("--check", metavar="UUID", help="Read status only; 404 is not proof of nonexecution")
     parser.add_argument("--spool", default=".runtime/deploy-notifications")
@@ -115,6 +116,10 @@ def main(argv=None, opener=None):
                         json.dumps({"attempt": attempt, "state": "finished", "operation_id": operation}), encoding="utf-8")
                 if payload["status"] in ("failed", "unknown"):
                     (folder / "last-failure").write_text(operation, encoding="utf-8")
+        if args.local_only:
+            print("已保存本机部署记录。线上版本变化由小鲸鱼巡检。")
+            operation = None  # This record has no remote delivery to check.
+            return 0
         if os.environ.get("WHALE_NOTIFY_DISABLED") == "1":
             print("通知已关闭；仅保留本机记录。")
             return 0
@@ -133,9 +138,9 @@ def main(argv=None, opener=None):
             result = json.loads(response.read(4096))
             # Do not echo arbitrary response bodies, headers, or error details.
             status = result.get("state" if args.check else "delivery")
-            safe_status = status if status in ("pending", "sending", "accepted", "rejected", "unknown") else "unreported"
+            safe_status = status if status in ("pending", "sending", "accepted", "rejected", "unknown", "suppressed") else "unreported"
             print(f"HTTP {response.status}; operation_id={operation}; delivery={safe_status}")
-            if response.status == 202:
+            if response.status == 202 and status != "suppressed":
                 print("结果已持久入队；不代表 QQ 接收或用户已读。")
         return 0
     except Exception as exc:
