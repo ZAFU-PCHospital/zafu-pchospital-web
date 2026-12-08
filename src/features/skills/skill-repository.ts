@@ -1,4 +1,4 @@
-import type { Prisma } from "@/generated/prisma/client";
+import { Prisma } from "@/generated/prisma/client";
 import { getDb } from "@/lib/db/client";
 
 /**
@@ -45,17 +45,40 @@ export const skillRepository = {
     });
   },
 
-  /** 某成员当前生效的技能关联（未软删除），按技能排序。 */
+  /**
+   * 某成员当前生效的技能关联（未软删除），按技能排序。
+   * 用一次显式 JOIN 取回关联 + 技能，避免 `select` 关系被 Prisma 拆成两条 SQL。
+   */
   async listMemberSkills(
     memberProfileId: string,
     tx: Prisma.TransactionClient = getDb(),
   ): Promise<SkillRow[]> {
-    const rows = await tx.userSkill.findMany({
-      where: { memberProfileId, deletedAt: null, skill: { deletedAt: null } },
-      select: { skill: { select: skillSelect } },
-    });
+    const rows = await tx.$queryRaw<
+      Array<{
+        id: string;
+        code: string;
+        name: string;
+        description: string | null;
+        sortOrder: number;
+        isActive: number | boolean;
+      }>
+    >(Prisma.sql`
+      SELECT s.id, s.code, s.name, s.description, s.sort_order AS sortOrder,
+             s.is_active AS isActive
+      FROM user_skills us
+      JOIN skills s ON s.id = us.skill_id
+      WHERE us.member_profile_id = ${memberProfileId}
+        AND us.deleted_at IS NULL AND s.deleted_at IS NULL
+    `);
     return rows
-      .map((row) => row.skill)
+      .map((row) => ({
+        id: row.id,
+        code: row.code,
+        name: row.name,
+        description: row.description,
+        sortOrder: row.sortOrder,
+        isActive: Boolean(row.isActive),
+      }))
       .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, "zh-Hans-CN"));
   },
 };

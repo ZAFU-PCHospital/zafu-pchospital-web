@@ -128,6 +128,11 @@ export const memberRepository = {
     };
   },
 
+  /** 只数列表口径的匹配行数，供后台首页角标使用；与 `list().total` 同一谓词。 */
+  async count(input: MemberListInput): Promise<number> {
+    return getDb().memberProfile.count({ where: memberListWhere(input) });
+  },
+
   /** 导出读取全量匹配数据；先判超限，再批量读取维修统计，不逐成员查询。 */
   async exportRows(input: MemberExportInput, format: ExportFormat): Promise<MemberListEntry[]> {
     const maxRows = exportRowLimit(format);

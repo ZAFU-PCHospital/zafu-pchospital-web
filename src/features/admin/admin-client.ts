@@ -26,6 +26,8 @@ export type AdminApiResult<T> =
  * 写操作和身份失效都会清空；缓存代次管数据回填，会话代次另外隔离迟到结果。
  */
 const getCache = new AdminGetCache<AdminApiResult<unknown>>();
+/** 同一缓存键的并发 GET 只发一次请求；写操作与缓存清理都会让它失效。 */
+const inflightReads = new Map<string, Promise<AdminApiResult<unknown>>>();
 let cacheVersion = 0;
 let activeWrites = 0;
 
@@ -40,6 +42,7 @@ export function prefetchAdmin(path: string): void {
 export function clearAdminCache(): void {
   cacheVersion++;
   getCache.clear();
+  inflightReads.clear();
 }
 
 export async function adminFetch<T>(
@@ -94,89 +97,104 @@ export async function adminFetch<T>(
     session.data.roles.includes("ADMIN")
       ? `${session.scope}\0${path}`
       : undefined;
-  if (isRead && cacheKey && activeWrites === 0) {
-    const hit = getCache.get(cacheKey);
-    if (hit) return hit as AdminApiResult<T>;
-  }
-  if (!isRead) {
-    activeWrites++;
-    clearAdminCache();
-  }
-  const requestCacheVersion = cacheVersion;
-
-  let response: Response;
-  try {
-    response = await fetch(path, {
-      method,
-      cache: "no-store",
-      signal: init.signal,
-      headers: init.body === undefined ? undefined : { "Content-Type": "application/json" },
-      body: init.body === undefined ? undefined : JSON.stringify(init.body),
-    });
-  } catch {
-    return (
-      cancelled() ?? {
-        ok: false,
-        code: "NETWORK_ERROR",
-        message: authRequestCopy.networkError,
-        status: 0,
-      }
-    );
-  } finally {
+  const request = async (): Promise<AdminApiResult<T>> => {
     if (!isRead) {
-      activeWrites--;
+      activeWrites++;
       clearAdminCache();
     }
-  }
+    const requestCacheVersion = cacheVersion;
 
-  const responseCancelled = cancelled();
-  if (responseCancelled) return responseCancelled;
-  if (response.status === 401 || response.status === 403) invalidateClientSession(true);
-  let json: unknown;
-  try {
-    json = await response.json();
-  } catch {
-    return (
-      cancelled() ?? {
-        ok: false,
-        code: "INVALID_RESPONSE",
-        message: "服务返回了无法解析的响应",
-        status: response.status,
+    let response: Response;
+    try {
+      response = await fetch(path, {
+        method,
+        cache: "no-store",
+        signal: init.signal,
+        headers: init.body === undefined ? undefined : { "Content-Type": "application/json" },
+        body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      });
+    } catch {
+      return (
+        cancelled() ?? {
+          ok: false,
+          code: "NETWORK_ERROR",
+          message: authRequestCopy.networkError,
+          status: 0,
+        }
+      );
+    } finally {
+      if (!isRead) {
+        activeWrites--;
+        clearAdminCache();
       }
-    );
-  }
-
-  const bodyCancelled = cancelled();
-  if (bodyCancelled && response.status !== 401 && response.status !== 403) return bodyCancelled;
-
-  const envelope = json as {
-    success?: boolean;
-    data?: T;
-    error?: { code?: string; message?: string; fieldErrors?: FieldErrors };
-    meta?: { pagination?: PaginationMeta; summary?: TableGroupSummary };
-  };
-
-  if (response.ok && envelope?.success === true) {
-    const ok: AdminApiResult<T> = {
-      ok: true,
-      data: envelope.data as T,
-      pagination: envelope.meta?.pagination,
-      ...(envelope.meta?.summary ? { summary: envelope.meta.summary } : {}),
-    };
-    // 删除等写操作之前开始的 GET 可能迟到，不能把已失效的分页重新写回缓存。
-    if (isRead && cacheKey && activeWrites === 0 && requestCacheVersion === cacheVersion) {
-      getCache.set(cacheKey, ok);
     }
-    return ok;
-  }
-  const code = envelope?.error?.code ?? "UNKNOWN_ERROR";
-  return {
-    ok: false,
-    code,
-    message: sessionMessage(code, envelope?.error?.message),
-    fieldErrors: envelope?.error?.fieldErrors,
-    status: response.status,
+
+    const responseCancelled = cancelled();
+    if (responseCancelled) return responseCancelled;
+    if (response.status === 401 || response.status === 403) invalidateClientSession(true);
+    let json: unknown;
+    try {
+      json = await response.json();
+    } catch {
+      return (
+        cancelled() ?? {
+          ok: false,
+          code: "INVALID_RESPONSE",
+          message: "服务返回了无法解析的响应",
+          status: response.status,
+        }
+      );
+    }
+
+    const bodyCancelled = cancelled();
+    if (bodyCancelled && response.status !== 401 && response.status !== 403) return bodyCancelled;
+
+    const envelope = json as {
+      success?: boolean;
+      data?: T;
+      error?: { code?: string; message?: string; fieldErrors?: FieldErrors };
+      meta?: { pagination?: PaginationMeta; summary?: TableGroupSummary };
+    };
+
+    if (response.ok && envelope?.success === true) {
+      const ok: AdminApiResult<T> = {
+        ok: true,
+        data: envelope.data as T,
+        pagination: envelope.meta?.pagination,
+        ...(envelope.meta?.summary ? { summary: envelope.meta.summary } : {}),
+      };
+      // 删除等写操作之前开始的 GET 可能迟到，不能把已失效的分页重新写回缓存。
+      if (isRead && cacheKey && activeWrites === 0 && requestCacheVersion === cacheVersion) {
+        getCache.set(cacheKey, ok);
+      }
+      return ok;
+    }
+    const code = envelope?.error?.code ?? "UNKNOWN_ERROR";
+    return {
+      ok: false,
+      code,
+      message: sessionMessage(code, envelope?.error?.message),
+      fieldErrors: envelope?.error?.fieldErrors,
+      status: response.status,
+    };
   };
+
+  // 已确认身份、无在途写操作时：命中缓存直接返回；同键并发请求共享同一个在途 Promise。
+  // 带 signal 的调用方（页面卸载 / 切换筛选）不参与共享，避免一方取消连累另一方。
+  if (isRead && cacheKey && activeWrites === 0 && !init.signal) {
+    const hit = getCache.get(cacheKey);
+    if (hit) return hit as AdminApiResult<T>;
+    const shared = inflightReads.get(cacheKey);
+    if (shared) return shared as Promise<AdminApiResult<T>>;
+    const pending = request();
+    inflightReads.set(cacheKey, pending);
+    try {
+      return await pending;
+    } finally {
+      if (inflightReads.get(cacheKey) === pending) inflightReads.delete(cacheKey);
+    }
+  }
+  return request();
 }
 
 /** 会话/权限类错误统一成对管理员可操作的文案；其余沿用服务端文案。 */

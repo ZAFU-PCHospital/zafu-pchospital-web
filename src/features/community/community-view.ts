@@ -29,7 +29,7 @@ export function excerptText(
   return chars.length > limit ? `${chars.slice(0, limit).join("")}…` : flat;
 }
 
-type FavoriteRow = {
+export type FavoriteRow = {
   id: string;
   createdAt: Date;
   repairRecordId: string;
@@ -58,7 +58,7 @@ export function toFavoriteView(row: FavoriteRow): FavoriteView {
   };
 }
 
-type NotificationRow = {
+export type NotificationRow = {
   id: string;
   type: string;
   status: string;

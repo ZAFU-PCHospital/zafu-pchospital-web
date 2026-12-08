@@ -200,6 +200,12 @@ export class MemberService implements MemberServiceContract {
     };
   }
 
+  /** 只取列表口径总数（后台首页角标用），权限与 `list` 相同。 */
+  async count(input: MemberListInput, actor: AuthorizedActor): Promise<number> {
+    requirePermission(actor, "member:manage");
+    return memberRepository.count(input);
+  }
+
   /**
    * M6 成员详情：管理端唯一返回 QQ / 手机号明文的位置。
    * 读明文属于「查看敏感信息」，因此**同一次事务内必写审计**，不存在只看不留痕的路径。

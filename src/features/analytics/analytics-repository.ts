@@ -25,10 +25,10 @@
  */
 
 import { Prisma } from "@/generated/prisma/client";
-import { AppError } from "@/lib/api/errors";
 import { getDb } from "@/lib/db/client";
 import { toDateOnlyBounds, type UtcRange } from "@/lib/academic-term";
 import {
+  approvedRepairSql,
   approvedRepairWhere,
   listMemberRepairSummary,
 } from "@/features/repairs/repair-query-service";
@@ -36,46 +36,11 @@ import type { RankingMetric } from "@/types/contracts";
 import { RANKABLE_MEMBER_STATUS } from "./analytics-policy";
 
 /**
- * `approvedRepairWhere()` 在无附加条件时必须**恰好**产出这些键。
- *
- * 断言「键集合完全一致」而不是逐个检查已知字段：否则将来有人给正式谓词新增
- * 第三个条件（例如排除某类记录），原生 SQL 会**静默忽略**它 ——
- * 界面上的数字与数据库里的口径就悄悄分叉了，而且没有任何报错。
- * 这里宁可让翻译层当场抛错，迫使改动方同时更新 SQL。
+ * 原生 SQL 的正式谓词片段由 repairs 域的 `approvedRepairSql()` 提供
+ * （从 `approvedRepairWhere()` 机械翻译，带键集合断言）。
+ * 这里保留导出以兼容既有调用方（成员列表统计、单元测试）。
  */
-const EXPECTED_PREDICATE_KEYS = ["deletedAt", "status"] as const;
-
-/**
- * 把唯一正式谓词翻译成参数化 SQL 片段。
- *
- * 之所以要在这里做一次「谓词 → SQL」的转换，是因为 MySQL 的窗口函数与
- * `DATE_FORMAT` 无法用 Prisma 查询构造器表达，必须走 `$queryRaw`；
- * 但**取值仍来自 `approvedRepairWhere()` 这一唯一入口**。
- *
- * 同时它是一道**断言**：谓词的键集合或取值语义一旦与这里的假设不符就立刻抛错，
- * 而不是让原生 SQL 悄悄用着过时的口径。
- */
-export function approvedRepairSql(alias = "rr"): Prisma.Sql {
-  const predicate = approvedRepairWhere();
-
-  const keys = Object.keys(predicate).sort();
-  if (keys.join(",") !== [...EXPECTED_PREDICATE_KEYS].join(",")) {
-    throw new AppError(
-      "INTERNAL_ERROR",
-      `正式谓词的条件集合已变化（${keys.join(", ")}），原生 SQL 尚未同步`,
-    );
-  }
-  if (typeof predicate.status !== "string") {
-    throw new AppError("INTERNAL_ERROR", "正式谓词的状态条件不是字面量");
-  }
-  if (predicate.deletedAt !== null) {
-    throw new AppError("INTERNAL_ERROR", "正式谓词的删除条件不是 IS NULL");
-  }
-  // status 走参数绑定；别名与本文件其余 SQL 一样是受控字面量。
-  return Prisma.sql`${Prisma.raw(`${alias}.status`)} = ${predicate.status} AND ${Prisma.raw(
-    `${alias}.deleted_at`,
-  )} IS NULL`;
-}
+export { approvedRepairSql };
 
 /** 只有 `ACTIVE` 且未软删除的成员档案进入当前榜单。 */
 function rankableMemberSql(alias = "mp"): Prisma.Sql {
