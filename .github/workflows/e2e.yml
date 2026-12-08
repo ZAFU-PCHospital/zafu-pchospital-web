@@ -74,6 +74,10 @@ jobs:
       PII_AUDIT_PEPPER: e2e-pii-pepper-not-for-production
       APP_BASE_URL: http://localhost:3311
       E2E_PORT: "3311"
+      # E2E 必须用 localhost HTTP 作为站点源（浏览器 Origin/CSRF 白名单）；
+      # 启动自检默认要求 HTTPS 非本机，这里仅 CI 放行，生产不得设置该变量。
+      ALLOW_INSECURE_APP_BASE_URL: "true"
+      RECRUITMENT_CYCLE: e2e-smoke
     steps:
       - name: 检出仓库
         uses: actions/checkout@v4
