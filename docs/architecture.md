@@ -119,7 +119,7 @@
 │       └── doc-manifest.json  # 文档仓库清单（由文档仓库构建脚本生成）
 │
 ├── public/
-│   ├── fonts/archivo-latin-wdth.woff2   # 品牌可变字体
+│   ├── fonts/archivo-latin-wdth-subset.woff2   # 品牌可变字体
 │   └── handbook/              # 【生成物】站内技术文档，由 pnpm docs:build 产出，已 gitignore
 │
 ├── tools/                     # 构建工具与本地验证脚本（不参与运行时）

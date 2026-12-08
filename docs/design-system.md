@@ -257,7 +257,7 @@ Warning 色相刻意偏琥珀（远离 accent 的信号黄 / 钴蓝），避免�
 - `--font-latin` → `font-latin`：`Archivo`（可变字体，含 `wght` 100–900 与 `wdth` 62%–125% 双轴）+ 回退
 - `--font-sans` → `font-sans`：`Archivo` + 中文栈（PingFang SC / HarmonyOS Sans SC / MiSans / Microsoft YaHei / Noto Sans SC）
 
-字体文件：`public/fonts/archivo-latin-wdth.woff2`，`font-display: swap`。
+字体文件：`public/fonts/archivo-latin-wdth-subset.woff2`（仅保留拉丁字形，约 56 KB），`font-display: swap`。
 
 > 关键约定：**Archivo 通过 `font-stretch` 调节字宽**，这是该设计语言的识别特征。
 > 大写标签通常用 `font-stretch: 116%–125%` + `letter-spacing: 0.14em–0.3em`。
@@ -454,15 +454,17 @@ Warning 色相刻意偏琥珀（远离 accent 的信号黄 / 钴蓝），避免�
 并列与同名成员保留独立行；状态提示保留标题，不用零值替代「待配置」或空榜。
 仅使用既有语义令牌、间距和断点，不修改主题或公共组件 API；向下滚动入口指向下一个实际区块。
 
-首页 `.hero__logo` 保留社团印章原有轮廓与镂空，使用红标 SVG 素材
+首页 `.hero__logo` 保留社团印章原有轮廓与镂空，使用红标位图素材
 （红色 `#c62828`）；浅色模式使用透明底，深色模式使用圆形白底（`#ffffff`）。
 两种模式使用相同路径、留白与尺寸，不随切换改变布局。
 桌面首屏内容靠上排列，顶部仅留 `--s-6`（32px）；窄屏保留固定顶栏所需留白。
-`public/icon-normal.svg` 与 `public/icon-dark.svg` 分别提供首页浅色与深色标志素材。
-网页标签页在两种模式下均通过主题注册表的 `iconHref` 与 `ThemeIcon`
-引用 `public/icon-origin.svg`，统一为圆形白底红标，圆形之外透明。
+`public/logo-160.webp` 与 `public/logo-160-dark.webp` 分别提供首页浅色与深色标志素材，
+160px 宽、单个文件不超过 12 KB，替代原先首访需下载的 114 KB SVG。
+网页标签页在两种模式下均通过主题注册表的图标清单与 `ThemeIcon`
+引用 `public/icon-32.png` / `public/icon-192.png`，统一为圆形白底红标，圆形之外透明。
 `public/icon.png` 与 `src/app/apple-icon.png` 同步使用圆形白底红标，后者供添加到主屏幕时使用。
 标志素材使用固定品牌色，不随页面强调色变化；页面主题令牌保持独立。
+`public/` 下的图标与图集由 `next.config.ts` 声明 immutable 缓存，替换素材必须同时改文件名。
 
 成员维修页使用 `.repair-page` 对齐页头与正文，卡片内容统一用 `.repair-panel` 添加内边距；
 桌面端基础信息双列，手机端单列，均沿用 `Card` 和语义间距令牌。

@@ -4,7 +4,6 @@ import { Footer } from "@/components/layout/Footer";
 import { Header } from "@/components/layout/Header";
 import { SiteEffects } from "@/components/layout/SiteEffects";
 import { ThemeIcon } from "@/components/layout/ThemeIcon";
-import { SessionMonitor } from "@/components/auth/SessionMonitor";
 import { ClientTelemetry } from "@/components/telemetry/ClientTelemetry";
 import { siteConfig } from "@/config/site";
 import { DEFAULT_THEME_MODE, resolveTheme } from "@/config/theme";
@@ -47,7 +46,7 @@ export default function RootLayout({
         <ThemeIcon />
       </head>
       <body id="top">
-        {/* 字体预加载：Archivo 是首屏 hero 与导航用的拉丁展示字体，87 KB 的可变字体。
+        {/* 字体预加载：Archivo 是首屏 hero 与导航用的拉丁展示字体，约 56 KB 的可变字体。
             不 preload 的话，浏览器要等 CSS 解析、布局完成、发现真的用到了才去取 ——
             实测 Slow 4G 下 +663ms 才发起、+1538ms 才到，首屏文字先拿回退字体画了一遍
             （那一次替换就是首页 CLS 的来源，见 globals.css 顶部 `Archivo Fallback` 的说明）。
@@ -55,7 +54,7 @@ export default function RootLayout({
             `crossOrigin` 不能省：字体请求本身走 CORS 模式，少这个属性会变成**两次**下载。 */}
         <link
           rel="preload"
-          href="/fonts/archivo-latin-wdth.woff2"
+          href="/fonts/archivo-latin-wdth-subset.woff2"
           as="font"
           type="font/woff2"
           crossOrigin="anonymous"
@@ -83,7 +82,6 @@ export default function RootLayout({
 
         <SiteEffects />
         <ClientTelemetry />
-        <SessionMonitor />
         <Header />
 
         <main id="main">{children}</main>
