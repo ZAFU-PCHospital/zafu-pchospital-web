@@ -338,6 +338,12 @@ dbTest("M4 收藏取消走软删除，再次收藏恢复同一行并刷新时间
   assert.equal(dashboard.favorites.available, true);
   assert.equal(dashboard.favorites.count, 1);
   assert.equal(dashboard.favorites.latest[0]?.id, first.id);
+  // 摘要走单条 JOIN 后，展示字段（记录 / 摘要 / 机主）必须与关系加载一致。
+  const latestFavorite = dashboard.favorites.latest[0];
+  assert.ok(latestFavorite);
+  assert.equal(latestFavorite.repairRecordId, record.id);
+  assert.ok(latestFavorite.contentExcerpt.length > 0);
+  assert.ok(latestFavorite.memberName.length > 0);
 });
 
 dbTest("M4 不能收藏他人未通过记录，不能操作他人通知或收藏", async () => {

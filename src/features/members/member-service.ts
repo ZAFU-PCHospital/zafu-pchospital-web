@@ -818,3 +818,15 @@ async function issueTemporaryCredential(
 }
 
 export const memberService = new MemberService();
+
+/**
+ * 管理端成员总数（只取 total）：与 `memberService.list` 共用 `memberListWhere`，
+ * 不读取行、不补维修统计与分组摘要。
+ */
+export async function countMembers(
+  input: MemberListInput,
+  actor: AuthorizedActor,
+): Promise<number> {
+  requirePermission(actor, "member:manage");
+  return memberRepository.count(input);
+}

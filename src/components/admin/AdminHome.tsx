@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { DashStat, DashStats, DashTile } from "@/components/ui/dash";
 import { adminCopy, adminNavGroups } from "@/config/admin";
 import type { AdminDashboardSummary } from "@/features/admin/admin-dashboard";
+import { requestAdminDashboard } from "@/features/admin/admin-dashboard-request";
 import { buildCommitInfo } from "@/lib/build-info";
 
 /** 待办与模块目录；加载失败与零待办分别显示。 */
@@ -31,15 +32,13 @@ export function AdminHome() {
 
   const load = useCallback(async () => {
     setState("loading");
-    try {
-      const response = await fetch("/api/v1/admin/dashboard", { cache: "no-store" });
-      const json = await response.json();
-      if (!json.success) throw new Error(json?.error?.code ?? "DASHBOARD_FAILED");
-      setSummary(json.data as AdminDashboardSummary);
-      setState("ready");
-    } catch {
+    const data = await requestAdminDashboard();
+    if (!data) {
       setState("error");
+      return;
     }
+    setSummary(data);
+    setState("ready");
   }, []);
 
   useEffect(() => {

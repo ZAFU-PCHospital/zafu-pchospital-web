@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 
+import { Prisma } from "@/generated/prisma/client";
 import { paginationMeta } from "@/lib/api/pagination";
 import { AppError } from "@/lib/api/errors";
 import { appendAuditLog } from "@/lib/audit/audit-service";
@@ -134,17 +135,76 @@ export async function summarizeFavorites(memberProfileId: string) {
   const where = { memberProfileId, deletedAt: null };
   const [count, latest] = await Promise.all([
     getDb().repairFavorite.count({ where }),
-    getDb().repairFavorite.findMany({
-      where,
-      include: favoriteInclude,
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      take: MEMBER_DASHBOARD_FAVORITE_LIMIT,
-    }),
+    // 最新收藏一次 JOIN 取回（记录、分类、机主展示名）。
+    // 关系加载默认会把 record / category / memberProfile / user 拆成四条查询，
+    // 工作台摘要只需要展示级字段，单条 JOIN 已足够。
+    getDb()
+      .$queryRaw<
+        Array<{
+          id: string;
+          repairRecordId: string;
+          createdAt: Date | string;
+          repairDate: Date | string | null;
+          recordContent: string | null;
+          recordRemark: string | null;
+          isDifficult: number | boolean;
+          isTypical: number | boolean;
+          categoryName: string | null;
+          memberId: string;
+          memberNickname: string | null;
+          memberRealName: string;
+          memberDisplayName: string | null;
+        }>
+      >(
+        Prisma.sql`
+      SELECT f.id, f.repair_record_id AS repairRecordId, f.created_at AS createdAt,
+             r.repair_date AS repairDate, r.content AS recordContent, r.remark AS recordRemark,
+             r.is_difficult AS isDifficult, r.is_typical AS isTypical,
+             c.name AS categoryName,
+             m.id AS memberId, m.nickname AS memberNickname, m.real_name AS memberRealName,
+             u.display_name AS memberDisplayName
+      FROM repair_favorites f
+      JOIN repair_records r ON r.id = f.repair_record_id
+      LEFT JOIN repair_categories c ON c.id = r.category_id
+      JOIN member_profiles m ON m.id = r.member_profile_id
+      LEFT JOIN users u ON u.id = m.user_id
+      WHERE f.member_profile_id = ${memberProfileId}
+        AND f.deleted_at IS NULL
+      ORDER BY f.created_at DESC, f.id DESC
+      LIMIT ${MEMBER_DASHBOARD_FAVORITE_LIMIT}
+    `,
+      )
+      .then((rows) =>
+        rows.map((row) =>
+          toFavoriteView({
+            id: row.id,
+            createdAt: new Date(row.createdAt),
+            repairRecordId: row.repairRecordId,
+            record: {
+              repairDate: row.repairDate ? new Date(row.repairDate) : null,
+              content: row.recordContent,
+              remark: row.recordRemark,
+              isDifficult: Boolean(row.isDifficult),
+              isTypical: Boolean(row.isTypical),
+              category: row.categoryName ? { name: row.categoryName } : null,
+              memberProfile: {
+                id: row.memberId,
+                nickname: row.memberNickname,
+                realName: row.memberRealName,
+                user: { displayName: row.memberDisplayName },
+              },
+            },
+          }),
+        ),
+      ),
   ]);
-  return { count, latest: latest.map(toFavoriteView) };
+  return { count, latest };
 }
 
-export async function isFavorited(memberProfileId: string, repairRecordId: string): Promise<boolean> {
+export async function isFavorited(
+  memberProfileId: string,
+  repairRecordId: string,
+): Promise<boolean> {
   const row = await getDb().repairFavorite.findFirst({
     where: { memberProfileId, repairRecordId, deletedAt: null },
     select: { id: true },

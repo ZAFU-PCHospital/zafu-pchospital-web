@@ -10,6 +10,7 @@ import { ShellTabBar, type ShellTab } from "@/components/layout/ShellTabBar";
 import { Icon } from "@/components/ui/Icon";
 import { adminCopy, adminNavGroups } from "@/config/admin";
 import type { AdminDashboardSummary } from "@/features/admin/admin-dashboard";
+import { requestAdminDashboard } from "@/features/admin/admin-dashboard-request";
 
 /** 后台持久导航；待办角标加载失败时隐藏，导航按意图预取。 */
 
@@ -29,13 +30,8 @@ export function AdminNav({ displayName = null }: AdminNavProps) {
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      try {
-        const response = await fetch("/api/v1/admin/dashboard", { cache: "no-store" });
-        const json = await response.json();
-        if (!cancelled && json?.success) setSummary(json.data as AdminDashboardSummary);
-      } catch {
-        // 角标是增强信息：失败静默。
-      }
+      const data = await requestAdminDashboard();
+      if (!cancelled && data) setSummary(data);
     })();
     return () => {
       cancelled = true;

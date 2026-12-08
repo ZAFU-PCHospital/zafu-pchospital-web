@@ -50,12 +50,27 @@ export const skillRepository = {
     memberProfileId: string,
     tx: Prisma.TransactionClient = getDb(),
   ): Promise<SkillRow[]> {
-    const rows = await tx.userSkill.findMany({
-      where: { memberProfileId, deletedAt: null, skill: { deletedAt: null } },
-      select: { skill: { select: skillSelect } },
-    });
+    // 关联表 + 技能表一次 JOIN 取回；原先的关系加载会再拆一条查询。
+    const rows = await tx.$queryRaw<
+      Array<{
+        id: string;
+        code: string;
+        name: string;
+        description: string | null;
+        sortOrder: number;
+        isActive: number | boolean;
+      }>
+    >`
+      SELECT s.id, s.code, s.name, s.description,
+             s.sort_order AS sortOrder, s.is_active AS isActive
+      FROM user_skills us
+      JOIN skills s ON s.id = us.skill_id
+      WHERE us.member_profile_id = ${memberProfileId}
+        AND us.deleted_at IS NULL
+        AND s.deleted_at IS NULL
+    `;
     return rows
-      .map((row) => row.skill)
+      .map((row) => ({ ...row, isActive: Boolean(row.isActive) }))
       .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, "zh-Hans-CN"));
   },
 };

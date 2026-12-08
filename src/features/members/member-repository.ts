@@ -83,6 +83,11 @@ type AdminProfileRow = {
 };
 
 export const memberRepository = {
+  /** 与 `list` 同一筛选谓词的计数（只取 total，不读行、不做统计与分组）。 */
+  async count(input: MemberListInput): Promise<number> {
+    return getDb().memberProfile.count({ where: memberListWhere(input) });
+  },
+
   async list(
     input: MemberListInput,
   ): Promise<TableListExtras & { rows: MemberListEntry[]; total: number }> {

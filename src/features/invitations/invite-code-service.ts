@@ -57,37 +57,47 @@ export function getInviteCodeEffectiveStatus(
   return "ACTIVE";
 }
 
+/**
+ * 邀请码列表谓词（含派生状态、筛选与关键字）。
+ *
+ * 列表与待办计数共用同一构造器；`now` 由调用方统一传入，保证「生效中」等
+ * 派生状态在同一个请求内只有一个时间基准。
+ */
+function inviteListWhere(input: InviteCodeListInput, now: Date): Prisma.InviteCodeWhereInput {
+  return {
+    deletedAt: null,
+
+    OR: buildSearch(input.query),
+    AND: [
+      effectiveStatusWhere(input.status, now),
+      ...checkedFilters(input.filters, INVITE_FILTERABLE).map(
+        (rule): Prisma.InviteCodeWhereInput => {
+          if (rule.field === "status") {
+            if (!(EffectiveStatuses as readonly string[]).includes(rule.value))
+              throw new AppError("VALIDATION_FAILED", "邀请码状态无效");
+            const where = effectiveStatusWhere(rule.value as InviteCodeEffectiveStatus, now);
+            return rule.op === "neq" ? { NOT: where } : where;
+          }
+          return {
+            [rule.field]:
+              rule.field === "displayPrefix"
+                ? textFilter(rule)
+                : rule.field === "maxUses" || rule.field === "usedCount"
+                  ? numberFilter(rule)
+                  : dateFilter(rule),
+          };
+        },
+      ),
+    ],
+  };
+}
+
 export class InviteCodeService implements InviteCodeServiceContract {
   /** 邀请码列表支持分页与筛选。 */
   async list(input: InviteCodeListInput, actor: AuthorizedActor): Promise<InviteCodeListResult> {
     requirePermission(actor, "invite:read");
     const now = new Date();
-    const where: Prisma.InviteCodeWhereInput = {
-      deletedAt: null,
-
-      OR: buildSearch(input.query),
-      AND: [
-        effectiveStatusWhere(input.status, now),
-        ...checkedFilters(input.filters, INVITE_FILTERABLE).map(
-          (rule): Prisma.InviteCodeWhereInput => {
-            if (rule.field === "status") {
-              if (!(EffectiveStatuses as readonly string[]).includes(rule.value))
-                throw new AppError("VALIDATION_FAILED", "邀请码状态无效");
-              const where = effectiveStatusWhere(rule.value as InviteCodeEffectiveStatus, now);
-              return rule.op === "neq" ? { NOT: where } : where;
-            }
-            return {
-              [rule.field]:
-                rule.field === "displayPrefix"
-                  ? textFilter(rule)
-                  : rule.field === "maxUses" || rule.field === "usedCount"
-                    ? numberFilter(rule)
-                    : dateFilter(rule),
-            };
-          },
-        ),
-      ],
-    };
+    const where = inviteListWhere(input, now);
     const group = checkedGroup(input.groupBy, TABLE_GROUPS["invite-codes"]);
     const [records, total] = await Promise.all([
       getDb().inviteCode.findMany({
@@ -491,3 +501,15 @@ function buildSearch(query: string | undefined): Prisma.InviteCodeWhereInput[] |
 }
 
 export const inviteCodeService = new InviteCodeService();
+
+/**
+ * 管理端待办计数（只取 total）：与 `list` 共用 `inviteListWhere`，
+ * 不读取行、不做分组摘要。
+ */
+export async function countInviteCodes(
+  input: InviteCodeListInput,
+  actor: AuthorizedActor,
+): Promise<number> {
+  requirePermission(actor, "invite:read");
+  return getDb().inviteCode.count({ where: inviteListWhere(input, new Date()) });
+}

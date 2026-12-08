@@ -7,7 +7,10 @@ import { after, before, beforeEach, test } from "node:test";
 
 import { repairExportService } from "../../src/features/admin/repair-export-service";
 import { analyticsService } from "../../src/features/analytics/analytics-service";
+import { getAdminDashboardSummary } from "../../src/features/admin/admin-dashboard";
+import { inviteCodeService } from "../../src/features/invitations/invite-code-service";
 import { memberService } from "../../src/features/members/member-service";
+import { joinApplicationService } from "../../src/features/recruitment/join-application-service";
 import { repairAdminService } from "../../src/features/repairs/repair-admin-service";
 import { repairCategoryService } from "../../src/features/repairs/repair-category-service";
 import { repairPhotoService } from "../../src/features/repairs/repair-photo-service";
@@ -1032,4 +1035,86 @@ dbTest("成员列表条目字段集稳定（QQ/手机号只出现脱敏形式）
   );
   // 列表里**不含**明文联系方式：技能是展示信息，QQ / 手机号仍然只在详情接口给明文
   assert.equal(Object.hasOwn(withSkills.items[0]!, "qq"), false);
+});
+
+dbTest("后台待办计数与各域列表 pagination.total 同口径（非零夹具）", async () => {
+  // 每个计数桶都预置 ≥1 条：否则 0==0 的断言对谓词漂移完全不敏感。
+  const created = await createMember("计数");
+  await pendingRepair(created.owner);
+
+  const db = getDb();
+  const now = new Date();
+  const joinIds = [
+    "e6100000-0000-4000-8000-000000000001",
+    "e6100000-0000-4000-8000-000000000002",
+    "e6100000-0000-4000-8000-000000000003",
+  ];
+  const joinRow = (id: string, suffix: string, status: string, provisionStatus: string) => ({
+    id,
+    ticketNo: `M6-DASH-${suffix}`,
+    recruitmentCycle: "M6-DASH",
+    realName: `M6 计数${suffix}`,
+    qqNormalized: `60000000${suffix}`,
+    phoneNormalized: `13900000${suffix}`,
+    status,
+    provisionStatus,
+    privacyConsentAt: now,
+    submittedAt: now,
+    createdAt: now,
+    updatedAt: now,
+  });
+  await db.joinApplication.deleteMany({ where: { id: { in: joinIds } } });
+  await db.joinApplication.createMany({
+    data: [
+      joinRow(joinIds[0]!, "1", "SUBMITTED", "PENDING"),
+      joinRow(joinIds[1]!, "2", "INTERVIEW_PENDING", "PENDING"),
+      joinRow(joinIds[2]!, "3", "APPROVED", "FAILED"),
+    ],
+  });
+  const invite = await inviteCodeService.create({ maxUses: 5 }, ADMIN_ACTOR);
+
+  try {
+    const summary = await getAdminDashboardSummary(ADMIN_ACTOR);
+
+    const repairs = await repairQueryService.list(
+      { page: 1, pageSize: 1, status: "PENDING" },
+      ADMIN_ACTOR,
+    );
+    const submitted = await joinApplicationService.list(
+      { page: 1, pageSize: 1, status: "SUBMITTED" },
+      ADMIN_ACTOR,
+    );
+    const interview = await joinApplicationService.list(
+      { page: 1, pageSize: 1, status: "INTERVIEW_PENDING" },
+      ADMIN_ACTOR,
+    );
+    const provisionFailed = await joinApplicationService.list(
+      { page: 1, pageSize: 1, provisionStatus: "FAILED" },
+      ADMIN_ACTOR,
+    );
+    const invites = await inviteCodeService.list(
+      { page: 1, pageSize: 1, status: "ACTIVE" },
+      ADMIN_ACTOR,
+    );
+    const members = await memberService.list({ page: 1, pageSize: 1 }, ADMIN_ACTOR);
+
+    // 先证明夹具非零，再验证计数与列表来自同一谓词。
+    assert.ok(summary.repairsPending && summary.repairsPending > 0);
+    assert.ok(summary.recruitmentFollowup && summary.recruitmentFollowup > 0);
+    assert.ok(summary.provisionFailed && summary.provisionFailed > 0);
+    assert.ok(summary.inviteActive && summary.inviteActive > 0);
+    assert.ok(summary.memberTotal && summary.memberTotal > 0);
+    assert.equal(summary.repairsPending, repairs.pagination.total);
+    assert.equal(
+      summary.recruitmentFollowup,
+      submitted.pagination.total + interview.pagination.total,
+    );
+    assert.equal(summary.provisionFailed, provisionFailed.pagination.total);
+    assert.equal(summary.inviteActive, invites.pagination.total);
+    assert.equal(summary.memberTotal, members.pagination.total);
+    assert.ok(summary.generatedAt);
+  } finally {
+    await db.joinApplication.deleteMany({ where: { id: { in: joinIds } } });
+    await db.inviteCode.deleteMany({ where: { id: invite.id } });
+  }
 });

@@ -1,15 +1,15 @@
-import { inviteCodeService } from "@/features/invitations/invite-code-service";
-import { joinApplicationService } from "@/features/recruitment/join-application-service";
-import { memberService } from "@/features/members/member-service";
-import { repairQueryService } from "@/features/repairs/repair-query-service";
+import { countInviteCodes } from "@/features/invitations/invite-code-service";
+import { countJoinApplications } from "@/features/recruitment/join-application-service";
+import { countMembers } from "@/features/members/member-service";
+import { countRepairs } from "@/features/repairs/repair-query-service";
 import type { AuthorizedActor } from "@/types/contracts";
 
 /**
  * 管理后台首页的待办聚合计数。
  *
- * 不新建查询：直接复用四个领域各自的列表服务（`pageSize: 1`，只取 `pagination.total`），
- * 因此计数口径与管理员点进列表页看到的「共 N 条」永远一致，也不会引入第二套权限规则 ——
- * 每个服务内部有自己的 `requirePermission`，某一域没权限 / 查询失败时那一项返回 `null`，
+ * 不建第二套谓词：各域只提供「与列表同一 `where` 的 count」，因此计数口径与管理员
+ * 点进列表页看到的「共 N 条」永远一致，也不会引入第二套权限规则 —— 每个函数内部
+ * 有自己的 `requirePermission`，某一域没权限 / 查询失败时那一项返回 `null`，
  * 前端显示「—」，**绝不**把失败画成 0（0 是「没有待办」，与「查不出来」语义相反）。
  */
 export type AdminDashboardSummary = {
@@ -26,11 +26,9 @@ export type AdminDashboardSummary = {
   generatedAt: string;
 };
 
-type ListResult = { pagination: { total: number } };
-
-async function totalOf(query: () => Promise<ListResult>): Promise<number | null> {
+async function totalOf(query: () => Promise<number>): Promise<number | null> {
   try {
-    return (await query()).pagination.total;
+    return await query();
   } catch {
     return null;
   }
@@ -39,16 +37,23 @@ async function totalOf(query: () => Promise<ListResult>): Promise<number | null>
 export async function getAdminDashboardSummary(
   actor: AuthorizedActor,
 ): Promise<AdminDashboardSummary> {
+  // 各 count 只消费筛选字段；page / pageSize 仅用于复用列表的输入类型，不参与计数。
   const page = { page: 1, pageSize: 1 } as const;
-  const [repairsPending, joinSubmitted, joinInterviewPending, provisionFailed, inviteActive, memberTotal] =
-    await Promise.all([
-      totalOf(() => repairQueryService.list({ ...page, status: "PENDING" }, actor)),
-      totalOf(() => joinApplicationService.list({ ...page, status: "SUBMITTED" }, actor)),
-      totalOf(() => joinApplicationService.list({ ...page, status: "INTERVIEW_PENDING" }, actor)),
-      totalOf(() => joinApplicationService.list({ ...page, provisionStatus: "FAILED" }, actor)),
-      totalOf(() => inviteCodeService.list({ ...page, status: "ACTIVE" }, actor)),
-      totalOf(() => memberService.list({ ...page }, actor)),
-    ]);
+  const [
+    repairsPending,
+    joinSubmitted,
+    joinInterviewPending,
+    provisionFailed,
+    inviteActive,
+    memberTotal,
+  ] = await Promise.all([
+    totalOf(() => countRepairs({ ...page, status: "PENDING" }, actor)),
+    totalOf(() => countJoinApplications({ ...page, status: "SUBMITTED" }, actor)),
+    totalOf(() => countJoinApplications({ ...page, status: "INTERVIEW_PENDING" }, actor)),
+    totalOf(() => countJoinApplications({ ...page, provisionStatus: "FAILED" }, actor)),
+    totalOf(() => countInviteCodes({ ...page, status: "ACTIVE" }, actor)),
+    totalOf(() => countMembers({ ...page }, actor)),
+  ]);
 
   return {
     repairsPending,

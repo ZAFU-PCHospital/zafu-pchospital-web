@@ -9,6 +9,7 @@ import { memberDashboardService } from "../../src/features/member-dashboard/memb
 import { memberProfileService } from "../../src/features/member-profile/member-profile-service";
 import { memberService } from "../../src/features/members/member-service";
 import { repairService } from "../../src/features/repairs/repair-service";
+import { listMemberRepairSummary } from "../../src/features/repairs/repair-query-service";
 import { repairPhotoService } from "../../src/features/repairs/repair-photo-service";
 import { repairReviewService } from "../../src/features/repairs/repair-review-service";
 import { skillRepository } from "../../src/features/skills/skill-repository";
@@ -584,6 +585,12 @@ dbTest("M3 工作台只统计本人已通过记录且不计入草稿待审退回
   assert.equal(dashboard.notifications.available, true);
   assert.equal(dashboard.notifications.unreadCount, 2);
   assert.equal(dashboard.notifications.latest.length, 2);
+  // 摘要走单条 JOIN 后，展示字段（类型 / 摘要 / 发件人）必须与关系加载一致。
+  const latestNotice = dashboard.notifications.latest[0];
+  assert.ok(latestNotice);
+  assert.equal(latestNotice.type, "REPAIR_APPROVED");
+  assert.ok(latestNotice.repairExcerpt && latestNotice.repairExcerpt.length > 0);
+  assert.ok(latestNotice.actor?.name);
   assert.equal(dashboard.favorites.available, true);
   assert.equal(dashboard.favorites.count, 0);
   // M5 起排行占位被替换为真实的本学年维修数量榜预览（口径固定，不存在「未配置」）。
@@ -682,6 +689,8 @@ dbTest("M3 技能列表与工作台响应均不含 QQ", async () => {
   // self 视图保留 QQ（受保护详情），但 summary 视图不保留
   const self = await memberProfileService.getSelf(actor);
   assert.equal(typeof self.profile.qq, "string");
+  // 角色码由同一条聚合查询取回，至少应包含种子里的 MEMBER。
+  assert.ok(self.profile.roles.includes("MEMBER"));
   const dashboard = await memberDashboardService.getDashboard(actor);
   assert.doesNotMatch(JSON.stringify(dashboard), /"qq"/);
 });
@@ -1194,4 +1203,13 @@ dbTest("回归：单路查询失败只降级该区块，其余区块照常返回
   const dashboard = await memberDashboardService.getDashboard(actor, FIXED_NOW);
   assert.deepEqual(dashboard.degraded, []);
   assert.equal(dashboard.repairSummary.monthApprovedCount.value, 1);
+});
+
+dbTest("摘要缺省区间：本月为 0、学年为 UNAVAILABLE（不回退为 0）", async () => {
+  const created = await createMember("摘要缺省");
+  const summary = await listMemberRepairSummary(created.member.id);
+  assert.equal(summary.totalApprovedCount.value, 0);
+  assert.equal(summary.monthApprovedCount.value, 0);
+  assert.deepEqual(summary.yearApprovedCount, { value: null, status: "UNAVAILABLE" });
+  assert.equal(summary.totalApprovedDurationMinutes.value, 0);
 });

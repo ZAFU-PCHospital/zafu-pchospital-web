@@ -581,3 +581,15 @@ function hasPrismaCode(error: unknown, code: string): boolean {
 }
 
 export const joinApplicationService = new JoinApplicationService();
+
+/**
+ * 管理端待办计数（只取 total）：与 `list` 共用 `joinQueryTotal` 的同一 SQL 谓词，
+ * 不读取行、不做分组摘要。
+ */
+export async function countJoinApplications(
+  input: JoinApplicationListInput,
+  actor: AuthorizedActor,
+): Promise<number> {
+  requirePermission(actor, "join:read");
+  return joinQueryTotal(input);
+}

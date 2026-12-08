@@ -345,22 +345,33 @@ function pendingServeWhere(memberProfileId: string) {
 export async function listPendingServesForMember(
   memberProfileId: string,
 ): Promise<MemberPendingServe[]> {
-  const registrations = await getDb().repairActivityRegistration.findMany({
-    where: pendingServeWhere(memberProfileId),
-    orderBy: [{ servedAt: "desc" }, { id: "desc" }],
-    select: {
-      id: true,
-      name: true,
-      activityId: true,
-      activity: { select: { title: true, activityAt: true } },
-    },
-  });
-  return registrations.map((registration) => ({
-    registrationId: registration.id,
-    name: registration.name,
-    activityId: registration.activityId,
-    activityTitle: registration.activity.title,
-    activityAt: registration.activity.activityAt.toISOString(),
+  // 报名 + 活动标题一次 JOIN 取回；原先的关系加载会再拆一条查询。
+  const rows = await getDb().$queryRaw<
+    Array<{
+      id: string;
+      name: string;
+      activityId: string;
+      title: string;
+      activityAt: Date | string;
+    }>
+  >`
+    SELECT reg.id, reg.name, reg.activity_id AS activityId, a.title,
+           a.activity_at AS activityAt
+    FROM repair_activity_registrations reg
+    JOIN repair_activities a ON a.id = reg.activity_id
+    WHERE reg.status = 'SERVED'
+      AND reg.served_by_member_profile_id = ${memberProfileId}
+      AND reg.repair_record_id IS NULL
+      AND reg.deleted_at IS NULL
+      AND a.deleted_at IS NULL
+    ORDER BY reg.served_at DESC, reg.id DESC
+  `;
+  return rows.map((row) => ({
+    registrationId: row.id,
+    name: row.name,
+    activityId: row.activityId,
+    activityTitle: row.title,
+    activityAt: new Date(row.activityAt).toISOString(),
   }));
 }
 

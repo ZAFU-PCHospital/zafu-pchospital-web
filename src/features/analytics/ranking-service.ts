@@ -12,6 +12,7 @@
  */
 
 import { paginationMeta } from "@/lib/api/pagination";
+import { AppError } from "@/lib/api/errors";
 import { requirePermission } from "@/lib/auth/permissions";
 import { memberProfileRepository } from "@/features/member-profile/member-profile-repository";
 import {
@@ -42,7 +43,7 @@ export const rankingService: RankingServiceContract = {
   async getRankings(input: RankingQueryInput, actor, now: Date = new Date()) {
     requirePermission(actor, "analytics:read_internal");
     const self = await memberProfileRepository.activeForUser(actor.userId);
-    return buildRanking({
+    const { result, total } = await buildRanking({
       scope: input.scope,
       metric: input.metric,
       page: input.page,
@@ -50,27 +51,38 @@ export const rankingService: RankingServiceContract = {
       currentMemberProfileId: self.id,
       now,
     });
+    if (total === null) {
+      // 完整榜单必须取 total；只有显式 withTotal:false 的预览分支才会为空。
+      throw new AppError("INTERNAL_ERROR", "榜单分页缺少总数");
+    }
+    return {
+      ...result,
+      pagination: paginationMeta({ page: input.page, pageSize: input.pageSize }, total),
+    };
   },
 
   async getYearPreview(memberProfileId, actor, now: Date = new Date()) {
     // 与 getRankings 同一道权限闸门：本方法接受显式 memberProfileId，
     // 不校验就会变成读任意成员名次的旁路。
     requirePermission(actor, "analytics:read_internal");
-    const ranking = await buildRanking({
+    // 预览只有前 N 名与「我的排名」，不展示分页信息；不再为没人使用的 total
+    // 额外跑一条同量级的窗口聚合（榜单数据本身与完整榜单完全同源）。
+    const { result } = await buildRanking({
       scope: "ACADEMIC_YEAR",
       metric: "REPAIR_COUNT",
       page: 1,
       pageSize: RANKING_PREVIEW_LIMIT,
       currentMemberProfileId: memberProfileId,
       now,
+      withTotal: false,
     });
     return {
       available: true,
       scope: "ACADEMIC_YEAR",
       metric: "REPAIR_COUNT",
-      leaders: ranking.items,
-      currentMember: ranking.currentMember,
-      generatedAt: ranking.generatedAt,
+      leaders: result.items,
+      currentMember: result.currentMember,
+      generatedAt: result.generatedAt,
     };
   },
 };
@@ -82,6 +94,8 @@ type BuildRankingOptions = {
   pageSize: number;
   currentMemberProfileId: string;
   now: Date;
+  /** 预览不需要分页总数；false 时省掉一次同成本的窗口聚合。 */
+  withTotal?: boolean;
 };
 
 /**
@@ -92,7 +106,9 @@ type BuildRankingOptions = {
  *    避免按行 N+1 取展示名；
  * 2. 用 `resolveDisplayName()` 统一回退展示名，**不返回任何身份字段**。
  */
-async function buildRanking(options: BuildRankingOptions): Promise<RankingResult> {
+async function buildRanking(
+  options: BuildRankingOptions,
+): Promise<{ result: Omit<RankingResult, "pagination">; total: number | null }> {
   const { range } = resolveScopeRange(options.scope, options.now);
   const base = {
     scope: options.scope,
@@ -105,7 +121,7 @@ async function buildRanking(options: BuildRankingOptions): Promise<RankingResult
   const skip = (options.page - 1) * options.pageSize;
   const [rows, total, currentRow] = await Promise.all([
     listRankingPage(options.metric, range, skip, options.pageSize),
-    countRankedMembers(range),
+    options.withTotal === false ? Promise.resolve(null) : countRankedMembers(range),
     getMemberRankingRow(options.metric, range, options.currentMemberProfileId),
   ]);
 
@@ -132,9 +148,11 @@ async function buildRanking(options: BuildRankingOptions): Promise<RankingResult
   };
 
   return {
-    ...base,
-    items: rows.map(toEntry),
-    currentMember: currentRow ? toEntry(currentRow) : null,
-    pagination: paginationMeta({ page: options.page, pageSize: options.pageSize }, total),
+    result: {
+      ...base,
+      items: rows.map(toEntry),
+      currentMember: currentRow ? toEntry(currentRow) : null,
+    },
+    total,
   };
 }

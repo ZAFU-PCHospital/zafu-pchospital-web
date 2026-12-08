@@ -46,7 +46,7 @@ export const memberProfileService = {
   /** `GET /api/v1/member/profile` —— 本人完整资料 + 已通过摘要 + 最近已通过记录。 */
   async getSelf(actor: AuthorizedActor, now: Date = new Date()): Promise<MemberSelfProfileView> {
     requirePermission(actor, "member.profile.read_self");
-    const row = await memberProfileRepository.activeForUser(actor.userId);
+    const row = await memberProfileRepository.activeProfileViewForUser(actor.userId);
     // 「本月 / 本学年」是日期相对口径，必须显式传入区间；
     // 缺省调用会让 monthApprovedCount 恒为 0、yearApprovedCount 恒为 UNAVAILABLE。
     // 这里复用工作台的 `resolveMemberRanges`，保证个人主页与工作台口径完全一致。
@@ -72,7 +72,7 @@ export const memberProfileService = {
     now: Date = new Date(),
   ): Promise<MemberInternalProfileView> {
     requirePermission(actor, "member.profile.read_internal");
-    const row = await memberProfileRepository.findById(memberProfileId);
+    const row = await memberProfileRepository.findProfileViewById(memberProfileId);
     // 目标必须存在、未软删除，且账号与档案均处于有效状态；否则统一 404。
     if (!row || row.status !== "ACTIVE" || row.user.status !== "ACTIVE") {
       throw profileNotFound();
