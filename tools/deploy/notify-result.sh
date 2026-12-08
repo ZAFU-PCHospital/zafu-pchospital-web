@@ -28,6 +28,9 @@ notify_deploy_result() {
   summary="阶段 ${CURRENT_PHASE} / ${category}，退出码 ${code}"
   local args=(--status "$result" --smoke "$NOTIFY_SMOKE" --summary "$summary"
     --duration-seconds "$((SECONDS - NOTIFY_STARTED))" --spool "$NOTIFY_SPOOL")
+  case "$result" in
+    success|rollback) args+=(--local-only) ;;
+  esac
   [ -z "$NOTIFY_COMMIT" ] || args+=(--commit "$NOTIFY_COMMIT")
   [ -z "$NOTIFY_PREVIOUS" ] || args+=(--previous-commit "$NOTIFY_PREVIOUS")
   [ -z "$NOTIFY_ATTEMPT" ] || args+=(--attempt "$NOTIFY_ATTEMPT")
