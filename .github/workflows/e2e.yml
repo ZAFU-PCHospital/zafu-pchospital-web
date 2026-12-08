@@ -74,6 +74,8 @@ jobs:
       PII_AUDIT_PEPPER: e2e-pii-pepper-not-for-production
       APP_BASE_URL: http://localhost:3311
       E2E_PORT: "3311"
+      # #410 起启动自检要求真实招募批次（ci.yml 的 smoke 用 ci-smoke）。
+      RECRUITMENT_CYCLE: e2e-smoke
     steps:
       - name: 检出仓库
         uses: actions/checkout@v4
