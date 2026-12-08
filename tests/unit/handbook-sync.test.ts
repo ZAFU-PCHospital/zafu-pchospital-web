@@ -18,6 +18,7 @@ import {
   customizeHandbook,
   probeHandbookHttp,
   validateHandbook,
+  verifyHandbookCoreHttp,
   verifyHandbookHttp,
 } from "../../tools/handbook.mjs";
 
@@ -125,13 +126,16 @@ test("HTTP 闸门识别新增文件不可见、资源 404 和返回旧内容；�
   const restarted = await setupFsCheck(options);
   assert.equal((await restarted.getItem("/handbook/new.css")).type, "publicFolder");
   let mode = "snapshot";
+  const requested: string[] = [];
   const server = createServer(async (request, response) => {
     const relative = decodeURIComponent(
       new URL(request.url!, "http://localhost").pathname.replace(/^\/handbook\//, ""),
     );
+    requested.push(relative);
     const filename = path.join(root, relative);
     if (
       (mode === "snapshot" && !(await snapshot.getItem(`/handbook/${relative}`))) ||
+      (mode === "search-missing" && relative.startsWith("searchindex")) ||
       !existsSync(filename)
     ) {
       response.writeHead(404).end("missing");
@@ -157,8 +161,20 @@ test("HTTP 闸门识别新增文件不可见、资源 404 和返回旧内容；�
     mode = "static";
     await probeHandbookHttp(root, url);
     await verifyHandbookHttp(root, url);
+    // 无变化分支只取首页 + 主题 CSS/JS，不能把全部页面与搜索索引再拉一遍。
+    requested.length = 0;
+    await verifyHandbookCoreHttp(root, url);
+    assert.ok(requested.length > 0);
+    for (const file of requested) {
+      assert.match(file, /^(index\.html|theme\/pc-hospital-new\.(css|js))$/);
+    }
+    // 搜索索引 404 时全量校验失败，但轻量校验仍应通过（它本来就不检查搜索索引）。
+    mode = "search-missing";
+    await assert.rejects(verifyHandbookHttp(root, url), /404/);
+    await verifyHandbookCoreHttp(root, url);
     mode = "stale";
     await assert.rejects(verifyHandbookHttp(root, url), /内容与磁盘不一致/);
+    await assert.rejects(verifyHandbookCoreHttp(root, url), /内容与磁盘不一致/);
     mode = "mime";
     await assert.rejects(verifyHandbookHttp(root, url), /类型错误/);
     await assert.rejects(probeHandbookHttp(root, "http://localhost/other/"), /BASE_URL/);

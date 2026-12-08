@@ -33,6 +33,8 @@ class DocsSyncMarkerTests(unittest.TestCase):
         self.tools.joinpath("tools").mkdir(parents=True)
         (self.tools / "tools/handbook.mjs").write_text("// fake helper\n", encoding="utf-8")
         self.bin = self.root / "bin"
+        self.node_log = self.root / "node.log"
+        self.alert_log = self.root / "alert.log"
         write_exec(
             self.bin / "git",
             '#!/usr/bin/env bash\n'
@@ -46,7 +48,9 @@ class DocsSyncMarkerTests(unittest.TestCase):
         write_exec(
             self.bin / "node",
             "#!/usr/bin/env bash\n"
+            'printf "%s\\n" "$*" >> "${FAKE_NODE_LOG}"\n'
             'case "$*" in\n'
+            "  *verify-core*) exit 0 ;;\n"
             "  *verify*) exit 0 ;;\n"
             '  *prepare*) echo "/tmp/fake-theme.css" ;;\n'
             "esac\n"
@@ -71,6 +75,7 @@ class DocsSyncMarkerTests(unittest.TestCase):
                 "DOCS_SYNC_TOOLS_DIR": str(self.tools),
                 "DOCS_SYNC_STATE_DIR": str(self.state),
                 "DOCS_SYNC_BASE_URL": "http://example.test/handbook/",
+                "FAKE_NODE_LOG": str(self.node_log),
                 "PYTHONUTF8": "1",
             }
         )
@@ -93,8 +98,12 @@ class DocsSyncMarkerTests(unittest.TestCase):
         result = self.run_sync()
         output = result.stdout + result.stderr
         self.assertEqual(result.returncode, 0, output)
-        self.assertIn("无变化且内容标记/HTTP 校验通过", output)
+        self.assertIn("无变化且首页/主题 HTTP 校验通过", output)
         self.assertNotIn("下载失败", output)
+        # 无变化分支只做轻量校验，不能再跑逐字节的全量 verify。
+        calls = self.node_log.read_text(encoding="utf-8").splitlines()
+        self.assertTrue(any("verify-core" in call for call in calls), calls)
+        self.assertFalse(any(call.startswith("verify ") for call in calls), calls)
 
     def test_missing_or_stale_marker_forces_resync(self):
         for marker in (None, "a" * 40):
@@ -107,7 +116,7 @@ class DocsSyncMarkerTests(unittest.TestCase):
                 result = self.run_sync()
                 output = result.stdout + result.stderr
                 self.assertNotEqual(result.returncode, 0, output)
-                self.assertIn("内容标记或 HTTP 校验不一致", output)
+                self.assertIn("内容标记或首页/主题 HTTP 校验不一致", output)
                 self.assertIn("下载失败", output)
 
 

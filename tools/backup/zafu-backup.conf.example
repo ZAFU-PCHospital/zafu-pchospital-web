@@ -18,6 +18,9 @@ MAX_SCHEDULED_BYTES=1073741824
 DISK_WARN_PCT=85
 MIN_TABLES=27
 
-# QQ bot 告警交接：由 bot 管理 agent 安装 hook 后填写，参数为 success|failure 和简短摘要。
+# 告警：zafu-backup.service 已接 OnFailure=zafu-alert@%n.service（见 tools/ops/README.md），
+# 默认保持 ALERT_HOOK 为空，避免同一故障双报。若想带失败原因，可指向
+# /usr/local/bin/zafu-alert（两参数 hook 契约），此时不要再依赖 OnFailure 那一路。
+# 参数为 success|failure 和简短摘要。
 ALERT_HOOK=
 ALERT_ON_SUCCESS=0

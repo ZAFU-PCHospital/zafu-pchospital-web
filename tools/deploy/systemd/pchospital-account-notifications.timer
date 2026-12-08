@@ -1,9 +1,12 @@
 [Unit]
-Description=Process PC Hospital account notifications every minute
+Description=Process PC Hospital account notifications every 5 minutes
 
 [Timer]
-OnCalendar=*-*-* *:*:00
-AccuracySec=5s
+# 每 5 分钟一批，而不是每分钟：单批 Node 进程峰值约 122MB，在 1.6GB 主机上
+# 降低启动频率可减少与 Next/MySQL 的内存峰值叠加。单批仍有界，PENDING 会按批消化；
+# 需要立即消化积压时手工执行一次 systemctl start（见 docs/account-notifications.md）。
+OnCalendar=*:0/5
+AccuracySec=30s
 Persistent=true
 Unit=pchospital-account-notifications.service
 

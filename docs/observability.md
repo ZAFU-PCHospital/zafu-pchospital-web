@@ -1,8 +1,9 @@
 # 可观测性与端到端巡检
 
-本页覆盖两类「上线后才知道」的检查：浏览器侧的前端遥测（issue #380），以及夜间运行的
-Playwright 冒烟 + axe 无障碍基线。两者都不引入 Sentry 等第三方服务，也不写业务库：
-遥测落到进程 stdout，巡检只写独立 `_test` 库。
+本页覆盖三类「上线后才知道」的检查：浏览器侧的前端遥测（issue #380）、夜间运行的
+Playwright 冒烟 + axe 无障碍基线，以及生产服务器侧的只读健康巡检与失败告警（issue #413）。
+三者都不引入 Sentry 等第三方服务，也不写业务库：遥测落到进程 stdout，E2E 巡检只写独立
+`_test` 库，健康巡检只读。
 
 ## 1. 前端遥测
 
@@ -152,3 +153,89 @@ DATABASE_URL="mysql://…_test" AXE_UPDATE_BASELINE=1 pnpm test:e2e
 - 不覆盖照片上传、邮件发送、支付类外部依赖；
 - 活动时间窗口由夹具固定在「开始前 20 分钟」，跑完整套约 5–10 分钟，不需要系统时间篡改；
 - 两个上下文（成员 / 管理员）共用同一测试库，worker 固定为 1，避免夹具互相清理。
+
+## 3. 生产健康巡检与告警（issue #413）
+
+服务器侧文件在 `tools/ops/`，安装 / 测试 / 回滚的逐条命令见
+[运维说明](../tools/ops/README.md)。本节只记录**巡检项、阈值、告警路径、恢复步骤与手工执行方式**。
+
+### 3.1 巡检项与阈值
+
+`zafu-healthcheck.timer` 每 5 分钟触发一次 `zafu-healthcheck.service`（oneshot，`User=root`），
+脚本 `/usr/local/bin/zafu-healthcheck` 只读、幂等，不写业务库、不改 systemd、不重启服务。
+
+| 检查项        | 通过条件                                                                                                                                                                | 失败时的动作 |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| 应用 / 数据库 | `http://127.0.0.1:3311/api/v1/health` 返回 HTTP 200，且响应含 `database: reachable`                                                                                     | 告警         |
+| 磁盘          | 配置的挂载点（默认 `/`）使用率 **< 85%**                                                                                                                                | 告警         |
+| 备份新鲜度    | `/var/lib/zafu-backup/status.json` 的 `status=success` 且 `finished_at` **< 26 小时**                                                                                   | 告警         |
+| TLS 证书      | 证书剩余有效期 **> 14 天**（默认 `/etc/letsencrypt/live/pczafu.cn/cert.pem`）                                                                                           | 告警         |
+| systemd 单元  | 关键单元 `is-active`：`zafu-pchospital-web.service`、`nginx.service`、`zafu-backup.timer`、`docs-sync.timer`、`certbot.timer`、`pchospital-account-notifications.timer` | 告警         |
+
+阈值、路径与单元清单都在 `/etc/zafu-healthcheck.conf`（root 600，模板见
+`tools/ops/zafu-healthcheck.conf.example`），改完下一次 timer 触发即生效，不用重启服务。
+账号通知 timer 在 issue #413 安装前会持续不通过，这是预期；安装步骤见
+[账号通知](account-notifications.md#systemd-安装步骤生产尚未安装issue-413-已确认)，装好后自动恢复。
+
+### 3.2 告警路径
+
+```text
+巡检失败/恢复 ──> /usr/local/bin/zafu-healthcheck ──> zafu-alert healthcheck <status> <摘要>
+systemd 单元失败（OnFailure=zafu-alert@%n.service）──> zafu-alert <unit> failure <摘要>
+                                                         └─ /etc/zafu-alert.conf 的 ALERT_HOOK
+```
+
+- 告警单元 `zafu-alert@.service` 是模板，`%i` 即失败 unit 名；已接入
+  `zafu-backup.service`、`docs-sync.service`、`pchospital-account-notifications.service`，
+  应用单元 `zafu-pchospital-web.service` 用 drop-in 手工接入（该 unit 不在本仓库）。
+- `zafu-alert` 按「来源 + 摘要」去重（默认 1 小时），摘要变化立即发送，`failure → success`
+  补一条恢复通知；因此巡检持续失败不会每 5 分钟刷屏。
+- 告警通道凭据只存在 `ALERT_HOOK` 自己的 root-only 文件里，不写进仓库、journal、Issue 或群聊；
+  摘要只含主机名、检查项、百分比/时长与 unit 名，不含 `.env`、连接串、手机号或客户数据。
+- 目标：任一故障 **≤5 分钟**内出现告警（5 分钟 timer + 默认去重窗口，不保证立即送达，
+  QQ 侧 202 只代表入队）。
+
+### 3.3 手工执行与失败排查
+
+```bash
+# 立即巡检一次（只读；退出码 0=全部通过，1=有失败，64=配置非法）
+sudo /usr/local/bin/zafu-healthcheck; echo "exit=$?"
+
+# 看最近巡检与告警日志
+journalctl -u zafu-healthcheck -n 100 --no-pager
+journalctl -u zafu-alert@<unit> -n 50 --no-pager
+
+# 告警链路联调（会真实外发一条失败 + 一条恢复）
+sudo /usr/local/bin/zafu-alert selftest failure "告警联调"
+sudo /usr/local/bin/zafu-alert selftest success "告警恢复联调"
+
+# 演练失败注入：只改本机状态文件，验证后还原，不动线上服务
+sudo cp -a /var/lib/zafu-backup/status.json /tmp/status.json.bak
+sudo sed -i 's/"status":"success"/"status":"failure"/' /var/lib/zafu-backup/status.json
+sudo /usr/local/bin/zafu-healthcheck; echo "exit=$?"
+sudo cp -a /tmp/status.json.bak /var/lib/zafu-backup/status.json && rm /tmp/status.json.bak
+```
+
+恢复步骤按检查项：
+
+| 失败项    | 恢复动作                                                                                                                   |
+| --------- | -------------------------------------------------------------------------------------------------------------------------- |
+| 应用 / DB | `systemctl status zafu-pchospital-web`、`journalctl -u zafu-pchospital-web`；数据库看容器与 `/opt/zafu-pchospital-db/.env` |
+| 磁盘      | `df -h` + 按 [备份说明](../tools/backup/README.md) 清理最旧定时备份；不要手工删数据库或 uploads                            |
+| 备份      | `journalctl -u zafu-backup`；确认 timer active 后手工 `sudo /usr/local/bin/zafu-backup`，成功会写回 `status.json`          |
+| 证书      | `sudo certbot renew --dry-run` 后 `sudo certbot renew`，确认 `certbot.timer` active                                        |
+| 单元      | `systemctl status <unit>`；账号通知 timer 按 [账号通知文档](account-notifications.md) 安装                                 |
+
+### 3.4 安装与回滚
+
+完整命令在 [tools/ops/README.md](../tools/ops/README.md)：安装脚本 / 配置模板 / unit → 配置
+root-only `ALERT_HOOK` → 给各 unit 接 `OnFailure` → 手工跑一次巡检与告警联调 → 启用 timer。
+回滚 = 停用并删除 `zafu-healthcheck.timer/service` 与 `zafu-alert@.service`、恢复各 unit 的
+`OnFailure` 配置；应用、备份、docs-sync 与账号通知本身不受影响，但会重新变成「失败无告警」。
+
+### 3.5 已知边界
+
+- 只做本机检查，不代替用户报障；QQ 通知失败、断电、完全断网仍可能漏报。
+- `OnFailure` 只能报告失败，不记录退出码与日志正文；失败原因看对应 unit 的 journal。
+- 恢复通知只在「巡检曾失败」时补发；5 分钟内失败又恢复的瞬间故障可能只留下 OnFailure 告警。
+- 不监控业务指标（RPS、SQL 耗时、SMTP 送达率）；这些仍以 E2E、日志与人工核对为准。

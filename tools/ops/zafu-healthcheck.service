@@ -1,0 +1,15 @@
+[Unit]
+Description=ZAFU PC Hospital read-only health inspection
+Documentation=file:///opt/zafu-pchospital-web/tools/ops/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/usr/local/bin/zafu-healthcheck
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=2min
+# 检查项失败由脚本自己调用 zafu-alert（带逐项原因），因此这里刻意不加 OnFailure=，
+# 避免同一故障被 systemd 与脚本各报一次。脚本自身运行错误看 journalctl。

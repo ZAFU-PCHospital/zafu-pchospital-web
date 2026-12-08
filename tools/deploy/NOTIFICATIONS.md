@@ -4,6 +4,11 @@
 机器人仅接收固定仓库结果并通知固定管理群 936518691，没有部署、Shell、数据库或网站管理员权限。
 此接入没有新增网站 HTTP 接口、运行依赖、Schema 或 Migration。
 
+> 本通知只描述**部署/回滚结果**，不承载服务器健康告警。备份失败、服务失败、磁盘/证书/文档同步
+> 异常走 `tools/ops/` 的统一告警（`zafu-alert` → root-only `ALERT_HOOK`），见
+> [生产健康巡检与告警](../../docs/observability.md#3-生产健康巡检与告警issue-413)。不要把健康
+> 告警伪造成 `success`/`failed` 部署结果发进部署通知，以免混淆发布记录。
+
 ## 本机配置
 
 安装 Python 3（仅标准库）。私密 JSON 的格式为 `{"url":"https://astrbot.pczafu.cn/integrations/whale-deploy","token":"<私密领取>"}`。

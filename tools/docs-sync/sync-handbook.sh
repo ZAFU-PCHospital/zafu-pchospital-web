@@ -2,10 +2,11 @@
 #
 # 站内文档同步：ZAFU-PCHospital-Doc 的 gh-pages 产物 → 生产的 public/handbook。
 #
-# 由 docs-sync.timer 每 30 分钟调用（也可手工执行，幂等）：
-#   1. 比对 gh-pages SHA 与产物里的 revision 标记；无变化也检查实际 HTTP 资源与官网定制；
+# 由 docs-sync.timer 每 2 小时调用（也可手工执行，幂等）：
+#   1. 比对 gh-pages SHA 与产物里的 revision 标记；无变化只做首页 + 主题 CSS/JS 的
+#      轻量 HTTP 校验（不再逐字节校验全部 assets，避免每次约 6.3 MB 的重复下载）；
 #   2. 按 SHA 下载，校验源码与实际产物主题，复用官网定制处理；
-#   3. 探测新文件可访问后替换目录，写入 revision 标记，HTTP 验证通过才记录 SHA；失败回滚。
+#   3. 探测新文件可访问后替换目录，写入 revision 标记，完整 HTTP 验证通过才记录 SHA；失败回滚。
 #
 # 只碰 public/handbook：不重建站点、不重启服务、不动数据库、不动 .docs-source。
 # 必须由 nginx 直接服务 /handbook/，见 nginx-handbook.conf；不依赖 Next 静态清单。
@@ -75,11 +76,13 @@ remote_sha="$(fetch_remote_sha)" || die "连续 5 次取不到 ${DOCS_BRANCH} �
 deployed_sha="$(cat "$SHA_FILE" 2>/dev/null || true)"
 deployed_revision="$(cat "$REVISION_FILE" 2>/dev/null || true)"
 if [ "${remote_sha}" = "${deployed_sha}" ]; then
-  if [ "${deployed_revision}" = "${remote_sha}" ] && node "$helper" verify "$DEST" "$BASE_URL"; then
-    log "无变化且内容标记/HTTP 校验通过（${remote_sha:0:12}），退出"
+  # SHA 未变时只校验首页与官网主题 CSS/JS：可以发现目录被换旧版或定制丢失，
+  # 又把出口流量从“全部 assets（约 6.3 MB）”降到“首页 + 主题（约几十 KB）”。
+  if [ "${deployed_revision}" = "${remote_sha}" ] && node "$helper" verify-core "$DEST" "$BASE_URL"; then
+    log "无变化且首页/主题 HTTP 校验通过（${remote_sha:0:12}），退出"
     exit 0
   fi
-  warn "SHA 无变化但内容标记或 HTTP 校验不一致，重新同步修复"
+  warn "SHA 无变化但内容标记或首页/主题 HTTP 校验不一致，重新同步修复"
 fi
 log "检测到更新：${deployed_sha:0:12} → ${remote_sha:0:12}"
 

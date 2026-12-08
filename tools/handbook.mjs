@@ -84,6 +84,22 @@ function localAsset(root, htmlPath, reference) {
   return relative.replaceAll(path.sep, "/");
 }
 
+/** 读出单个 HTML 引用的本地资源（含搜索索引），并校验不越出文档目录。 */
+function pageAssets(root, htmlPath) {
+  const html = readFileSync(htmlPath, "utf8");
+  // 只读 script 与 stylesheet 标签，避免把正文中的示例代码当成资源。
+  const refs = [
+    ...html.matchAll(
+      /<(?:script\b[^>]*\bsrc|link\b[^>]*\bhref)\s*=\s*["']([^"']+\.(?:css|js)(?:[?#][^"']*)?)["']/gi,
+    ),
+  ];
+  const assets = refs.map((match) => localAsset(root, htmlPath, match[1]));
+  // 搜索索引由内联配置交给 searcher.js 动态加载，不在 script src 中。
+  const searchIndex = html.match(/window\.path_to_searchindex_js\s*=\s*["']([^"']+)["']/)?.[1];
+  if (searchIndex) assets.push(localAsset(root, htmlPath, searchIndex));
+  return assets;
+}
+
 export function validateHandbook(directory, requireCustomization = false) {
   const root = path.resolve(directory);
   const files = walkFiles(root);
@@ -93,21 +109,13 @@ export function validateHandbook(directory, requireCustomization = false) {
   let themeCss;
   for (const htmlPath of files.filter((file) => file.endsWith(".html"))) {
     const html = readFileSync(htmlPath, "utf8");
-    // 只读 script 与 stylesheet 标签，避免把正文中的示例代码当成资源。
-    const refs = [
-      ...html.matchAll(
-        /<(?:script\b[^>]*\bsrc|link\b[^>]*\bhref)\s*=\s*["']([^"']+\.(?:css|js)(?:[?#][^"']*)?)["']/gi,
-      ),
-    ];
-    const pageAssets = refs.map((match) => localAsset(root, htmlPath, match[1]));
-    // 搜索索引由内联配置交给 searcher.js 动态加载，不在 script src 中。
-    const searchIndex = html.match(/window\.path_to_searchindex_js\s*=\s*["']([^"']+)["']/)?.[1];
-    if (searchIndex) pageAssets.push(localAsset(root, htmlPath, searchIndex));
-    pageAssets.forEach((file) => assets.add(file));
+    const pageAssetsList = pageAssets(root, htmlPath);
+    pageAssetsList.forEach((file) => assets.add(file));
+
     // mdBook 的无脚本侧栏 iframe 没有主页面导航与主题脚本。
     if (htmlPath === path.join(root, "toc.html")) continue;
-    const css = pageAssets.find((file) => /(?:^|\/)pc-hospital(?:[.-]).*\.css$/.test(file));
-    if (!css || !pageAssets.some((file) => /(?:^|\/)pc-hospital(?:[.-]).*\.js$/.test(file))) {
+    const css = pageAssetsList.find((file) => /(?:^|\/)pc-hospital(?:[.-]).*\.css$/.test(file));
+    if (!css || !pageAssetsList.some((file) => /(?:^|\/)pc-hospital(?:[.-]).*\.js$/.test(file))) {
       throw new Error(`文档 HTML 未引用自定义主题 CSS/JS：${path.relative(root, htmlPath)}`);
     }
     if (
@@ -216,6 +224,25 @@ export async function verifyHandbookHttp(directory, baseUrl) {
   }
 }
 
+/**
+ * 无变化分支的轻量校验：只请求 index.html 与首页引用的官网主题 CSS/JS。
+ *
+ * 为什么不能每次都跑完整 verify：完整校验会把全部页面与 searchindex（约 6.3 MB）
+ * 走一遍公开 HTTP，一天几百 MB；而无变化时真正需要发现的是「目录被换旧版」
+ * 与「官网定制丢失」。这两类问题在 index + 主题 CSS/JS 上即可暴露。
+ * 发布前的 probe/verify 仍走完整校验，这里只用于 SHA 未变的健康检查。
+ */
+export async function verifyHandbookCoreHttp(directory, baseUrl) {
+  const url = handbookUrl(baseUrl);
+  const { root } = validateHandbook(directory, true);
+  const themeAssets = pageAssets(root, path.join(root, "index.html")).filter((file) =>
+    /(?:^|\/)pc-hospital(?:[.-]).*\.(?:css|js)$/.test(file),
+  );
+  // validateHandbook 已保证首页引用自定义主题 CSS/JS；这里兜底，防止未来重构漏掉。
+  if (!themeAssets.length) throw new Error("文档首页未引用官网主题 CSS/JS");
+  for (const file of ["index.html", ...themeAssets]) await verifyFile(root, file, url);
+}
+
 /** 发布前证明新文件能立即被 HTTP 读取；Next.js 生产静态清单会在这里被挡住。 */
 export async function probeHandbookHttp(directory, baseUrl) {
   const url = handbookUrl(baseUrl);
@@ -234,9 +261,12 @@ async function runCli() {
   const [, , command, directory, baseUrl] = process.argv;
   try {
     if (!directory)
-      throw new Error("用法：node tools/handbook.mjs prepare|verify|probe <目录> [URL]");
+      throw new Error(
+        "用法：node tools/handbook.mjs prepare|verify|verify-core|probe <目录> [URL]",
+      );
     if (command === "prepare") console.log(customizeHandbook(directory).themeCss);
     else if (command === "verify") await verifyHandbookHttp(directory, baseUrl);
+    else if (command === "verify-core") await verifyHandbookCoreHttp(directory, baseUrl);
     else if (command === "probe") await probeHandbookHttp(directory, baseUrl);
     else throw new Error(`未知命令：${command}`);
   } catch (error) {

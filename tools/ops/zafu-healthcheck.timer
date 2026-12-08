@@ -1,0 +1,12 @@
+[Unit]
+Description=ZAFU PC Hospital health inspection every 5 minutes
+
+[Timer]
+OnCalendar=*:0/5
+AccuracySec=30s
+RandomizedDelaySec=15
+Persistent=true
+Unit=zafu-healthcheck.service
+
+[Install]
+WantedBy=timers.target

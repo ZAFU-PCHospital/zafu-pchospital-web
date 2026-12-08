@@ -2,7 +2,10 @@
 Description=ZAFU PC Hospital scheduled backup (GreatSQL + uploads + config)
 Wants=docker.service
 After=docker.service
-# QQ bot 告警接入后可在此添加 OnFailure=，或使用 /etc/zafu-backup.conf 的 ALERT_HOOK。
+# 失败即告警：zafu-alert@.service 的去重/恢复逻辑见 tools/ops/README.md。
+# 未配置 /etc/zafu-alert.conf 时 systemd 只在主 unit 日志里报找不到告警单元，备份照常记录失败。
+OnFailure=zafu-alert@%n.service
+# 也可改为在 /etc/zafu-backup.conf 里配置 ALERT_HOOK；两种方式不要同时用，避免同一故障双报。
 
 [Service]
 Type=oneshot

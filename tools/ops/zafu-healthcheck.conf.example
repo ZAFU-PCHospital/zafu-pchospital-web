@@ -1,0 +1,27 @@
+# 安装为 /etc/zafu-healthcheck.conf，权限 600（root 只读）。
+# 本文件会被巡检脚本用 bash source；含空格的值必须加引号（见 DISK_PATHS / UNITS）。
+# 所有项都可省略；省略时使用 tools/ops/healthcheck.sh 内的默认值。修改后无需重启，
+# 下一次 timer 触发即生效（也可手工 `sudo zafu-healthcheck` 立即验证）。
+
+# 应用健康接口；必须返回 HTTP 200 且 data.database=reachable。
+HEALTH_URL=http://127.0.0.1:3311/api/v1/health
+HTTP_TIMEOUT_SECONDS=10
+
+# 空格分隔的挂载点；每一项的使用率都必须低于 DISK_MAX_PCT。
+DISK_PATHS="/"
+DISK_MAX_PCT=85
+
+# 定时备份状态（由 tools/backup/backup.sh 写入）。
+BACKUP_STATUS_FILE=/var/lib/zafu-backup/status.json
+BACKUP_MAX_AGE_HOURS=26
+
+# TLS 证书文件；剩余有效期必须大于 CERT_MIN_DAYS 天。
+CERT_FILE=/etc/letsencrypt/live/pczafu.cn/cert.pem
+CERT_MIN_DAYS=14
+
+# 必须处于 active 的关键单元；账号通知 timer 未安装时会一直失败，
+# 这正是 issue #413 要求补装的那一项（安装后自动恢复）。
+UNITS="zafu-pchospital-web.service nginx.service zafu-backup.timer docs-sync.timer certbot.timer pchospital-account-notifications.timer"
+
+# 告警分发脚本（安装自 tools/ops/zafu-alert.sh）。它读取 /etc/zafu-alert.conf。
+ALERT_CMD=/usr/local/bin/zafu-alert
