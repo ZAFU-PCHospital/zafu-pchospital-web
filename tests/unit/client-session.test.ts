@@ -3,11 +3,13 @@ import { beforeEach, afterEach, test } from "node:test";
 import { setImmediate } from "node:timers/promises";
 import {
   checkClientSession,
+  checkClientSessionForNavigation,
   clientSessionRevision,
   getClientSession,
   invalidateClientSession,
   onClientSessionEvent,
   sessionMutationFetch,
+  refreshClientSession,
   watchClientSession,
 } from "../../src/lib/auth/client-session";
 import type { AccountMeView } from "../../src/types/contracts";
@@ -57,6 +59,84 @@ test("并发确认共用 /me，15 秒内复用身份；到期按需复查，不�
   t.mock.timers.tick(1);
   await getClientSession();
   assert.equal(requests, 2);
+});
+
+test("导航在 60 秒内复用 READY 确认，后台缓存仍只复用 15 秒", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 0 });
+  let requests = 0;
+  globalThis.fetch = async () => {
+    requests++;
+    return reply();
+  };
+  await checkClientSessionForNavigation("/admin");
+  t.mock.timers.tick(15_000);
+  await checkClientSessionForNavigation("/admin/members");
+  assert.equal(requests, 1);
+  await getClientSession();
+  assert.equal(requests, 2, "导航复用不延长后台数据缓存的身份确认期限");
+  t.mock.timers.tick(59_999);
+  await checkClientSessionForNavigation("/admin/repairs");
+  assert.equal(requests, 2);
+  t.mock.timers.tick(1);
+  await checkClientSessionForNavigation("/admin/repairs");
+  assert.equal(requests, 3);
+});
+
+test("导航复用不越过会话、豁免到期或前台恢复事件", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 0 });
+  let requests = 0;
+  globalThis.fetch = async () => {
+    requests++;
+    return reply(
+      principal({
+        expiresAt: new Date(20_000).toISOString(),
+        accountAccess: {
+          state: "READY",
+          destination: "/admin",
+          exemptionExpiresAt: new Date(5_000).toISOString(),
+        },
+      }),
+    );
+  };
+  await checkClientSessionForNavigation("/admin");
+  t.mock.timers.tick(5_000);
+  await checkClientSessionForNavigation("/admin/members");
+  assert.equal(requests, 2);
+  refreshClientSession();
+  await checkClientSessionForNavigation("/admin/members");
+  assert.equal(requests, 3);
+  t.mock.timers.tick(15_000);
+  assert.deepEqual(await checkClientSessionForNavigation("/admin"), { ok: false, status: 401 });
+});
+
+test("受限状态与无权后台目标重新取服务端落点，失败也清除导航确认", async () => {
+  let requests = 0;
+  globalThis.fetch = async () => {
+    requests++;
+    return reply(principal({ roles: ["MEMBER"], permissions: ["activity:staff"] }));
+  };
+  await checkClientSessionForNavigation("/member");
+  await checkClientSessionForNavigation("/admin/repair-activities/activity-id");
+  assert.equal(requests, 1);
+  await checkClientSessionForNavigation("/admin/members");
+  assert.equal(requests, 2);
+  globalThis.fetch = async () => new Response("unavailable", { status: 503 });
+  await checkClientSession();
+  globalThis.fetch = async () => {
+    requests++;
+    return reply(
+      principal({
+        accountAccess: {
+          state: "EMAIL_VERIFICATION_REQUIRED",
+          destination: "/account/email",
+          exemptionExpiresAt: null,
+        },
+      }),
+    );
+  };
+  await checkClientSessionForNavigation("/member");
+  await checkClientSessionForNavigation("/member/repairs");
+  assert.equal(requests, 4);
 });
 
 test("身份确认不越过会话或有效豁免期限", async (t) => {

@@ -13,6 +13,7 @@ import { loginCopy } from "@/config/auth";
 import { isAccountStepPage } from "@/lib/auth/account-steps";
 import {
   checkClientSession,
+  checkClientSessionForNavigation,
   invalidateClientSession,
   refreshClientSession,
   watchClientSession,
@@ -124,7 +125,7 @@ export function SessionMonitor() {
       return pathname.startsWith("/member") || pathname.startsWith("/admin") ? pathname : "";
     }
 
-    async function check() {
+    async function check(navigation = false) {
       if (cancelled || checking) return;
       if (sessionExpiresAt !== undefined && sessionExpiresAt <= Date.now()) {
         expired();
@@ -134,7 +135,9 @@ export function SessionMonitor() {
       clearTimeout(timer);
       const candidate = returnCandidate();
       try {
-        const result = await checkClientSession(candidate);
+        const result = await (navigation
+          ? checkClientSessionForNavigation(candidate)
+          : checkClientSession(candidate));
         if (cancelled) return;
         if (!result.ok && result.status === 401) {
           expired();
@@ -194,7 +197,7 @@ export function SessionMonitor() {
       if (checking) recheck = true;
       else void check();
     });
-    void check();
+    void check(/^\/(member|admin)(\/|$)/.test(pathname));
     window.addEventListener("focus", onVisible);
     window.addEventListener("pageshow", onPageShow);
     document.addEventListener("visibilitychange", onVisible);

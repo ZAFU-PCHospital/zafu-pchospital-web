@@ -1,5 +1,6 @@
 import "server-only";
 
+import { cache } from "react";
 import { redirect } from "next/navigation";
 
 import { safeAccountReturnPath } from "@/lib/auth/account-access";
@@ -19,11 +20,12 @@ import { enforcePageAccountAccess, requirePagePrincipal } from "@/lib/auth/page-
  * 该情形由 `/member` 页面自行渲染明确的「尚未开通成员身份」空态，
  * 其余 `/member/repairs/**` 页面用下面的 `requireActiveMemberPage()`。
  */
-export async function requireMemberPage() {
+/** 同一 RSC 请求的 layout/page 共用结果；请求之间仍重新校验。 */
+export const requireMemberPage = cache(async () => {
   const principal = await requirePagePrincipal();
   await enforcePageAccountAccess(principal);
   return principal;
-}
+});
 
 /**
  * 在 `requireMemberPage()` 之上再要求「有效成员档案」。
@@ -32,13 +34,13 @@ export async function requireMemberPage() {
  * 此时重定向到改密页会让用户莫名改密，而重定向到 `/member` 又可能自环 ——
  * 因此统一回到 `/login` 并让用户重新登录；这不是死循环（`/login` 不调用本守卫）。
  */
-export async function requireActiveMemberPage() {
+export const requireActiveMemberPage = cache(async () => {
   const principal = await requireMemberPage();
   if (!principal.memberProfileId || principal.memberStatus !== "ACTIVE") {
     redirect("/login");
   }
   return principal;
-}
+});
 
 /**
  * 邮箱步骤页（`/account/email`）专用的守卫。
@@ -50,7 +52,7 @@ export async function requireActiveMemberPage() {
  * `continueTo` 是服务端授予的「继续原目标」：邮箱已验证或豁免仍有效时给出
  * 落点（原目标或角色默认页），否则为 `null`（界面只能置灰，不能自行拼路径）。
  */
-export async function requireEmailStepPage(returnTo: string | null | undefined) {
+export const requireEmailStepPage = cache(async (returnTo: string | null | undefined) => {
   const principal = await requirePagePrincipal();
   const target = safeAccountReturnPath(returnTo, principal.roles);
   const access = await enforcePageAccountAccess(principal, {
@@ -62,4 +64,4 @@ export async function requireEmailStepPage(returnTo: string | null | undefined) 
     target,
     continueTo: access.state === "READY" ? access.destination : null,
   };
-}
+});

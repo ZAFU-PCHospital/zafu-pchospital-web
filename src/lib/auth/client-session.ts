@@ -1,6 +1,11 @@
 import type { AccountMeView } from "@/types/contracts";
+import {
+  canAccessActivityWorkspace,
+  isActivityObjectPath,
+} from "@/lib/auth/activity-workspace-access";
 
 const SESSION_FRESH_MS = 15_000;
+const NAVIGATION_FRESH_MS = 60_000;
 const CHANGE_KEY = "pc-hospital.session-change";
 const CHANNEL_NAME = "pc-hospital.session";
 
@@ -12,6 +17,7 @@ let revision = 0;
 let identity: string | undefined;
 let stamp: string | null | undefined;
 let snapshot: { result: Extract<SessionCheck, { ok: true }>; until: number } | undefined;
+let navigationSnapshot: typeof snapshot;
 let pending: { revision: number; candidate: string; promise: Promise<SessionCheck> } | undefined;
 const listeners = new Set<(event: SessionEvent) => void>();
 
@@ -23,6 +29,7 @@ function emit(event: SessionEvent) {
 export function invalidateClientSession(recheck = false): void {
   revision++;
   snapshot = undefined;
+  navigationSnapshot = undefined;
   pending = undefined;
   emit({ type: "invalidate", recheck });
 }
@@ -30,6 +37,7 @@ export function invalidateClientSession(recheck = false): void {
 /** 前台恢复只作废新鲜度；确认身份变化后再隔离在途业务结果。 */
 export function refreshClientSession(): void {
   snapshot = undefined;
+  navigationSnapshot = undefined;
   emit({ type: "invalidate", recheck: true });
 }
 
@@ -180,11 +188,13 @@ export function checkClientSession(candidate = clientSessionCandidate()): Promis
       if (clientSessionRevision() !== requestRevision) return { ok: false, status: 0, stale: true };
       if (!response.ok || !json?.success || !json.data) {
         snapshot = undefined;
+        navigationSnapshot = undefined;
         return { ok: false, status: response.status };
       }
       const scope = sessionScope(json.data);
       if (!scope) {
         snapshot = undefined;
+        navigationSnapshot = undefined;
         return { ok: false, status: 0 };
       }
       const now = Date.now();
@@ -196,6 +206,7 @@ export function checkClientSession(candidate = clientSessionCandidate()): Promis
       const gateDeadline = Date.parse(json.data.accountAccess.exemptionExpiresAt ?? "");
       if (gateDeadline > startedAt && gateDeadline <= now) {
         snapshot = undefined;
+        navigationSnapshot = undefined;
         return { ok: false, status: 0 };
       }
       const changed = identity !== undefined && identity !== scope;
@@ -210,11 +221,20 @@ export function checkClientSession(candidate = clientSessionCandidate()): Promis
           gateDeadline > now ? gateDeadline : Infinity,
         ),
       };
+      navigationSnapshot = {
+        result,
+        until: Math.min(
+          startedAt + NAVIGATION_FRESH_MS,
+          expiresAt,
+          gateDeadline > now ? gateDeadline : Infinity,
+        ),
+      };
       if (changed) emit({ type: "change" });
       return result;
     } catch {
       if (clientSessionRevision() !== requestRevision) return { ok: false, status: 0, stale: true };
       snapshot = undefined;
+      navigationSnapshot = undefined;
       return { ok: false, status: 0 };
     } finally {
       if (pending?.promise === promise) pending = undefined;
@@ -222,6 +242,25 @@ export function checkClientSession(candidate = clientSessionCandidate()): Promis
   });
   pending = { revision: requestRevision, candidate, promise };
   return promise;
+}
+
+/** 仅导航跟随复用 READY 确认；定时、前台恢复和失效事件仍主动复查。 */
+export function checkClientSessionForNavigation(
+  candidate = clientSessionCandidate(),
+): Promise<SessionCheck> {
+  clientSessionRevision();
+  const recent = navigationSnapshot;
+  if (recent && Date.now() < recent.until && recent.result.data.accountAccess.state === "READY") {
+    const { roles, permissions } = recent.result.data;
+    // 新目标需要服务端重新给出降级落点时，不复用旧路径的 destination。
+    if (
+      !candidate.startsWith("/admin") ||
+      roles.includes("ADMIN") ||
+      (isActivityObjectPath(candidate) && canAccessActivityWorkspace(permissions))
+    )
+      return Promise.resolve(recent.result);
+  }
+  return checkClientSession(candidate);
 }
 
 /** 后台缓存命中前复用最近的会话确认；仅有业务访问时才按需复查，不增加后台轮询。 */

@@ -76,13 +76,31 @@ export async function readEmailAccessState(
   userId: string,
   now: () => Date = () => new Date(),
 ): Promise<EmailAccessState> {
-  const identities = await readEmailIdentities(tx, userId);
-  const exemptions = await tx.emailExemption.findMany({
-    where: { userId, revokedAt: null },
-    select: { id: true, reason: true, expiresAt: true },
-    orderBy: { createdAt: "desc" },
-  });
+  // UNION ALL 保留冲突邮箱的行数，避免身份 × 豁免的 JOIN 放大结果集。
+  const rows = await tx.$queryRaw<
+    (
+      | { kind: "identity"; id: string; value: string; at: Date | null }
+      | { kind: "exemption"; id: string; value: string; at: Date }
+    )[]
+  >`
+    SELECT 'identity' AS kind, id, identifier_normalized AS value,
+           verified_at AS at, created_at AS createdAt
+    FROM user_identities
+    WHERE user_id = ${userId} AND type = 'EMAIL' AND deleted_at IS NULL
+    UNION ALL
+    SELECT 'exemption' AS kind, id, reason AS value, expires_at AS at, created_at AS createdAt
+    FROM email_exemptions
+    WHERE user_id = ${userId} AND revoked_at IS NULL
+    ORDER BY createdAt DESC
+  `;
   const at = now();
+  const identities: EmailIdentityRow[] = [];
+  const exemptions: EmailExemptionRow[] = [];
+  for (const row of rows) {
+    if (row.kind === "identity")
+      identities.push({ id: row.id, identifierNormalized: row.value, verifiedAt: row.at });
+    else exemptions.push({ id: row.id, reason: row.value, expiresAt: row.at });
+  }
   const outcome = classifyCurrentEmail(identities);
   const exemption = exemptions.find((row) => row.expiresAt > at) ?? null;
   return { outcome, exemption, at };
