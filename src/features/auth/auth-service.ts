@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 
+import { readPrincipalUser, touchSession } from "@/features/auth/auth-repository";
 import { AppError } from "@/lib/api/errors";
 import { appendAuditLog } from "@/lib/audit/audit-service";
 import { permissionsForRoles } from "@/lib/auth/permissions";
@@ -264,6 +265,14 @@ export class AuthService {
     if (!token) throw new AppError("AUTH_SESSION_INVALID", "登录状态无效");
     const session = await getDb().authSession.findUnique({
       where: { tokenDigest: digestSessionToken(token) },
+      select: {
+        id: true,
+        userId: true,
+        revokedAt: true,
+        expiresAt: true,
+        lastSeenAt: true,
+        rememberMe: true,
+      },
     });
     if (!session || session.revokedAt) throw new AppError("AUTH_SESSION_INVALID", "登录状态无效");
     const now = new Date();
@@ -275,11 +284,8 @@ export class AuthService {
       throw new AppError("AUTH_SESSION_EXPIRED", "登录已过期，请重新登录");
     }
     const principal = await this.readPrincipal(session.userId);
-    const update: { lastSeenAt?: Date } = {};
     if (now.getTime() - session.lastSeenAt.getTime() >= SESSION_TOUCH_INTERVAL_MS)
-      update.lastSeenAt = now;
-    if (Object.keys(update).length)
-      await getDb().authSession.update({ where: { id: session.id }, data: update });
+      await touchSession(session.id, now);
     return {
       ...principal,
       sessionId: session.id,
@@ -419,19 +425,12 @@ export class AuthService {
   }
 
   private async readPrincipal(userId: string): Promise<SessionPrincipal> {
-    const user = await getDb().user.findUnique({
-      where: { id: userId },
-      include: {
-        passwordCredential: true,
-        memberProfile: true,
-        roles: { where: { revokedAt: null }, include: { role: true } },
-      },
-    });
+    const user = await readPrincipalUser(userId);
     if (!user || user.deletedAt || user.status !== "ACTIVE")
       throw new AppError("ACCOUNT_DISABLED", "账号当前不可用");
-    const roles = user.roles
-      .map((entry) => entry.role.code)
-      .filter((role): role is RoleCode => role === "MEMBER" || role === "ADMIN");
+    const roles = user.roles.filter(
+      (role): role is RoleCode => role === "MEMBER" || role === "ADMIN",
+    );
     const activeMember =
       user.memberProfile &&
       !user.memberProfile.deletedAt &&
@@ -453,7 +452,7 @@ export class AuthService {
         user.memberProfile?.status === "ACTIVE" || user.memberProfile?.status === "REVOKED"
           ? user.memberProfile.status
           : null,
-      mustChangePassword: user.passwordCredential?.mustChangePassword ?? true,
+      mustChangePassword: user.mustChangePassword,
     };
   }
 }

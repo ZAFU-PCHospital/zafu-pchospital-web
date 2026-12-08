@@ -59,6 +59,7 @@ async function monitor(
   t: TestContext,
   options: { pathname: string; href?: string; replies: MeReply[] },
 ) {
+  let pathname = options.pathname;
   t.mock.method(globalThis, "fetch", async () => Response.json({ success: true }));
   await sessionMutationFetch("/reset", { method: "POST" });
   t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: T0 });
@@ -102,7 +103,7 @@ async function monitor(
     effects.push(effect);
   });
   t.mock.method(React, "useContext", (context: unknown) => {
-    if (context === PathnameContext) return options.pathname;
+    if (context === PathnameContext) return pathname;
     throw new Error("SessionMonitor 读到了预期之外的 context");
   });
 
@@ -120,7 +121,7 @@ async function monitor(
   const { SessionMonitor } = await import("../../src/components/auth/SessionMonitor");
   SessionMonitor();
   let unmounted = false;
-  const cleanups = effects.map((effect) => effect());
+  let cleanups = effects.map((effect) => effect());
   const unmount = () => {
     if (unmounted) return;
     unmounted = true;
@@ -141,12 +142,42 @@ async function monitor(
     redirects,
     handlers,
     unmount,
+    navigate: async (nextPathname: string) => {
+      for (const cleanup of cleanups) if (cleanup) cleanup();
+      effects.length = 0;
+      pathname = nextPathname;
+      window.location.href = `http://localhost${pathname}`;
+      SessionMonitor();
+      cleanups = effects.map((effect) => effect());
+      await setImmediate();
+    },
     tick: (ms: number) => t.mock.timers.tick(ms),
     settle: async () => {
       await setImmediate();
     },
   };
 }
+
+test("连续客户端导航只复用一分钟内的确认，前台恢复和到期仍复查", async (t) => {
+  const reply = {
+    payload: mePayload(
+      { state: "READY", destination: "/member", exemptionExpiresAt: null },
+      iso(2 * HOUR),
+    ),
+  };
+  const ui = await monitor(t, { pathname: "/member", replies: [reply, reply, reply] });
+  await ui.navigate("/member/repairs");
+  ui.tick(MINUTE - 1);
+  await ui.navigate("/member/profile");
+  assert.equal(ui.calls.length, 1);
+  ui.tick(1);
+  await ui.navigate("/member/notifications");
+  assert.equal(ui.calls.length, 2);
+  ui.handlers.focus();
+  await ui.settle();
+  assert.equal(ui.calls.length, 3);
+  assert.deepEqual(ui.redirects, []);
+});
 
 test("豁免比会话更早到期：下一次 /api/v1/me 按豁免到期点提前，24 小时只是上限", async (t) => {
   const ui = await monitor(t, {
