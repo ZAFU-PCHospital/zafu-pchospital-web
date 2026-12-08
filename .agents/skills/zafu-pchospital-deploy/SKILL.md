@@ -265,6 +265,13 @@ ssh -i "$KEY" "$DEPLOY_HOST" '
     P8 未执行、旧 `.next` 与数据库未变、P4 备份已完成；只能由云控制台重启。当前脚本的 P6 已
     先停应用并限内存执行（见 §2 注）；若再次遇到 SSH 失联，先控制台重启，再 `systemctl start
 zafu-pchospital-web` 验证旧版本，最后重跑部署（天然幂等）。
+14. **2026-12-08 事故：重建数据库容器导致空库**。生产 compose 沿用了旧卷挂载
+    `greatsql-data:/var/lib/mysql`，而固定镜像实际 `@@datadir=/data/GreatSQL`：卷一直是空的、
+    数据只存旧容器可写层；`docker compose up -d` 重建容器后新 datadir 被初始化成空库，登录/会话
+    全 500，公开页因降级看似正常。当晚由 P4 备份 + 修正挂载恢复。
+    **闸门**：任何数据库容器 recreate 前，`docker inspect` 的挂载目标必须等于 `@@datadir` 并确认
+    备份 fresh；recreate 后不能只看 `SELECT 1`/health——核对表数与关键行数、登录 API 401/登录页
+    307；仓库 compose 的卷目标已固定为 `/data/GreatSQL`，由 `tests/ops` 防回归。
 
 ## 9. 站内文档与 docs-sync（与部署的交集）
 
