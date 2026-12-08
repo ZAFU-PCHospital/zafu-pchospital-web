@@ -618,8 +618,10 @@ DELETE     /api/v1/admin/comments/:id
   `thumbnailUrl` 为 `...?variant=thumb`。历史照片回填前 `width/height` 为 null，
   `thumbnailUrl` 回退到原图。
 - `GET /api/v1/repair-photos/:photoId/content` 支持 `variant=display|thumb`（缺省 display）；
-  仍要求有效 Session。响应使用 `Cache-Control: private, no-cache`、强 ETag 与
-  `If-None-Match` 304；内容变化时 ETag 变化。不提供原图 variant。
+  仍要求有效 Session，**先鉴权、再用 DB 元数据（`sha256Digest + variant + 文件键`）计算 ETag**：
+  `If-None-Match` 命中直接 304，不读整文件；内容变化时 ETag 变化。
+  响应使用 `Cache-Control: private, max-age=300`（display）/ `private, max-age=3600`（thumb），
+  私有缓存允许浏览器在窗口内复用，权限撤销后的可见窗口不超过该时长。不提供原图 variant。
 - 历史记录在 P1b 回填前继续可读：`storage_key` 仍是原图，缩略图请求回退到它；回填完成后
   `storage_key` 指向 display，删除原图并写入 `thumbnail_key`、`width`、`height`。
 - `POST /api/v1/repairs/:id/photos` 的批量语义、数量/体积限制、权限和审核窗口不变。
@@ -1049,6 +1051,23 @@ DELETE     /api/v1/admin/comments/:id
 - 不改 Schema / Migration / 新端点 / 权限；`ACTIVITY_REGISTRATION_DUPLICATE` 与
   `ACTIVITY_FULL` 的 HTTP 状态保持 409。
 
+## 公开报名接口限流分桶与报名快速失败（issue #411）
+
+- 四个公开活动接口各自使用独立 IP 桶：`activity-register`（60 次/分钟）、
+  `activity-lookup`（120 次/分钟）、`activity-cancel`（120 次/分钟）、
+  `activity-update`（120 次/分钟），不再共用一个 `activity-signup` 键。
+  手机号桶保持 5 次/分钟且与 IP 桶命名空间不同。IP 只做防刷兜底
+  （校园 Wi-Fi / 运营商 NAT 常多人共用一个出口 IP），主力仍是手机号桶、同场手机号唯一、
+  设备凭证与 nginx 边缘限流。
+- `POST /registrations` 在开启行锁事务前做**只读预检**：活动不存在 / 已结束 /
+  报名未开始或已截止 / 本设备已提交 / 手机号重复 / 已阻断 / 名额已满直接返回既有错误码，
+  不再为一个必然失败的请求排队进 `SELECT ... FOR UPDATE`。预检不写入、不作为最终判定：
+  事务内仍在可串行化隔离与活动行锁下复核同一组条件，并发正确性不变。
+- 历史 no-show 的按需补齐移到**报名成功之后**（最佳努力，失败不影响已提交的报名）。
+  事务内仍复核已落库的封锁（`ACTIVITY_CUSTOMER_BLOCKED`），MANUAL 封锁与已补齐的 AUTO
+  封锁照常拦截；由历史 no-show 推导出的 AUTO 封锁在报名成功后补齐，因此对**下一次**报名
+  或管理端打开黑名单时生效，本次报名不因此被拒。事件 / 封锁写入幂等，可重试并保留审计。
+
 ## 客户 no-show 黑名单（issue #335）
 
 - **判定口径**：活动上海自然日结束（`activityEndExclusive`）时，非删除活动、非删除报名且仍为
@@ -1058,7 +1077,8 @@ DELETE     /api/v1/admin/comments/:id
   即自动封锁到本学年结束（`endExclusive`，次年 9/1 00:00），不新建学年工具。
 - **客户身份**：规范化姓名（NFKC、去空白、大小写归一）+ 规范化手机号精确匹配；
   同名不同手机、同手机不同名不自动合并；不关联 `users` / `member_profiles`。
-- **历史数据**：当前学年已结束活动的未签到记录在首次报名 / 活动管理打开黑名单时按需补齐；
+- **历史数据**：当前学年已结束活动的未签到记录在报名成功之后 / 活动管理打开黑名单时按需补齐
+  （issue #411：报名关键路径不再同步补齐，AUTO 封锁从下一次报名起生效）；
   与新增 no-show 使用同一规则，不再额外要求人工确认。**`GET` 列表因此有写副作用**：
   它会补齐事件、创建/解除 AUTO 封锁并写审计；只读调用方不要把它当纯查询缓存。
 - **拦截范围**：`POST /api/v1/repair-activities/:id/registrations` 只拦新报名，命中返回
@@ -1390,8 +1410,8 @@ live 用分组计数与最小字段读取替代历史/名单明细。管理员�
 ## 客户自助取消报名（issue #345）
 
 新增 `POST /api/v1/repair-activities/:id/registrations/:registrationId/cancel`：
-body `{ name, phone, editToken }`，同源、统一信封 / requestId，沿用报名查询的 IP（30 次/分钟）
-与手机号（5 次/分钟）频控。
+body `{ name, phone, editToken }`，同源、统一信封 / requestId；IP 按端点独立分桶
+（`activity-cancel`，120 次/分钟），手机号仍 5 次/分钟频控。
 
 - `editToken` 必须是查询接口签发、仍有效的本报名 token；姓名 trim 后与报名记录精确匹配，
   手机号按 `normalizePhone` 匹配；任一项不符统一 404 `ACTIVITY_REGISTRATION_NOT_FOUND`。

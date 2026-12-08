@@ -1,6 +1,6 @@
 import {
-  repairActivityIpRateLimitKey,
-  repairActivityPhoneRateLimitKey,
+  enforceRepairActivityIpRateLimit,
+  enforceRepairActivityPhoneRateLimit,
 } from "@/features/repair-activities/repair-activity-rate-limit";
 import {
   issueRegistrationDeviceToken,
@@ -12,7 +12,6 @@ import {
 } from "@/features/repair-activities/registration-device-token";
 import { repairActivityService } from "@/features/repair-activities/repair-activity-service";
 import { AppError } from "@/lib/api/errors";
-import { enforceRateLimit } from "@/lib/api/rate-limit";
 import { apiFailure, apiSuccess } from "@/lib/api/response";
 import { getRequestId } from "@/lib/api/request-id";
 import { logActivityRouteResult } from "@/lib/api/route-log";
@@ -28,14 +27,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   try {
     assertSameOrigin(request);
     const ip = context.ipAddress ?? "unknown";
-    // IP 只是防刷兜底，主力是手机号（5 次/分钟 + 同场唯一）；30 次/分钟让校园网 NAT 后的正常用户不被误伤。
-    enforceRateLimit(repairActivityIpRateLimitKey(ip), 30, 60_000);
+    // 报名独占 register 桶（60 次/分钟），不再与查号 / 取消 / 改类型共用额度；
+    // 校园 NAT 后的正常用户不因同一个出口 IP 被成片 429，主力仍是手机号 5 次/分钟与同场唯一。
+    enforceRepairActivityIpRateLimit("register", ip);
     const body = (await request.json()) as Record<string, unknown>;
     const phoneRaw = String(body.phone ?? "");
     // phone 限流：规范化成功后再按号限；格式错由 service 抛 VALIDATION。
     try {
       const phone = normalizePhone(phoneRaw);
-      enforceRateLimit(repairActivityPhoneRateLimitKey(phone), 5, 60_000);
+      enforceRepairActivityPhoneRateLimit(phone);
     } catch (error) {
       if (!(error instanceof AppError) || error.code !== "VALIDATION_FAILED") throw error;
     }

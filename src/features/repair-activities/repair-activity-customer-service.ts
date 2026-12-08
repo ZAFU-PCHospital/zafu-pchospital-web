@@ -17,6 +17,7 @@ import {
   isCustomerBlockActive,
   isNoShowCandidate,
   normalizeCustomerName,
+  type CustomerBlockState,
   type CustomerBlockStatus,
 } from "./repair-activity-no-show";
 import { activityEndExclusive, assertValidRegistrantName } from "./repair-activity-validation";
@@ -368,7 +369,12 @@ export async function syncCurrentYearNoShows(options: SyncOptions = {}): Promise
   });
 }
 
-/** 报名前调用：只补齐当前客户的当前学年事件/封锁。 */
+/**
+ * 报名成功后调用（最佳努力）：只补齐当前客户的当前学年事件/封锁。
+ *
+ * 它不在报名关键路径上，不参与「本次报名」的放行判定 —— 事务内只复核已经落库的封锁；
+ * 由历史 no-show 推导出的 AUTO 封锁会在报名成功后补齐，影响后续报名（列表页也会补齐）。
+ */
 export async function syncCustomerForRegistration(
   name: string,
   phone: string,
@@ -386,14 +392,26 @@ export async function syncCustomerForRegistration(
   });
 }
 
+/** 已落库封锁的判定；事务内与报名前的只读预检共用同一口径。 */
+export function assertCustomerBlockInactive(
+  block: CustomerBlockState | null | undefined,
+  now: Date = new Date(),
+): void {
+  if (isCustomerBlockActive(block, now))
+    throw new AppError(
+      "ACTIVITY_CUSTOMER_BLOCKED",
+      "该姓名与手机号近期有未到场的活动记录，暂时无法报名本场活动。请联系活动管理员处理。",
+    );
+}
+
 /** 报名事务内复核封锁；只拦新报名，不影响已有报名签到/接待。 */
 export async function assertCustomerNotBlocked(
-  tx: Prisma.TransactionClient,
+  db: Pick<Prisma.TransactionClient, "repairActivityCustomerBlock">,
   name: string,
   phone: string,
   now: Date = new Date(),
 ): Promise<void> {
-  const block = await tx.repairActivityCustomerBlock.findUnique({
+  const block = await db.repairActivityCustomerBlock.findUnique({
     where: {
       nameNormalized_phone: {
         nameNormalized: normalizeCustomerName(name),
@@ -401,11 +419,7 @@ export async function assertCustomerNotBlocked(
       },
     },
   });
-  if (isCustomerBlockActive(block, now))
-    throw new AppError(
-      "ACTIVITY_CUSTOMER_BLOCKED",
-      "该姓名与手机号近期有未到场的活动记录，暂时无法报名本场活动。请联系活动管理员处理。",
-    );
+  assertCustomerBlockInactive(block, now);
 }
 
 export const repairActivityCustomerService = {
