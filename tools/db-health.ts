@@ -41,6 +41,15 @@ async function main(): Promise<void> {
       throw new Error(`发现非 InnoDB 业务表：${JSON.stringify(nonInnoDb)}`);
     }
 
+    // 业务表数量（2026-12-08 丢库事故后加固）：空库也可能 SELECT 1 成功，
+    // 因此把表数纳入输出并对明显偏少给 warning；27 是备份脚本闸门使用的最小表数基线。
+    const tableRows = await getDb().$queryRaw<Array<{ tableCount: number | bigint }>>`
+      SELECT COUNT(*) AS tableCount
+      FROM information_schema.tables
+      WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE'
+    `;
+    const tableCount = Number(tableRows[0]?.tableCount ?? 0);
+
     // 生产内存参数（issue #412）：只展示并提示明显越界，不作为失败条件——
     // 本地开发/测试使用默认参数是正常的，判定仍在部署文档与压测里。
     const tuning = await getDb().$queryRaw<
@@ -78,6 +87,11 @@ async function main(): Promise<void> {
         `innodb_buffer_pool_size=${memory.innodbBufferPoolMb}MB 对 1.6GB 单机偏大；生产建议 ≤128MB（见 docs/database.md）`,
       );
     }
+    if (tableCount < 27) {
+      warnings.push(
+        `业务表只有 ${tableCount} 张（基线 ≥27）；空库/SELECT 1 成功不代表数据在，检查卷挂载与迁移（见 docs/database.md）`,
+      );
+    }
 
     process.stdout.write(
       `${JSON.stringify({
@@ -89,6 +103,7 @@ async function main(): Promise<void> {
         timeZone: info.timeZone,
         characterSet: info.characterSet,
         collation: info.collation,
+        tableCount,
         memory,
         warnings,
       })}\n`,
