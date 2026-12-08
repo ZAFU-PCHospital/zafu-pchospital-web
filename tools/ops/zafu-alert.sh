@@ -82,7 +82,11 @@ esac
 log() { printf '[zafu-alert] %s\n' "$*" >&2; }
 
 # 摘要只用于去重与外部展示；限制长度，避免携带意外的大段日志。
-digest="$(printf '%s' "$summary" | sha256sum | cut -c1-16)"
+# 去重键对摘要中的数字做归一化：健康巡检摘要含「备份 Nh 前」「磁盘 X%」「HTTP 状态码」
+# 这类每小时/每次波动的值，直接用原文做 sha256 会让持续故障每轮都被当成新告警。
+# 归一化只作用于去重键，外发文本仍保留原始数值，便于定位。
+dedup_summary="$(printf '%s' "$summary" | sed -E 's/[0-9]+/#/g')"
+digest="$(printf '%s' "$dedup_summary" | sha256sum | cut -c1-16)"
 short_summary="$(printf '%s' "$summary" | tr '\n\r\t' '   ' | cut -c1-200)"
 
 now="$(date +%s)"
