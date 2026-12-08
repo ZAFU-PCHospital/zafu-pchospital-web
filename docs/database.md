@@ -244,6 +244,80 @@ Phase 2 完整部署必须运行 `pnpm build && pnpm start`，浏览器不能直
 - [#24 数据保留、删除与匿名化](https://github.com/ZAFU-PCHospital/zafu-pchospital-web/issues/24)
 - [#25 PII 权限、脱敏与导出审计](https://github.com/ZAFU-PCHospital/zafu-pchospital-web/issues/25)
 
+## 9. 数据保留与清理（issue #415）
+
+### 9.1 保留期（合规口径，默认保守，可配置）
+
+保留期常量集中在 `src/lib/db/retention-policy.ts`，可用 `CLEANUP_*` 环境变量覆盖
+（正整数天数；非法取值直接报错，不静默回退）。**这些默认值需要负责人确认**：
+删除审计 / 会话是不可逆操作，调整口径前先对齐。
+
+| 表                                       | 删除口径                                    | 默认保留   | 环境变量                                                                                   |
+| ---------------------------------------- | ------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------ |
+| `auth_sessions`                          | `expires_at` 已过宽限期（过期即失效）       | 7 天       | `CLEANUP_AUTH_SESSION_GRACE_DAYS`                                                          |
+| `login_throttles`                        | `updated_at` 超期且不再阻断（条件复检）     | 7 天       | `CLEANUP_LOGIN_THROTTLE_RETENTION_DAYS`                                                    |
+| `audit_logs`                             | `created_at` 超过保留期                     | 180 天     | `CLEANUP_AUDIT_LOG_RETENTION_DAYS`                                                         |
+| `notifications`                          | 已读超期 / 软删超期（两分支）               | 90 / 30 天 | `CLEANUP_NOTIFICATION_READ_RETENTION_DAYS` / `CLEANUP_NOTIFICATION_DELETED_RETENTION_DAYS` |
+| `bot_operations`                         | `created_at` 超过保留期                     | 90 天      | `CLEANUP_BOT_OPERATION_RETENTION_DAYS`                                                     |
+| 邮箱安全数据（挑战 / 重置授权 / 计数桶） | 复用既有 email:cleanup 服务，不重复删除口径 | 7 天       | （沿用 `EMAIL_SECURITY_RETENTION_MS`）                                                     |
+
+- 只按时间与状态删除，禁止按模糊条件批量删；`login_throttles` 行可能被新登录失败
+  续用（upsert 刷新 `updated_at` / `blocked_until`），删除条件复检同一有效性，
+  与邮箱计数桶同口径。
+- 不改审计写入语义、不删未到期记录；过期判定在读取时独立生效，清理失败不影响
+  任何安全有效期。
+
+### 9.2 清理 CLI
+
+```bash
+pnpm db:cleanup                 # dry-run：只统计候选行数，不删除
+pnpm db:cleanup --batch=500     # 自定义单批上限（1..1000，默认 1000）
+pnpm db:cleanup --apply         # 真实删除（先备份 + 先跑一周 dry-run）
+```
+
+所有表都按「先按索引取 id、再按 id 分批 DELETE」执行，单批 ≤1000，循环到没有候选；
+幂等、可重试，失败重跑即可。连续跑两轮第二轮应输出 0 行。
+
+### 9.3 systemd timer（低峰自动清理）
+
+仓库模板：`tools/deploy/systemd/zafu-db-cleanup.service/.timer`（每天 04:30，
+`Nice=10`、`IOSchedulingClass=idle`、`MemoryMax=256M`，失败走
+`OnFailure=zafu-alert@%n.service`）。安装：
+
+```bash
+cd /opt/zafu-pchospital-web
+install -m 644 tools/deploy/systemd/zafu-db-cleanup.service /etc/systemd/system/
+install -m 644 tools/deploy/systemd/zafu-db-cleanup.timer   /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now zafu-db-cleanup.timer
+```
+
+**先 dry-run 一周再开删除**（单元默认就是 dry-run）：
+
+1. 观察一周 `journalctl -u zafu-db-cleanup` 的候选数稳定、`du` / 各表行数不再增长；
+2. 备份先行：首次切换前确认当天备份可用（部署脚本 P4）；
+3. 把 `ExecStart` 从 `--batch=1000` 改为 `--apply --batch=1000`，`daemon-reload`；
+4. 回滚：改回 dry-run 或 `systemctl disable --now zafu-db-cleanup.timer`。
+   生产 timer 是否启用、何时切换删除由维护者决定，仓库不自动 enable。
+
+### 9.4 保留与列表索引（Migration `20261208045743_retention_indexes`）
+
+前向迁移只加索引，每条 ALTER 只做一件事，全部 `ALGORITHM=INPLACE LOCK=NONE`；
+已在独立 `_test` GreatSQL 库验证空库、基线升级、重复 `migrate deploy` 三态。
+EXPLAIN 前后对比（代表性数据：audit_logs 6000 / tool_sites 2000 /
+repair_activities 1000 / login_throttles 800 / notifications 1200）：
+
+| 索引                                                     | 服务查询                                                  | 前 → 后                                                  |
+| -------------------------------------------------------- | --------------------------------------------------------- | -------------------------------------------------------- |
+| `audit_logs(created_at, id)`                             | 后台审计列表默认 `created_at DESC, id DESC`（含时间过滤） | `ALL + Using filesort` → `Backward index scan` / `range` |
+| `login_throttles(updated_at)`                            | 节流保留清理候选与失效节流清理                            | `ALL + Using where` → `range`                            |
+| `notifications(read_at)` / `(deleted_at)`                | 通知已读超期 / 软删超期候选                               | 全表扫 / 整索引扫 → `range`                              |
+| `repair_activities(deleted_at, activity_at, created_at)` | 活动管理端列表（时间倒序）                                | `ref + Using filesort` → `ref` 无 filesort               |
+| `tool_sites(deleted_at, is_active, sort_order, name)`    | 工具站点列表（过滤 + 排序）                               | `ALL + Using where; Using filesort` → `ref`              |
+
+这些表当前都很小，索引用于「增长后」的列表与保留清理；新索引增加写放大，
+收益以 EXPLAIN 为准，不再为其它列追加索引。
+
 ## 邮箱协助与临时豁免（任务 4）
 
 `20261016150000_email_binding_support` 追加 email_assistances / email_exemptions；仅新增表与 userId / 有效性索引、User RESTRICT 外键，不触碰历史身份 / 凭据 / 验证时间，不需要回填。字段与事务见 [数据契约](contracts/data-contract.md#邮箱管理状态refs-146--refs-113)。部署沿用版本化 migrate deploy；运行时不需要调度系统。绑定成功原子作废既有豁免；单独管理豁免不改任何 Session、密码或邮箱，且不依赖 SMTP。本阶段不接全员邮箱门禁。

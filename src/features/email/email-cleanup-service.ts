@@ -30,6 +30,11 @@ export async function purgeExpiredEmailSecurityRecords(
     batchSize?: number;
     /** 仅测试注入：候选选出后、计数桶删除前的时点钩子（验证删除侧复检生效）。 */
     beforeCounterDelete?: () => Promise<void>;
+    /**
+     * dry-run（供 `tools/db-cleanup.ts` 汇总候选）：只按同一口径选候选并返回数量，
+     * 不执行任何 DELETE。返回数量是「首批候选数」，`hasMore` 表示是否触及批次上限。
+     */
+    dryRun?: boolean;
   } = {},
 ): Promise<EmailCleanupResult> {
   const now = input.now ?? new Date();
@@ -55,8 +60,11 @@ export async function purgeExpiredEmailSecurityRecords(
   const challengeIds = [...finishedChallenges, ...expiredChallenges].map((row) => row.id);
   let challengesDeleted = 0;
   if (challengeIds.length > 0) {
-    const result = await db.emailChallenge.deleteMany({ where: { id: { in: challengeIds } } });
-    challengesDeleted = result.count;
+    if (input.dryRun) challengesDeleted = challengeIds.length;
+    else {
+      const result = await db.emailChallenge.deleteMany({ where: { id: { in: challengeIds } } });
+      challengesDeleted = result.count;
+    }
   }
 
   // 授权：同挑战口径（ISSUED 且过期 / 已消费 / 已作废）。
@@ -75,10 +83,13 @@ export async function purgeExpiredEmailSecurityRecords(
   );
   let authorizationsDeleted = 0;
   if (authorizationIds.length > 0) {
-    const result = await db.passwordResetAuthorization.deleteMany({
-      where: { id: { in: authorizationIds } },
-    });
-    authorizationsDeleted = result.count;
+    if (input.dryRun) authorizationsDeleted = authorizationIds.length;
+    else {
+      const result = await db.passwordResetAuthorization.deleteMany({
+        where: { id: { in: authorizationIds } },
+      });
+      authorizationsDeleted = result.count;
+    }
   }
 
   // 计数桶：窗口已过期且不再有未到期的阻断时才惰性（不对任何窗口产生影响）。
@@ -91,7 +102,7 @@ export async function purgeExpiredEmailSecurityRecords(
     take: batchSize,
   });
   let countersDeleted = 0;
-  if (staleCounters.length > 0) {
+  if (staleCounters.length > 0 && !input.dryRun) {
     await input.beforeCounterDelete?.();
     // 候选选出后桶可能被续用（窗口顺延 / 新阻断），删除条件必须复检同一有效性
     // 续用过的桶留在原地，不做仅按主键的删除。
@@ -103,6 +114,8 @@ export async function purgeExpiredEmailSecurityRecords(
       },
     });
     countersDeleted = result.count;
+  } else if (input.dryRun) {
+    countersDeleted = staleCounters.length;
   }
 
   return {

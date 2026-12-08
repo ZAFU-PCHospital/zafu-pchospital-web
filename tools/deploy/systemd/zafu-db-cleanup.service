@@ -1,0 +1,27 @@
+# 数据保留清理（issue #415）。参考模板：生产实际内容以服务器 /etc/systemd/system/ 为准，
+# 修改必须人工应用、留备份并验证（见 docs/database.md「数据保留与清理」）。
+# Example only: replace APPLICATION_USER and WorkingDirectory/EnvironmentFile with the existing app runtime.
+# 默认 dry-run：只统计候选不删除。观察一周候选数稳定、行数与备份体积不再增长后，
+# 再把 ExecStart 换成 --apply（步骤与回滚见 docs/database.md）。
+[Unit]
+Description=ZAFU PC Hospital database retention cleanup (dry-run by default)
+Documentation=https://github.com/ZAFU-PCHospital/zafu-pchospital-web/blob/main/docs/database.md
+After=network-online.target
+Wants=network-online.target
+# 失败即告警（DB 不可达、配置缺失等）；告警单元与去重规则见 tools/ops/README.md。
+OnFailure=zafu-alert@%n.service
+
+[Service]
+Type=oneshot
+User=APPLICATION_USER
+WorkingDirectory=/opt/zafu-pchospital-web
+EnvironmentFile=/opt/zafu-pchospital-web/.env
+# 保留期可用 CLEANUP_* 环境变量覆盖（EnvironmentFile 已加载 .env），见 src/lib/db/retention-policy.ts。
+ExecStart=/usr/bin/env node --import tsx tools/db-cleanup.ts --batch=1000
+# 低峰执行：降低 CPU/IO 优先级，限制内存（单批 Node 峰值远低于上限）。
+Nice=10
+IOSchedulingClass=idle
+MemoryMax=256M
+TimeoutStartSec=30min
+TimeoutStopSec=15s
+Restart=no
