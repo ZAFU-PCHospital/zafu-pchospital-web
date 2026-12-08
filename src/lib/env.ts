@@ -22,19 +22,27 @@ export function validateProductionEnv(env: NodeJS.ProcessEnv = process.env): voi
     throw new AppError("INTERNAL_ERROR", "启动配置 APP_BASE_URL 必须是有效的 HTTPS 站点地址");
   }
   const host = base.hostname.toLowerCase();
-  if (
-    base.protocol !== "https:" ||
+  const isLocalHost =
     host === "localhost" ||
     host.endsWith(".localhost") ||
     host === "[::1]" ||
-    host === "0.0.0.0" ||
+    host === "::1" ||
     host.startsWith("127.") ||
-    base.username ||
-    base.password ||
-    base.pathname !== "/" ||
-    base.search ||
-    base.hash
-  )
+    host === "0.0.0.0";
+  const hasCredentialsOrPath = Boolean(
+    base.username || base.password || base.pathname !== "/" || base.search || base.hash,
+  );
+  const strictOk = base.protocol === "https:" && !isLocalHost && !hasCredentialsOrPath;
+  // CI/E2E 逃生阀：E2E 必须用 http://localhost:3311 作为站点源（浏览器 Origin 与 CSRF
+  // 白名单依赖它），而生产规则要求 HTTPS 非本机。只有显式设置
+  // ALLOW_INSECURE_APP_BASE_URL=true 且站点源是「本机 HTTP」时才放行；
+  // 生产 .env 不得设置该变量，非本机 HTTP 仍然拒绝。
+  const allowInsecureLocal =
+    env.ALLOW_INSECURE_APP_BASE_URL === "true" &&
+    base.protocol === "http:" &&
+    isLocalHost &&
+    !hasCredentialsOrPath;
+  if (!strictOk && !allowInsecureLocal)
     throw new AppError("INTERNAL_ERROR", "启动配置 APP_BASE_URL 必须是非本机的 HTTPS 站点源地址");
   if (env.RECRUITMENT_CYCLE!.trim() === "configure-before-opening")
     throw new AppError("INTERNAL_ERROR", "启动配置 RECRUITMENT_CYCLE 必须填写实际招募批次");

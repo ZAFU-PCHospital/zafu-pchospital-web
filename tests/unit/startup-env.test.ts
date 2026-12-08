@@ -59,6 +59,54 @@ test("生产站点源必须 HTTPS 且非本机，不带凭据、路径或查询�
   assert.doesNotThrow(() => validateProductionEnv({ NODE_ENV: "test" }));
 });
 
+test("CI/E2E 逃生阀只放行本机 HTTP 站点源，生产默认仍拒绝", () => {
+  // 未设置开关：localhost HTTP 仍被拒绝（生产不会误放行）。
+  assert.throws(
+    () => validateProductionEnv({ ...valid, APP_BASE_URL: "http://localhost:3311" }),
+    /APP_BASE_URL/,
+  );
+  // 设置开关：放行本机 HTTP（E2E 需要），保留端口。
+  assert.doesNotThrow(() =>
+    validateProductionEnv({
+      ...valid,
+      APP_BASE_URL: "http://localhost:3311",
+      RECRUITMENT_CYCLE: "e2e-smoke",
+      ALLOW_INSECURE_APP_BASE_URL: "true",
+    }),
+  );
+  // 开关只对本机生效：非本机 HTTP 仍拒绝。
+  assert.throws(
+    () =>
+      validateProductionEnv({
+        ...valid,
+        APP_BASE_URL: "http://example.invalid",
+        ALLOW_INSECURE_APP_BASE_URL: "true",
+      }),
+    /APP_BASE_URL/,
+  );
+  // 开关不能放行带凭据/路径的站点源。
+  assert.throws(
+    () =>
+      validateProductionEnv({
+        ...valid,
+        APP_BASE_URL: "http://user:password@localhost:3311",
+        ALLOW_INSECURE_APP_BASE_URL: "true",
+      }),
+    /APP_BASE_URL/,
+  );
+  // 开关不能绕过 HTTPS 生产规则以外的必需变量。
+  assert.throws(
+    () =>
+      validateProductionEnv({
+        ...valid,
+        APP_BASE_URL: "http://localhost:3311",
+        ALLOW_INSECURE_APP_BASE_URL: "true",
+        RECRUITMENT_CYCLE: "configure-before-opening",
+      }),
+    /RECRUITMENT_CYCLE/,
+  );
+});
+
 test("instrumentation 在 Node 生产配置缺失时退出，构建期与 Edge 跳过", async (t) => {
   const previous = { ...process.env };
   const logs: string[] = [];
