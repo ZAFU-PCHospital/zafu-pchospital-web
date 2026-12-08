@@ -171,3 +171,7 @@ sudo rm -rf /var/lib/zafu-alert
 
 回滚只撤掉巡检/告警，不影响应用、备份、docs-sync 与账号通知本身的运行；不过这些 unit
 会重新变成「失败无告警」的状态。`/var/lib/zafu-backup/status.json` 与备份文件不要删。
+
+> **安装顺序**：先安装并启用账号通知 timer（或先从 healthcheck 的 `UNITS` 移除它），
+> 再启用 `zafu-healthcheck.timer`；否则巡检会把「未安装的通知 timer」当成持续故障，
+> 每 5 分钟告警一次（虽有去重，仍会刷屏）。

@@ -1003,9 +1003,14 @@ export const repairActivityService = {
     try {
       await syncCustomerForRegistration(name, phone, activityId);
     } catch (error) {
+      // 报名已提交；补齐只是最佳努力。日志按结构化字段脱敏：DB 错误里可能带客户
+      // 姓名/手机号等值，不能把原始 error 写进 journal。
       console.error(
-        `[repair-activities] 报名成功后补齐 no-show 记录失败 activity=${activityId}`,
-        error,
+        JSON.stringify({
+          event: "activity_no_show_sync_failed",
+          activityId,
+          errorName: error instanceof Error ? error.name : "Unknown",
+        }),
       );
     }
     return registration;

@@ -37,6 +37,11 @@ chown www-data:www-data /var/cache/nginx/pczafu-page
 nginx -t
 systemctl reload nginx
 
+#   合并前检查（生产主配置不在仓库，人工合并时容易踩）：
+#   - nginx.conf 的 http{} 必须已有 limit_req_zone zone=auth 与 zone=form（本片段只引用）；
+#   - 确认主配置中没有同名的 location @too_many，否则重复定义 nginx -t 会失败；
+#   - #416 片段含 proxy_cache_path / map / log_format，必须放 http{}，不能塞进 server{}。
+
 # 4. 验证（见下节）
 ```
 

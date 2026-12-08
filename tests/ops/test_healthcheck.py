@@ -338,6 +338,18 @@ class AlertTests(unittest.TestCase):
         self.run_alert("healthcheck", "failure", "证书不足")
         self.assertEqual(len(self.calls()), 2)
 
+    def test_volatile_numbers_do_not_defeat_dedup(self):
+        # 备份「Nh 前」、磁盘百分比、HTTP 状态码会随巡检变化；去重键应忽略数字差异，
+        # 否则持续故障会每轮/每小时重复外发。
+        self.run_alert("healthcheck", "failure", "备份：最近成功在 27h 前，超过 26h")
+        self.run_alert("healthcheck", "failure", "备份：最近成功在 28h 前，超过 26h")
+        self.run_alert("healthcheck", "failure", "磁盘 / 使用率 86% ≥ 85%")
+        self.run_alert("healthcheck", "failure", "磁盘 / 使用率 87% ≥ 85%")
+        self.assertEqual(len(self.calls()), 2)
+        # 恢复通知仍按同源发送一次。
+        self.run_alert("healthcheck", "success", "全部检查通过")
+        self.assertEqual(len(self.calls()), 3)
+
     def test_missing_hook_exits_3_without_retry_spam(self):
         self.write_conf(hook="")
         result = self.run_alert("healthcheck", "failure", "联调")
