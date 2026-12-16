@@ -7,9 +7,11 @@ import { appendAuditLog } from "@/lib/audit/audit-service";
 import { requirePermission } from "@/lib/auth/permissions";
 import { getDb } from "@/lib/db/client";
 import { inSerializableTransaction } from "@/lib/db/transaction";
-import { toCsv } from "./export-csv";
-import { toXlsx } from "./export-xlsx";
+import { repairExportColumns, toCsvWith } from "./export-csv";
+import { parseExportFields } from "./export-fields";
+import { REPAIR_COLUMN_WIDTHS, toXlsxWith } from "./export-xlsx";
 import {
+  RepairExportField,
   type AuthorizedActor,
   type ExportFormat,
   type RepairExportInput,
@@ -36,8 +38,20 @@ export const repairExportService: RepairExportServiceContract = {
     actor: AuthorizedActor,
   ): Promise<RepairExportResult> {
     requirePermission(actor, "data:export");
+    const fields = parseExportFields(input.fields ?? [], RepairExportField);
+    const columns = repairExportColumns(fields);
     const rows = await loadRows(input, actor, format);
-    const body = format === "CSV" ? toCsv(rows) : await toXlsx(rows);
+    const body =
+      format === "CSV"
+        ? toCsvWith(columns, rows)
+        : await toXlsxWith(rows, {
+            sheetName: "维修记录",
+            columns,
+            widths: REPAIR_COLUMN_WIDTHS,
+            textColumns: ["repairRecordId", "ownerPhone", "photoUrls"].filter((key) =>
+              columns.some((column) => column.key === key),
+            ),
+          });
     const fileName = buildFileName(format);
     await inSerializableTransaction(async (tx) => {
       await appendAuditLog(tx, {
@@ -50,7 +64,12 @@ export const repairExportService: RepairExportServiceContract = {
         targetType: "RepairExport",
         targetId: actor.userId ?? "00000000-0000-0000-0000-000000000000",
         result: "SUCCESS",
-        after: { format, rowCount: rows.length, filter: auditTableQuery(input) },
+        after: {
+          format,
+          rowCount: rows.length,
+          filter: auditTableQuery(input),
+          fields: columns.map((column) => column.key),
+        },
       });
     });
     return {
@@ -107,10 +126,15 @@ async function loadRows(
   assertExportRowLimit(records.length, format);
   return records.map((record) => ({
     repairDate: record.repairDate?.toISOString().slice(0, 10) ?? "",
-    memberName: record.memberProfile.nickname || record.memberProfile.realName,
+    // #442：姓名列一律真实姓名，不再用昵称兜底；昵称独立为可选列。
+    memberName: record.memberProfile.realName,
+    memberNickname: record.memberProfile.nickname ?? "-",
     participantNames: record.participants
-      .map((row) => row.memberProfile.nickname || row.memberProfile.realName)
+      .map((row) => row.memberProfile.realName)
       .filter(Boolean)
+      .join("、"),
+    participantNicknames: record.participants
+      .map((row) => row.memberProfile.nickname ?? "-")
       .join("、"),
     // 机主信息按数据导出口径原样输出（`data:export` 权限 + 导出审计留痕，不做掩码）。
     ownerName: record.ownerName ?? "",

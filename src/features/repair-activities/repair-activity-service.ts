@@ -361,13 +361,14 @@ async function loadCounts(ids: string[]): Promise<Map<string, number>> {
 
 /**
  * 各场已出勤成员数。与 `loadCounts` 同一模式：一次 groupBy 批量聚合、
- * 缺省 0。出勤表没有软删列，成员签到即计入、系统无签退，历史场次为累计值。
+ * 缺省 0。出勤表没有软删列，成员签到即计入、系统无签退，历史场次为累计值；
+ * 已软删除的成员档案不计入，与出勤导出、成员统计口径一致。
  */
 async function loadAttendanceCounts(ids: string[]): Promise<Map<string, number>> {
   if (ids.length === 0) return new Map();
   const groups = await getDb().repairActivityAttendance.groupBy({
     by: ["activityId"],
-    where: { activityId: { in: ids } },
+    where: { activityId: { in: ids }, memberProfile: { deletedAt: null } },
     _count: { _all: true },
   });
   return new Map(groups.map((g) => [g.activityId, g._count._all]));

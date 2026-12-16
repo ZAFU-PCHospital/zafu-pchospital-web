@@ -7,13 +7,20 @@ export function exportRowLimit(format: ExportFormat): number {
   return EXPORT_MAX_ROWS[format];
 }
 
-export function assertExportRowLimit(count: number, format: ExportFormat): void {
+export function assertExportRowLimit(
+  count: number,
+  format: ExportFormat,
+  options: { csvFallback?: boolean } = {},
+): void {
   const limit = exportRowLimit(format);
-  if (count > limit)
-    throw new AppError(
-      "EXPORT_ROW_LIMIT_EXCEEDED",
-      format === "XLSX"
+  if (count <= limit) return;
+  const csvFallback = options.csvFallback ?? true;
+  throw new AppError(
+    "EXPORT_ROW_LIMIT_EXCEEDED",
+    format === "XLSX"
+      ? csvFallback
         ? `Excel 最多导出 ${limit} 条，请缩小筛选范围或改用 CSV（最多 ${EXPORT_MAX_ROWS.CSV} 条）`
-        : `CSV 最多导出 ${limit} 条，请缩小筛选范围后重试`,
-    );
+        : `Excel 最多导出 ${limit} 条，请缩小筛选范围后重试`
+      : `CSV 最多导出 ${limit} 条，请缩小筛选范围后重试`,
+  );
 }

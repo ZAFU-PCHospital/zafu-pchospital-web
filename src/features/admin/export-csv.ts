@@ -24,6 +24,31 @@ export const EXPORT_COLUMNS: readonly ExportColumn<RepairExportRow>[] = [
   { key: "photoUrls", header: "维修照片" },
 ];
 
+/** 昵称可选列（#442）：真实姓名为默认口径，昵称独立成列、缺省不导出。 */
+export const EXPORT_NICKNAME_COLUMNS: readonly ExportColumn<RepairExportRow>[] = [
+  { key: "memberNickname", header: "维修成员昵称" },
+  { key: "participantNicknames", header: "参与成员昵称" },
+];
+
+/** 全量列的预设顺序：昵称列紧随对应姓名列，自选字段按此顺序裁剪。 */
+export const EXPORT_ALL_COLUMNS: readonly ExportColumn<RepairExportRow>[] = [
+  EXPORT_COLUMNS[0],
+  EXPORT_COLUMNS[1],
+  EXPORT_NICKNAME_COLUMNS[0],
+  EXPORT_COLUMNS[2],
+  EXPORT_NICKNAME_COLUMNS[1],
+  ...EXPORT_COLUMNS.slice(3),
+];
+
+/** 缺省保持原 12 列；传了 fields 时按预设顺序裁剪（白名单校验在解析层完成）。 */
+export function repairExportColumns(
+  fields: readonly string[] | undefined,
+): readonly ExportColumn<RepairExportRow>[] {
+  if (!fields) return EXPORT_COLUMNS;
+  const wanted = new Set(fields);
+  return EXPORT_ALL_COLUMNS.filter((column) => wanted.has(column.key));
+}
+
 /** 把一行渲染成与表头同序的字符串数组。 */
 export function renderCells<T>(columns: readonly ExportColumn<T>[], row: T): string[] {
   return columns.map((column) => String(row[column.key]));
