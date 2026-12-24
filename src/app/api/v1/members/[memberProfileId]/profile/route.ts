@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 /**
  * `GET /api/v1/members/:memberProfileId/profile` —— 他人内部主页（M3 任务书 §10.4）。
  *
- * 只返回经 `ProfileVisibilityPolicy` 裁剪的内部资料、技能、已通过摘要与最近记录。
+ * 只返回经 `ProfileVisibilityPolicy` 裁剪的内部资料、已通过摘要与最近记录。
  * 不存在、软删除、非有效成员与无权访问统一返回 `MEMBER_PROFILE_NOT_FOUND`，避免枚举。
  */
 export async function GET(

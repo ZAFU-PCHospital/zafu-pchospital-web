@@ -13,7 +13,6 @@ async function main() {
   const { inviteCodeTableSpec } = await import("../src/components/admin/invite-code-table-spec");
   const { auditTableSpec } = await import("../src/components/admin/audit-table-spec");
   const { categoryTableSpec } = await import("../src/components/admin/category-table-spec");
-  const { skillTableSpec } = await import("../src/components/admin/skill-table-spec");
   const specs = [
     memberTableSpec,
     repairTableSpec,
@@ -21,14 +20,12 @@ async function main() {
     inviteCodeTableSpec,
     auditTableSpec,
     categoryTableSpec,
-    skillTableSpec,
   ];
   const queryIds = ["members", "repairs", "join-applications", "invite-codes", "audit"];
   const notes: Record<string, string> = {
     contacts: "脱敏复合联系方式；仅沿用原关键词查询，不新增身份排序或分组。",
     binding: "绑定 QQ/手机号为脱敏复合值；沿用原精确查询，不新增披露。",
     roles: "多值角色保留快捷 role 筛选，不按关联集合排序/分组。",
-    skills: "多值标签；不展开跨表排序/分组。",
     repairs: "跨表维修计数/时长，保留原展示；不新增全量聚合排序。",
     actor: "昵称/实名/账号名回退的派生展示；高级条件按操作人 ID 或类型筛选。",
     window: "复合区间；高级面板分别按生效时间、失效时间查询。",
@@ -40,7 +37,7 @@ async function main() {
     actions: "操作列，不是数据字段。",
     select: "选择控件，不是数据字段。",
   };
-  let text = `# 表格能力清单\n\n<!-- generated: pnpm exec tsx tools/generate-table-capabilities.ts -->\n\n本文件由表格 spec 和共用查询白名单生成。修改来源后运行生成命令；\n\`pnpm table:capabilities\` 检查漂移，CI 必须通过此闸门。\n\n## 通用规则\n\n- 五张分页表均由服务端排序/筛选，不只处理当前页。列头三态，最多 3 项排序，最终以 id desc 兜底；不排序时恢复各表原默认序。枚举按存储码排序；可空字段沿用 GreatSQL 的 ASC 空值在前、DESC 在后。\n- 关键词/快捷条件/最多 5 条列级条件同时以 AND 生效；日期按上海自然日含结束日，维修 DATE 列保持日历日口径。筛选或排序变化重新加载第 1 页，保留已渲染内容直到响应到达。\n- 默认计数复用 meta.pagination.total，为当前筛选后的全量，不是当前已加载数；分组只支持下列枚举，按需随同一列表 HTTP 响应返回 meta.summary。邀请码派生状态按同一服务端 now 串行计数，不另开一组并发请求。无求和/耗时/统计结果导出。\n- 每次 20 条，服务端上限仍为 100；沿用连续加载和“已加载/总数”，不改成另一套翻页。输入仅在应用时发请求，不逐字查询；旧条件请求取消，迟到结果丢弃。\n- 清除同时恢复关键词、快捷条件、列级条件、排序与分组；列宽偏好用高级面板独立恢复。分类/技能无查询条件，清除入口禁用并说明，拖动序不被重置。\n- URL 仅恢复受控排序、日期与枚举条件；姓名、QQ、手机号、学号、批次等文本不写页面 URL/持久存储。刷新/回退恢复可分享部分，连续加载从第一页重新读取。\n- 成员、维修和报名导出复用列表筛选与排序，覆盖全部匹配记录；超限拒绝，不静默截断。维修/报名保留原列及权限/审计；成员导出同时要求 member:manage 与 data:export，QQ/手机号脱敏且不导出邮箱。文本条件值不进入新增审计摘要。\n\n`;
+  let text = `# 表格能力清单\n\n<!-- generated: pnpm exec tsx tools/generate-table-capabilities.ts -->\n\n本文件由表格 spec 和共用查询白名单生成。修改来源后运行生成命令；\n\`pnpm table:capabilities\` 检查漂移，CI 必须通过此闸门。\n\n## 通用规则\n\n- 五张分页表均由服务端排序/筛选，不只处理当前页。列头三态，最多 3 项排序，最终以 id desc 兜底；不排序时恢复各表原默认序。枚举按存储码排序；可空字段沿用 GreatSQL 的 ASC 空值在前、DESC 在后。\n- 关键词/快捷条件/最多 5 条列级条件同时以 AND 生效；日期按上海自然日含结束日，维修 DATE 列保持日历日口径。筛选或排序变化重新加载第 1 页，保留已渲染内容直到响应到达。\n- 默认计数复用 meta.pagination.total，为当前筛选后的全量，不是当前已加载数；分组只支持下列枚举，按需随同一列表 HTTP 响应返回 meta.summary。邀请码派生状态按同一服务端 now 串行计数，不另开一组并发请求。无求和/耗时/统计结果导出。\n- 每次 20 条，服务端上限仍为 100；沿用连续加载和“已加载/总数”，不改成另一套翻页。输入仅在应用时发请求，不逐字查询；旧条件请求取消，迟到结果丢弃。\n- 清除同时恢复关键词、快捷条件、列级条件、排序与分组；列宽偏好用高级面板独立恢复。分类无查询条件，清除入口禁用并说明，拖动序不被重置。\n- URL 仅恢复受控排序、日期与枚举条件；姓名、QQ、手机号、学号、批次等文本不写页面 URL/持久存储。刷新/回退恢复可分享部分，连续加载从第一页重新读取。\n- 成员、维修和报名导出复用列表筛选与排序，覆盖全部匹配记录；超限拒绝，不静默截断。维修/报名保留原列及权限/审计；成员导出同时要求 member:manage 与 data:export，QQ/手机号脱敏且不导出邮箱。文本条件值不进入新增审计摘要。\n\n`;
   for (const spec of specs) {
     const options = queryIds.includes(spec.id) ? tableQueryOptions(spec.id as TableId) : undefined;
     text += `## ${spec.title}（${spec.id}）\n\n| 字段/列 | 排序 | 筛选 | 分组计数 | 说明 |\n| --- | --- | --- | --- | --- |\n`;

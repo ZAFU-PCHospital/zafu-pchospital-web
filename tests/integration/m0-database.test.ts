@@ -79,21 +79,9 @@ async function resetDatabase(): Promise<void> {
   await db.joinApplicationReview.deleteMany();
   await db.joinApplication.deleteMany();
   await db.passwordCredential.deleteMany();
-  // M3 引入 user_skills（FK → member_profiles / skills）。
-  // 本文件按全表清空 + 重建 fixture 的方式隔离数据，若不清 user_skills，
-  // 在 M3 测试先跑（同进程顺序执行、共享库）时会残留引用，
-  // 导致 memberProfile.deleteMany() 报 `member_profile_id` 外键冲突。
-  // 保持 deleteMany 相对顺序即可保证父表在子表之后删除。
-  await db.userSkill.deleteMany();
   await db.userRole.deleteMany();
   await db.memberProfile.deleteMany();
   await db.userIdentity.deleteMany();
-  // `skills` 与 `roles` 一样是**共享 seed 数据，刻意不删**（只补不存在的 code）。
-  // 但 `skills.created_by` 是可空外键且 `onDelete: Restrict`：只要有任意一行技能
-  // 带着创建者（测试、预览脚本或历史运行留下的），全表清空 `users` 就会被外键挡住，
-  // 表现为 `user.deleteMany()` 报 `Foreign key constraint violated on (created_by)`。
-  // 这里只**解绑引用**、不删除技能本身 —— 既保住共享 seed，又让清理对所有残留状态都成立。
-  await db.skill.updateMany({ where: { createdBy: { not: null } }, data: { createdBy: null } });
   await db.user.deleteMany();
 }
 

@@ -3,7 +3,6 @@ import type {
   MemberProfileSummary,
   MemberSelfProfile,
   RoleCode,
-  SkillView,
 } from "@/types/contracts";
 
 /**
@@ -57,10 +56,7 @@ function qqFromIdentities(row: ProfileSourceRow): string | null {
   return value ? value : null;
 }
 
-function toSummary(
-  row: ProfileSourceRow,
-  skills: readonly SkillView[],
-): MemberProfileSummary {
+function toSummary(row: ProfileSourceRow): MemberProfileSummary {
   return {
     memberProfileId: row.id,
     displayName: resolveDisplayName(row),
@@ -70,32 +66,31 @@ function toSummary(
     status: row.status,
     joinedAt: row.joinedAt.toISOString(),
     roles: roleCodes(row),
-    skills: [...skills],
     version: row.version,
   };
 }
 
 export const memberProfilePolicy = {
   /** 聚合摘要：无联系方式，可安全用于工作台/列表。 */
-  toSummary(row: ProfileSourceRow, skills: readonly SkillView[]): MemberProfileSummary {
-    return toSummary(row, skills);
+  toSummary(row: ProfileSourceRow): MemberProfileSummary {
+    return toSummary(row);
   },
 
   /** 本人视角：含 QQ / 学号 / 班级，并显式声明可自助编辑的字段白名单。 */
-  toSelf(row: ProfileSourceRow, skills: readonly SkillView[]): MemberSelfProfile {
+  toSelf(row: ProfileSourceRow): MemberSelfProfile {
     return {
-      ...toSummary(row, skills),
+      ...toSummary(row),
       qq: qqFromIdentities(row),
       studentId: row.studentId,
       className: row.className,
-      editableFields: ["nickname", "studentId", "className", "skills"],
+      editableFields: ["nickname", "studentId", "className"],
     };
   },
 
   /** 他人内部视角：可见 QQ，但不含学号、班级与账号状态细节。 */
-  toInternal(row: ProfileSourceRow, skills: readonly SkillView[]): MemberInternalProfile {
+  toInternal(row: ProfileSourceRow): MemberInternalProfile {
     return {
-      ...toSummary(row, skills),
+      ...toSummary(row),
       qq: qqFromIdentities(row),
     };
   },

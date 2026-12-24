@@ -189,10 +189,6 @@ export const memberCopy = {
     label: "Member Workspace",
     welcome: "欢迎回来",
     joinedAtLabel: "加入时间",
-    skillsLabel: "技能标签",
-    skillsTag: "Skills",
-    skillsEditLink: "编辑技能标签",
-    noSkills: "尚未选择技能标签",
     settingsAction: "编辑个人资料",
 
     /** 时段问候（客户端按本地时间计算，避免服务端 / 客户端时区不一致）。 */
@@ -257,7 +253,7 @@ export const memberCopy = {
     quickCases: "案例库",
     quickCasesDesc: "典型案例与疑难案例",
     quickProfile: "编辑个人资料",
-    quickProfileDesc: "昵称、学号、班级与技能标签",
+    quickProfileDesc: "昵称、学号与班级",
 
     recentTitle: "最近已通过维修",
     recentTag: "Recent Approved",
@@ -286,25 +282,6 @@ export const memberCopy = {
     label: "Member Profile",
     identityTitle: "成员身份",
     identityTag: "Identity",
-    skillsTitle: "技能标签",
-    skillsTag: "Skills",
-    skillsLead: "最多选择 {limit} 项",
-    skillsEmpty: "尚未选择任何技能标签",
-    skillsUnavailable: "技能列表加载失败",
-    skillsLimitReached: "最多只能选择 {limit} 项技能",
-    skillInactiveSelected: "已停用",
-    /** 标签选择器的剩余额度与单标签移除按钮文案（空态复用上面的 `skillsEmpty`）。 */
-    skillsRemaining: "还可以添加 {count} 个",
-    skillsRemove: "移除标签 {name}",
-
-    /** 标签库里没有想要的标签时，成员可以自己新建（无需审核）。 */
-    skillCreateLabel: "新建标签",
-    skillCreatePlaceholder: "输入名称，如：拆机清灰",
-    skillCreateHint: "标签库没有的可以直接新建，它会进入公共标签库，其他成员也能选用",
-    skillCreateAction: "新建",
-    skillCreateBusy: "新建中…",
-    skillCreated: "已新增「{name}」，点「保存」后关联到你的资料",
-    skillCreateFailed: "标签新建失败，请稍后重试",
     metricsTitle: "维修概览",
     metricsTag: "Repair Metrics",
     recentTitle: "最近已通过维修",
@@ -359,7 +336,6 @@ export const memberCopy = {
     saveFailed: "保存失败，请稍后重试",
     invalidNickname: "昵称格式不正确",
     saved: "已保存",
-    skillsSaved: "技能标签已更新",
   },
 
   internal: {
@@ -367,9 +343,6 @@ export const memberCopy = {
     label: "Member Profile",
     identityTitle: "成员身份",
     identityTag: "Identity",
-    skillsTitle: "技能标签",
-    skillsTag: "Skills",
-    noSkills: "该成员尚未选择技能标签",
     metricsTitle: "维修概览",
     metricsTag: "Repair Metrics",
     recentTitle: "最近已通过维修",

@@ -23,7 +23,7 @@ import type { RepairActivityAdminView } from "@/features/repair-activities/repai
 
 /**
  * 维修活动管理（M1）：列表 + 新建/编辑表单 + 软删确认。
- * 交互对齐 SkillAdminPanel / CategoryAdminPanel，时间字段对齐 InviteCodeAdminPanel。
+ * 交互对齐 CategoryAdminPanel，时间字段对齐 InviteCodeAdminPanel。
  */
 export function RepairActivityAdminPanel() {
   const copy = adminCopy.repairActivities;

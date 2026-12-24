@@ -160,7 +160,6 @@ async function cleanupClaimArtifacts(): Promise<void> {
   if (userIds.length > 0) {
     await db.userRole.deleteMany({ where: { userId: { in: userIds } } });
     await db.authSession.deleteMany({ where: { userId: { in: userIds } } });
-    await db.userSkill.deleteMany({ where: { memberProfileId: { in: profileIds } } });
     await db.passwordCredential.deleteMany({ where: { userId: { in: userIds } } });
     await db.userIdentity.deleteMany({ where: { userId: { in: userIds } } });
   }

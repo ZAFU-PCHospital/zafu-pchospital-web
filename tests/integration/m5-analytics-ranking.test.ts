@@ -311,10 +311,7 @@ function monthKeys() {
  * 只清理**本文件自己**的数据，且一律用「先查出自己的 id 列表、再按 id 删」的方式，
  * 不用可能命中他人 fixture 的宽泛谓词（集成测试共享同一个数据库）。
  *
- * 两个与 M4 相同的注意点：
- * - `repair_comments.parent_comment_id` 是自引用外键，必须**先删回复再删根评论**；
- * - `skills` 是共享 seed、刻意不删，但它有可空的 `created_by → users`，
- *   因此删除 users 前只需**解绑引用**（本文件不创建技能，仅为防御性处理）。
+ * 注意点：`repair_comments.parent_comment_id` 是自引用外键，必须**先删回复再删根评论**。
  */
 async function cleanupFixtures(): Promise<void> {
   const db = getDb();
@@ -352,13 +349,11 @@ async function cleanupFixtures(): Promise<void> {
       },
     });
     await db.repairRecord.deleteMany({ where: { memberProfileId: inProfiles } });
-    await db.userSkill.deleteMany({ where: { memberProfileId: inProfiles } });
     await db.userRole.deleteMany({ where: { userId: inUsers } });
     await db.authSession.deleteMany({ where: { userId: inUsers } });
     await db.passwordCredential.deleteMany({ where: { userId: inUsers } });
     await db.memberProfile.deleteMany({ where: { id: inProfiles } });
     await db.userIdentity.deleteMany({ where: { userId: inUsers } });
-    await db.skill.updateMany({ where: { createdBy: inUsers }, data: { createdBy: null } });
     await db.user.deleteMany({ where: { id: inUsers } });
   }
 

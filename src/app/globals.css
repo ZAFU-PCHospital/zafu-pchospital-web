@@ -3753,7 +3753,7 @@ html[data-theme="black-yellow"] {
   }
 
   /* ------------------------------------------ 成员工作台与个人主页
-     工作台：欢迎区（hero 主 CTA）→ 主栏（待处理 → 最近已通过）+ 辅栏（指标 / 技能可折 / 排行 / Upcoming）。
+     工作台：欢迎区（hero 主 CTA）→ 主栏（待处理 → 最近已通过）+ 辅栏（指标 / 排行 / Upcoming）。
      ≥1100px 且含 .member-workspace__main 时双列；个人资料等单列页不受影响。
      加载骨架复用同一套 content/main/aside，避免宽屏 CLS。
      分层只用底色与描边（全站禁止 box-shadow）；数值用等宽数字对齐。
@@ -3781,49 +3781,6 @@ html[data-theme="black-yellow"] {
     display: grid;
     gap: clamp(1.75rem, 4vw, 3rem);
     min-width: 0;
-  }
-
-  /* 辅栏技能：默认折叠，展开后链到资料编辑 */
-  .member-skills-fold {
-    display: grid;
-    gap: var(--s-3);
-    min-width: 0;
-  }
-  .member-skills-fold__summary {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0.35rem 0.75rem;
-    cursor: pointer;
-    list-style: none;
-  }
-  .member-skills-fold__summary::-webkit-details-marker {
-    display: none;
-  }
-  .member-skills-fold__summary::before {
-    content: "";
-    display: inline-block;
-    width: 0.4rem;
-    height: 0.4rem;
-    margin-right: 0.15rem;
-    border-right: 1.5px solid var(--ink-3);
-    border-bottom: 1.5px solid var(--ink-3);
-    transform: rotate(-45deg);
-    transition: transform 160ms ease;
-  }
-  .member-skills-fold[open] > .member-skills-fold__summary::before {
-    transform: rotate(45deg);
-  }
-  .member-skills-fold__title {
-    margin: 0;
-    font-size: 1.0625rem;
-    font-weight: 700;
-    letter-spacing: -0.01em;
-  }
-  .member-skills-fold__body {
-    display: grid;
-    gap: var(--s-3);
-    justify-items: start;
   }
 
   /* 欢迎区：首字母占位头像 + 身份摘要 */
@@ -4100,17 +4057,6 @@ html[data-theme="black-yellow"] {
     color: var(--ink-3);
   }
 
-  /* 技能标签（展示态） */
-  .member-skills {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  /* 技能选择（编辑态）：原生 checkbox 保证键盘与焦点可见 */
   /* 资料表（只读字段）：语义用 dl，不伪装成输入框 */
   .member-fields {
     display: grid;
@@ -6080,7 +6026,7 @@ html[data-theme="black-yellow"] {
     cursor: not-allowed;
   }
 
-  /* ------------------------------------------------ 拖动排序（技能 / 分类） */
+  /* ------------------------------------------------ 拖动排序（故障分类） */
   /* 手柄：只有它是 draggable，行本身不可拖（否则表格里的文字选不中）。 */
   .admin-drag {
     display: inline-flex;
@@ -6939,110 +6885,6 @@ html[data-theme="black-yellow"] {
   .admin-plain-list > li {
     overflow-wrap: anywhere;
   }
-  /* 标签选择器（参考 B 站投稿页）：上半部分是一个「装标签的输入框」，
-     下半部分是一行候选标签。两处都可以点：已选中的再点一次即取消。 */
-  .tagpicker {
-    display: grid;
-    gap: var(--s-3);
-  }
-  .tagpicker__box {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: var(--s-3);
-    min-block-size: 3rem;
-    padding: 0.5rem 0.75rem;
-    border: 1px solid var(--line-strong);
-    border-radius: var(--r-base);
-    background: var(--bg);
-  }
-  /* 焦点环由内部的候选按钮与 × 提供，容器本身不吃焦点，所以不做 focus-within 高亮。 */
-  .tagpicker__box[data-disabled] {
-    background: var(--surface-2);
-    opacity: 0.7;
-  }
-  .tagpicker__selected {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.4rem;
-    min-inline-size: 0;
-  }
-  .tagpicker__placeholder {
-    font-size: var(--t-sm);
-    color: var(--ink-4);
-  }
-  .tagpicker__chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    padding: 0.2rem 0.35rem 0.2rem 0.6rem;
-    border: 1px solid var(--accent-line);
-    border-radius: var(--r-base);
-    background: var(--accent-wash);
-    font-size: var(--t-sm);
-    color: var(--accent-deep);
-  }
-  .tagpicker__chip-remove {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    inline-size: 1.1rem;
-    block-size: 1.1rem;
-    border-radius: var(--r-base);
-    font-size: 0.95rem;
-    line-height: 1;
-    color: var(--accent-deep);
-  }
-  .tagpicker__chip-remove:hover,
-  .tagpicker__chip-remove:focus-visible {
-    background: var(--accent);
-    color: var(--bg);
-  }
-  /* 已停用但仍被持有的标签：标记出来，否则它占着上限却看不出为什么还在。 */
-  .tagpicker__chip-status {
-    font-size: var(--t-micro);
-    font-weight: 600;
-    color: var(--ink-3);
-  }
-  .tagpicker__remaining {
-    flex: none;
-    padding-block-start: 0.15rem;
-    font-size: var(--t-xs);
-    color: var(--ink-3);
-    white-space: nowrap;
-  }
-  .tagpicker__options {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem;
-  }
-  .tagpicker__option {
-    padding: 0.25rem 0.6rem;
-    border: 1px solid var(--line);
-    border-radius: var(--r-base);
-    background: var(--surface-2);
-    font-size: var(--t-sm);
-    color: var(--ink-2);
-    transition:
-      border-color var(--d-fast) var(--ease-quart),
-      background var(--d-fast) var(--ease-quart),
-      color var(--d-fast) var(--ease-quart);
-  }
-  .tagpicker__option:hover,
-  .tagpicker__option:focus-visible {
-    border-color: var(--line-strong);
-    color: var(--ink);
-  }
-  .tagpicker__option[aria-pressed="true"] {
-    border-color: var(--ink);
-    background: var(--ink);
-    color: var(--bg);
-  }
-  .tagpicker__option:disabled {
-    opacity: 0.45;
-  }
-
   /* 设置页的「首页预览」：一块**模拟官网渲染结果**的小面板。
      底色取 `--surface-2`（比设置表单的 `--surface-1` 更深），让「这是预览、不是设置项」
      一眼可分；不加投影、不加新色板。 */
@@ -8432,7 +8274,7 @@ html[data-theme="black-yellow"] {
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  /* 行高必须唯一。技能 / 角色标签自报身高 21.7px（11px 文字 × 1.5 + 上下内边距 3.2 + 描边 2），
+  /* 行高必须唯一。角色标签自报身高 21.7px（11px 文字 × 1.5 + 上下内边距 3.2 + 描边 2），
      比正文行框（13px × 1.5 = 19.5px）高，于是**有标签的行 29px、没标签的行 27px** ——
      一屏里混着两种行高（实测 40 行里第 29 行是 27px）。
      让行框比标签高就行：1.75 × 13px = 22.75px > 21.7px，行高恒为 29px，
@@ -8450,7 +8292,7 @@ html[data-theme="black-yellow"] {
   .admin-table--resizable .admin-tag {
     line-height: 1.5;
   }
-  /* 内容比列宽长时（技能标签是一整排 nowrap 标签、联系方式是并排两串掩码号），
+  /* 内容比列宽长时（联系方式是并排两串掩码号），
      容器与容器里的每一项都要能收缩 + 自己裁：只裁外层的 `td` / 容器没用 ——
      子元素照样比父元素宽，浏览器仍会把它算进 `.admin-table-wrap` 的滚动宽度
      （实测：联系方式里有元素比容器宽 90px，表格明明铺满容器却多出 4~8px 横向滚动），
@@ -8514,7 +8356,7 @@ html[data-theme="black-yellow"] {
      `opacity` 而不是 `display` —— 它始终占据原来的位置，始终可聚焦，没有出现/消失。 */
   .admin-table--resizable td {
     position: relative;
-    /* 列宽由用户拖出来，内容就可能比列宽长（技能标签是一整排 nowrap 的标签）。
+    /* 列宽由用户拖出来，内容就可能比列宽长。
        不裁的话它会压进右邻列，还把 `.admin-table-wrap` 的滚动宽度撑出 25px（实测），
        于是表格明明铺满容器却冒出横向滚动条。裁掉的完整值在单元格 / 标签的 `title` 上。 */
     overflow: hidden;
@@ -8978,9 +8820,7 @@ html[data-theme="black-yellow"] {
 /* 成员端：强调色脊线跟随**签到窗口是否已开放**（活动开始前 30 分钟起，issue #367），
    不再跟随报名状态——`CLOSED` 只表示报名已截止，报名一截止就挂脊线会出现「高亮但点不动」。
    已结束仍可进工作台，保持与可点卡片一致的反馈与不透明度。 */
-.member-activity-workspace
-  .activity-list--ticket
-  .activity-card--stub.activity-card--checkin-open {
+.member-activity-workspace .activity-list--ticket .activity-card--stub.activity-card--checkin-open {
   --spine: var(--accent);
 }
 .member-activity-workspace .activity-list--ticket .activity-card--stub.activity-card--ended {

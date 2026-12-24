@@ -59,29 +59,8 @@ async function main(): Promise<void> {
       },
     });
 
-    // M3 技能标签初始 Seed（任务书 §5.4）。
-    // 与分类不同：这里**只补不存在的 code**，绝不覆盖管理员后续修改的名称、
-    // 描述、排序或启用状态，因此 update 分支必须为空对象。
-    const skills = [
-      ["20000000-0000-4000-8000-000000000001", "WINDOWS", "Windows"],
-      ["20000000-0000-4000-8000-000000000002", "HARDWARE", "硬件维修"],
-      ["20000000-0000-4000-8000-000000000003", "NETWORK", "网络排障"],
-      ["20000000-0000-4000-8000-000000000004", "LINUX", "Linux"],
-      ["20000000-0000-4000-8000-000000000005", "LAPTOP_DISASSEMBLY", "笔记本拆装"],
-      ["20000000-0000-4000-8000-000000000006", "SYSTEM_INSTALLATION", "系统安装"],
-      ["20000000-0000-4000-8000-000000000007", "DRIVER", "驱动处理"],
-      ["20000000-0000-4000-8000-000000000008", "STORAGE", "存储与数据迁移"],
-    ] as const;
-    for (const [index, [id, code, name]] of skills.entries()) {
-      await prisma.skill.upsert({
-        where: { code },
-        update: {},
-        create: { id, code, name, sortOrder: (index + 1) * 10, isActive: true, createdAt: now },
-      });
-    }
-
     // 工具导航初始 Seed：6 个分类 + 31 个网站，与 `src/config/tools.ts` 的兜底清单逐条对齐。
-    // 与技能标签同样的规则：**只补不覆盖**，管理员在后台改过的名称、地址、描述、
+    // **只补不覆盖**：管理员在后台改过的名称、地址、描述、
     // 排序与启停状态都不会被重新 seed 冲掉（update 分支必须是空对象）。
     const toolCategories = [
       ["30000000-0000-4000-8000-000000000001", "SYSTEM", "系统与装机", "System"],

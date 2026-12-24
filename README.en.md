@@ -35,7 +35,7 @@ PC Hospital provides volunteer computer support to students and staff at Zhejian
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Visitors       | Club information, membership applications, repair event browsing and registration, and the technical handbook for students and staff                                                                                                 |
 | Members        | QQ account login, invitation-based registration, email management and password recovery; repair records and photos, event attendance and reception, the case library and favorites, notifications, personal statistics, and rankings |
-| Administrators | Members and roles, application / repair reviews, events and attendance check-in, categories and skills, invitations, list filtering and sorting, exports, audit logs, and public display settings                                    |
+| Administrators | Members and roles, application / repair reviews, events and attendance check-in, categories, invitations, list filtering and sorting, exports, audit logs, and public display settings                                               |
 
 ## Preview
 
@@ -84,7 +84,7 @@ If GreatSQL is already configured, or you use Linux / macOS, configure the datab
 
 **For your first run:**
 
-- Seed initializes roles, repair categories, and skills. **It does not create a default login account.** Ask a maintainer to help initialize the first administrator in a new local database.
+- Seed initializes roles and repair categories. **It does not create a default login account.** Ask a maintainer to help initialize the first administrator in a new local database.
 - After restarting Windows, run `.\tools\start-greatsql-wsl.ps1` to restore the database environment.
 - `pnpm dev` does not require mdBook and does not generate handbook pages. Local `/handbook/` content and the full `pnpm build` require mdBook; see section 7 of [AGENTS.md](AGENTS.md).
 

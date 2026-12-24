@@ -47,14 +47,13 @@ async function load(): Promise<Modules> {
 }
 
 /** 迁移前的列宽，迁移后必须逐列一致。 */
-const LEGACY_WIDTHS = [221, 84, 124, 92, 96, 96, 72, 96, 132, 150];
+const LEGACY_WIDTHS = [221, 84, 92, 96, 96, 72, 96, 132, 150];
 
 function legacyLabels(modules: Modules): string[] {
   const table = modules.admin.adminCopy.members.table;
   return [
     table.realName,
     modules.admin.adminCopy.members.department,
-    table.skills,
     table.studentId,
     table.className,
     table.roles,
@@ -77,11 +76,6 @@ function member(overrides: Partial<MemberListEntry> = {}): MemberListEntry {
     status: "ACTIVE",
     roles: ["MEMBER", "ADMIN"],
     userStatus: "ACTIVE",
-    skills: [
-      { id: "s1", name: "装机", isActive: true },
-      { id: "s2", name: "系统重装", isActive: true },
-      { id: "s3", name: "焊接", isActive: false },
-    ],
     emailMasked: "a***@example.com",
     emailVerified: true,
     qqMasked: "123****789",
@@ -195,7 +189,7 @@ test("不引入 admin-table__num：加入时间与维修记录迁移前并未使
   );
 });
 
-test("单元格内容：行号、昵称、技能收尾、角色、状态、统计、联系方式", async () => {
+test("单元格内容：行号、昵称、角色、状态、统计、联系方式", async () => {
   const modules = await load();
   const { adminCopy, adminShared, memberRoleLabels, memberStatusLabels } = modules.admin;
   const { formatDurationMinutes } = modules.memberConfig;
@@ -217,13 +211,6 @@ test("单元格内容：行号、昵称、技能收尾、角色、状态、统�
   );
   assert.ok(html.includes('class="admin-rowgrip"'), "手柄类名应当是 admin-rowgrip");
   assert.ok(html.includes(`（${item.nickname}）`), "昵称应当跟在姓名同一行");
-
-  // 技能标签：可见的只有两枚，第三枚收进 `+1`；完整列表在 `title` 上。
-  const skills = cellOf(html, table.skills);
-  assert.ok(skills.includes(">装机<") && skills.includes(">系统重装<"));
-  assert.equal(skills.includes(">焊接<"), false, "第三枚技能标签不该出现在可见标签里");
-  assert.ok(skills.includes(`>${table.skillsMore.replace("{count}", "1")}<`), "缺少 +1 收尾");
-  assert.ok(skills.includes(`title="${item.skills.map((skill) => skill.name).join("、")}"`));
 
   assert.ok(html.includes(memberRoleLabels.MEMBER) && html.includes(memberRoleLabels.ADMIN));
   assert.ok(
@@ -254,11 +241,10 @@ test("状态徽章：禁用使用危险色并保留文案，不只靠颜色区�
   );
 });
 
-test("缺省值与边界：空技能、零维修、空班级、无昵称都走原有占位", async () => {
+test("缺省值与边界：零维修、空班级、无昵称都走原有占位", async () => {
   const modules = await load();
   const html = render(modules, [
     member({
-      skills: [],
       approvedRepairCount: 0,
       approvedRepairMinutes: 0,
       className: null,
@@ -301,7 +287,7 @@ test("排序控件：传了 onSortChange 时只给白名单内的列渲染按钮
     ...html.matchAll(/<button type="button" class="admin-th__sort[^"]*">(.*?)<\/button>/g),
   ];
   // 可排序：成员（sortKey = realName）/ 学号 / 班级 / 状态 / 加入时间；
-  // 不可排序：技能标签与角色（关联）、维修记录（跨表聚合）、联系方式（脱敏拼接）。
+  // 不可排序：角色（关联）、维修记录（跨表聚合）、联系方式（脱敏拼接）。
   assert.deepEqual(
     buttons.map((match) => match[1]),
     [
@@ -633,7 +619,7 @@ test("维修表：选择列是独立的复选框列（没有字段名），勾�
      迁移前这段手写标记里写的是 `data-label=""`，内核统一成「没有名字就不写这个属性」：
      卡片模式里 `attr(data-label)` 取不到属性与取到空串渲染完全相同（`.admin-table td::before`
      的 `content` 都是空串，那个 5.5rem 的标签格照样占位），因此像素不动；
-     而且技能 / 分类两张表的手柄列原本就没有这个属性，统一之后三张表逐字等价。 */
+     而且分类表的手柄列原本就没有这个属性，统一之后两张表逐字等价。 */
   const selectCell = html.slice(html.indexOf("<tbody>"), html.indexOf('class="admin-check"'));
   assert.equal(selectCell.includes("data-label"), false, "选择列不该带空的 data-label");
   assert.ok(html.includes(`aria-label="${copy.table.selectOne}"`), "复选框要有无障碍名称");

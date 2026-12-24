@@ -76,7 +76,7 @@ export function CategoryAdminPanel() {
     await load();
   }
 
-  /** 上移 / 下移一格（与技能标签同一交互，见 `SkillAdminPanel`）。 */
+  /** 上移 / 下移一格。 */
   async function reorder(categoryId: string, direction: "UP" | "DOWN") {
     setBusy(true);
     setProblem("");
@@ -94,7 +94,7 @@ export function CategoryAdminPanel() {
     await load();
   }
 
-  /** 拖动排序：把一行拖到 `beforeId` 之前（`null` = 末尾）。与技能标签同一实现。 */
+  /** 拖动排序：把一行拖到 `beforeId` 之前（`null` = 末尾）。 */
   async function move(categoryId: string, beforeId: string | null) {
     setProblem("");
     setToast(null);

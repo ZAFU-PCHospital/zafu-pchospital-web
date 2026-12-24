@@ -1,8 +1,8 @@
 import { AppError } from "@/lib/api/errors";
-import type { UpdateMemberProfileInput, UpdateMemberSkillsInput } from "@/types/contracts";
+import type { UpdateMemberProfileInput } from "@/types/contracts";
 
 /**
- * 成员资料接口的请求解析（M3 任务书 §10.2、§10.3）。
+ * 成员资料接口的请求解析（M3 任务书 §10.2）。
  *
  * 严格白名单：未知字段一律拒绝，不做静默写入 —— 防止普通成员借 PATCH/PUT
  * 越权修改 `realName` / `qq` / `status` / `joinedAt` / `role` / `department` /
@@ -50,21 +50,4 @@ export function updateProfileInput(body: Record<string, unknown>): UpdateMemberP
     input[field] = value;
   }
   return input;
-}
-
-export function updateSkillsInput(body: Record<string, unknown>): UpdateMemberSkillsInput {
-  rejectUnknownFields(body, ["skillIds", "profileVersion"]);
-  const skillIds = body.skillIds;
-  if (!Array.isArray(skillIds)) {
-    throw new AppError("SKILL_SELECTION_INVALID", "skillIds 必须是数组", {
-      fieldErrors: { skillIds: ["skillIds 必须是数组"] },
-    });
-  }
-  const profileVersion = body.profileVersion;
-  if (typeof profileVersion !== "number" || !Number.isInteger(profileVersion) || profileVersion < 1) {
-    throw new AppError("VALIDATION_FAILED", "profileVersion 必须是正整数", {
-      fieldErrors: { profileVersion: ["profileVersion 必须是正整数"] },
-    });
-  }
-  return { skillIds: skillIds as string[], profileVersion };
 }

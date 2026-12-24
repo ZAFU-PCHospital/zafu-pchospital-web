@@ -14,10 +14,7 @@ import {
 } from "@/features/auth/account-recovery";
 import { memberRepository } from "@/features/members/member-repository";
 import { parseMemberDepartment } from "@/features/members/member-department";
-import { saveMemberSkills } from "@/features/member-profile/member-profile-service";
 import { claimHistoryForNewMember } from "@/features/repairs/repair-history-import-service";
-import { skillRepository } from "@/features/skills/skill-repository";
-import { toSkillView } from "@/features/skills/skill-service";
 import { AppError } from "@/lib/api/errors";
 import { appendAuditLog } from "@/lib/audit/audit-service";
 import { requirePermission } from "@/lib/auth/permissions";
@@ -56,8 +53,6 @@ import {
   type RoleCode,
   type SetMemberRolesInput,
   type UpdateMemberInput,
-  type UpdateMemberSkillsInput,
-  type UpdateMemberSkillsResult,
 } from "@/types/contracts";
 
 /**
@@ -230,7 +225,6 @@ export class MemberService implements MemberServiceContract {
       const entry = await memberRepository.findById(memberId, tx);
       if (!entry) throw new AppError("RESOURCE_NOT_FOUND", "成员不存在");
       const contacts = await memberRepository.findSensitiveContacts(memberId, tx);
-      const skillRows = await skillRepository.listMemberSkills(memberId, tx);
       await appendAuditLog(tx, {
         actor,
         actorType: "USER",
@@ -242,7 +236,7 @@ export class MemberService implements MemberServiceContract {
         // 明文不进审计：redaction 会把 qq / phone 自动脱敏（见 lib/audit/redaction.ts）。
         after: { qq: contacts.qq, phone: contacts.phone },
       });
-      return { ...entry, ...contacts, skills: skillRows.map(toSkillView) };
+      return { ...entry, ...contacts };
     });
   }
 
@@ -553,7 +547,7 @@ export class MemberService implements MemberServiceContract {
    *
    * 三条实现约定：
    * 1. **一次拖动写一次库**：拖动可能跨越几十行，用「上移一格」接口模拟要发 N 次请求、
-   *    写 N 条审计（与 `skillAdminService.move` 同一套 `movedIds` 算法）。
+   *    写 N 条审计（同一套 `movedRowIds` 算法）。
    * 2. **写成稠密序号 `0..n-1`**：历史数据里可能有重复序号（新建成员默认 `sortOrder = 0`），
    *    只交换两行的序号在重复值下会「看起来没反应」。整份重排一次就自愈。
    * 3. **落在原位幂等成功**：不写库、不写审计 —— 用户松手在原来的位置不该收到一条错误。
@@ -689,20 +683,6 @@ export class MemberService implements MemberServiceContract {
       select: { id: true },
     });
     if (!profile) throw new AppError("RESOURCE_NOT_FOUND", "成员不存在");
-  }
-
-  /**
-   * M6 管理员为成员设置技能标签。
-   *
-   * 复用 `saveMemberSkills`（与成员自助完全同一份实现），只把「目标是谁」与权限换成管理端版本。
-   */
-  async setSkills(
-    memberId: string,
-    input: UpdateMemberSkillsInput,
-    actor: AuthorizedActor,
-  ): Promise<UpdateMemberSkillsResult> {
-    await this.assertManageable(memberId, actor);
-    return saveMemberSkills({ id: memberId }, input, actor, "MEMBER_SKILLS_UPDATED");
   }
 
   private async getView(memberId: string): Promise<MemberUpdateView> {

@@ -9,7 +9,7 @@ import { POST as accountLookupRoute } from "../../src/app/api/v1/admin/accounts/
 import { GET as adminMembersRoute } from "../../src/app/api/v1/admin/members/route";
 import { GET as auditLogsRoute } from "../../src/app/api/v1/admin/audit-logs/route";
 import { GET as meRoute } from "../../src/app/api/v1/me/route";
-import { GET as skillsRoute } from "../../src/app/api/v1/skills/route";
+import { GET as memberDashboardRoute } from "../../src/app/api/v1/member/dashboard/route";
 import { authService } from "../../src/features/auth/auth-service";
 import { resolveAccountAccess } from "../../src/lib/auth/account-access";
 import { SESSION_COOKIE_NAME } from "../../src/lib/auth/request";
@@ -23,7 +23,7 @@ import { callRoute, sameOriginHeaders } from "./http-harness";
  * 统一账号门禁与分阶段启用。
  *
  * 打的是**贯通**而不是纯函数复述：夹具建真实用户 / 角色 / 身份 / 豁免 / 会话，再经由
- * 真实路由处理函数（业务 API `GET /api/v1/skills`、`GET /api/v1/admin/members`、
+ * 真实路由处理函数（业务 API `GET /api/v1/member/dashboard`、`GET /api/v1/admin/members`、
  * `GET /api/v1/admin/audit-logs`，以及 `/me`、登出、窄例外恢复端点、登录落点）观察
  * 服务端按**当次数据库状态**的判定。纯判定表驱动在 `tests/unit/account-access.test.ts`。
  *
@@ -299,7 +299,13 @@ dbTest("off 档（含未配置）保持既有行为：异常邮箱状态也不�
   for (const mode of [undefined, "off"] as const) {
     await withMode(mode, async () => {
       assert.equal(
-        (await get(skillsRoute, await sessionFor(PENDING_MEMBER_ID), "/api/v1/skills")).status,
+        (
+          await get(
+            memberDashboardRoute,
+            await sessionFor(PENDING_MEMBER_ID),
+            "/api/v1/member/dashboard",
+          )
+        ).status,
         200,
       );
       assert.equal(
@@ -314,7 +320,8 @@ dbTest("off 档（含未配置）保持既有行为：异常邮箱状态也不�
       );
       // 多条身份也不参与判定：`off` 连邮箱表都不读。
       assert.equal(
-        (await get(skillsRoute, await sessionFor(CONFLICT_ID), "/api/v1/skills")).status,
+        (await get(memberDashboardRoute, await sessionFor(CONFLICT_ID), "/api/v1/member/dashboard"))
+          .status,
         200,
       );
     });
@@ -324,7 +331,7 @@ dbTest("off 档（含未配置）保持既有行为：异常邮箱状态也不�
 dbTest("all 档：已有会话的下一次业务请求被拒，403 而不是会话失效", async () => {
   await withMode("all", async () => {
     const token = await sessionFor(PENDING_MEMBER_ID);
-    const blocked = await get(skillsRoute, token, "/api/v1/skills");
+    const blocked = await get(memberDashboardRoute, token, "/api/v1/member/dashboard");
     assert.equal(blocked.status, 403);
     assert.equal(code(blocked.json), "EMAIL_VERIFICATION_REQUIRED");
     // `/me` 与登出在受限态仍可用：一个报告状态，一个清理会话，都不被门禁挡住。
@@ -351,7 +358,7 @@ dbTest("all 档：已有会话的下一次业务请求被拒，403 而不是会�
 dbTest("改密优先于邮箱；同一会话改完密立即改判为邮箱步骤（#113 顺序）", async () => {
   await withMode("all", async () => {
     const token = await sessionFor(FORCED_ID);
-    const blocked = await get(skillsRoute, token, "/api/v1/skills");
+    const blocked = await get(memberDashboardRoute, token, "/api/v1/member/dashboard");
     assert.equal(blocked.status, 403);
     assert.equal(code(blocked.json), "PASSWORD_CHANGE_REQUIRED");
     const principal = await authService.authenticate(token);
@@ -368,7 +375,7 @@ dbTest("改密优先于邮箱；同一会话改完密立即改判为邮箱步骤
       "EMAIL_VERIFICATION_REQUIRED",
     );
     assert.equal(
-      code((await get(skillsRoute, token, "/api/v1/skills")).json),
+      code((await get(memberDashboardRoute, token, "/api/v1/member/dashboard")).json),
       "EMAIL_VERIFICATION_REQUIRED",
     );
   });
@@ -377,7 +384,13 @@ dbTest("改密优先于邮箱；同一会话改完密立即改判为邮箱步骤
 dbTest("admin 档只约束当次管理员；双角色从成员侧接口也绕不过去", async () => {
   await withMode("admin", async () => {
     assert.equal(
-      (await get(skillsRoute, await sessionFor(PENDING_MEMBER_ID), "/api/v1/skills")).status,
+      (
+        await get(
+          memberDashboardRoute,
+          await sessionFor(PENDING_MEMBER_ID),
+          "/api/v1/member/dashboard",
+        )
+      ).status,
       200,
     );
     const admin = await sessionFor(ADMIN_ID);
@@ -387,7 +400,7 @@ dbTest("admin 档只约束当次管理员；双角色从成员侧接口也绕不
     );
     // 双角色即使打的是成员侧业务接口，`roles` 里有 ADMIN 就仍受 admin 档约束。
     const dual = await sessionFor(DUAL_ID);
-    const dualBlocked = await get(skillsRoute, dual, "/api/v1/skills");
+    const dualBlocked = await get(memberDashboardRoute, dual, "/api/v1/member/dashboard");
     assert.equal(dualBlocked.status, 403);
     assert.equal(code(dualBlocked.json), "EMAIL_VERIFICATION_REQUIRED");
   });
@@ -396,22 +409,27 @@ dbTest("admin 档只约束当次管理员；双角色从成员侧接口也绕不
 dbTest("已验证 / 有效豁免放行；撤销与到期在下一次请求即刻生效，不靠登录快照", async () => {
   await withMode("all", async () => {
     assert.equal(
-      (await get(skillsRoute, await sessionFor(VERIFIED_ID), "/api/v1/skills")).status,
+      (await get(memberDashboardRoute, await sessionFor(VERIFIED_ID), "/api/v1/member/dashboard"))
+        .status,
       200,
     );
     // 历史 activeEmailKey 为空但 verifiedAt 有值：仍算有效，不回填也不误判。
     assert.equal(
-      (await get(skillsRoute, await sessionFor(HISTORICAL_ID), "/api/v1/skills")).status,
+      (await get(memberDashboardRoute, await sessionFor(HISTORICAL_ID), "/api/v1/member/dashboard"))
+        .status,
       200,
     );
     // 多条身份不猜选：既不算已验证，也不放行业务 API。
     assert.equal(
-      code((await get(skillsRoute, await sessionFor(CONFLICT_ID), "/api/v1/skills")).json),
+      code(
+        (await get(memberDashboardRoute, await sessionFor(CONFLICT_ID), "/api/v1/member/dashboard"))
+          .json,
+      ),
       "EMAIL_VERIFICATION_REQUIRED",
     );
 
     const exempt = await sessionFor(EXEMPT_ID);
-    assert.equal((await get(skillsRoute, exempt, "/api/v1/skills")).status, 200);
+    assert.equal((await get(memberDashboardRoute, exempt, "/api/v1/member/dashboard")).status, 200);
     const me = await get(meRoute, exempt, "/api/v1/me");
     assert.equal(accessOf(me.json).state, "READY");
     assert.ok(accessOf(me.json).exemptionExpiresAt, "有效豁免要报出到期时间，供客户端提前复查");
@@ -420,7 +438,7 @@ dbTest("已验证 / 有效豁免放行；撤销与到期在下一次请求即刻
       data: { revokedAt: new Date(), revokedByUserId: ADMIN_ID },
     });
     assert.equal(
-      code((await get(skillsRoute, exempt, "/api/v1/skills")).json),
+      code((await get(memberDashboardRoute, exempt, "/api/v1/member/dashboard")).json),
       "EMAIL_VERIFICATION_REQUIRED",
     );
   });
@@ -520,9 +538,8 @@ async function postChain(
   );
   const json = (await response.json()) as Record<string, unknown>;
   const raw =
-    response.headers
-      .getSetCookie()
-      .find((value) => value.startsWith(`${SESSION_COOKIE_NAME}=`)) ?? "";
+    response.headers.getSetCookie().find((value) => value.startsWith(`${SESSION_COOKIE_NAME}=`)) ??
+    "";
   return {
     status: response.status,
     json,
@@ -555,7 +572,7 @@ dbTest("返修 F4：一条完整链条 —— 业务原目标 → 登录 → 必
     );
     // 业务接口此时仍被拦（门禁不因「有候选」而放行）。
     assert.equal(
-      code((await get(skillsRoute, login.token, "/api/v1/skills")).json),
+      code((await get(memberDashboardRoute, login.token, "/api/v1/member/dashboard")).json),
       "PASSWORD_CHANGE_REQUIRED",
     );
 
@@ -598,7 +615,10 @@ dbTest("返修 F4：一条完整链条 —— 业务原目标 → 登录 → 必
       assert.equal(meDestinationOf(denied.json), "/member", `不该接受候选：${forged}`);
     }
     // 没有候选时同样回角色默认页（`/me` 的编排不依赖请求自带任何放行标志）。
-    assert.equal(meDestinationOf((await get(meRoute, changed.token, "/api/v1/me")).json), "/member");
+    assert.equal(
+      meDestinationOf((await get(meRoute, changed.token, "/api/v1/me")).json),
+      "/member",
+    );
   });
 });
 
@@ -613,7 +633,7 @@ dbTest("返修 F4：仅邮箱受限不拦改密接口，且 /me 给出的步骤�
     assert.equal(destinationOf(login.json), "/account/email?returnTo=%2Fmember%2Frepairs");
     // 业务接口被邮箱门禁拦住。
     assert.equal(
-      code((await get(skillsRoute, login.token, "/api/v1/skills")).json),
+      code((await get(memberDashboardRoute, login.token, "/api/v1/member/dashboard")).json),
       "EMAIL_VERIFICATION_REQUIRED",
     );
     // 但改密接口/页面必须照常可用（任务书：邮箱受限不剥夺改密能力）。

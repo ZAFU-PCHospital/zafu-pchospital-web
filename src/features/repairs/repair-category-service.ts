@@ -76,7 +76,7 @@ export const repairCategoryService = {
           name,
           description: input.description?.trim() || null,
           // 不给序号就排到末尾；顺序由列表里的「上移 / 下移」调整。
-          sortOrder: input.sortOrder ?? (await nextSortOrder(tx, "repair_categories")),
+          sortOrder: input.sortOrder ?? (await nextSortOrder(tx)),
           createdBy: actor.userId,
           createdAt: new Date(),
         },
@@ -135,7 +135,7 @@ export const repairCategoryService = {
     requirePermission(actor, "repair:category:manage");
     return setActive(id, true, actor);
   },
-  /** 上移 / 下移一格（与技能标签同一实现，见 `features/admin/reorder.ts`）。 */
+  /** 上移 / 下移一格（见 `features/admin/reorder.ts`）。 */
   async reorder(id: string, direction: ReorderDirection, actor: AuthorizedActor): Promise<void> {
     requirePermission(actor, "repair:category:manage");
     await inSerializableTransaction(async (tx) => {
@@ -169,7 +169,7 @@ export const repairCategoryService = {
   },
   /**
    * 拖动排序：把 `id` 放到 `beforeId` 之前（`null` = 末尾）。
-   * 与技能标签同一实现、同一语义，见 `features/skills/skill-admin-service.ts` 的 `move`。
+   * 同一语义，见 `features/admin/reorder.ts` 的 `movedIds`。
    */
   async move(id: string, beforeId: string | null, actor: AuthorizedActor): Promise<void> {
     requirePermission(actor, "repair:category:manage");

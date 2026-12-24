@@ -13,7 +13,6 @@ import { inviteCodeService } from "../../src/features/invitations/invite-code-se
 import { memberService } from "../../src/features/members/member-service";
 import { joinApplicationService } from "../../src/features/recruitment/join-application-service";
 import { repairCategoryService } from "../../src/features/repairs/repair-category-service";
-import { skillAdminService } from "../../src/features/skills/skill-admin-service";
 import { AppError, type ApiErrorCode } from "../../src/lib/api/errors";
 import { authService } from "../../src/features/auth/auth-service";
 import { permissionsForRoles } from "../../src/lib/auth/permissions";
@@ -29,8 +28,8 @@ const dbTest = enabled ? test : test.skip;
 /**
  * M6 批次 2 集成测试（真实 GreatSQL）。
  *
- * 独立 UUID 段 `e7000000-…`、realName 前缀 `"M6-B "`、技能 code 前缀 `M6B_`：
- * 清理一律按这三者限定，**绝不触碰库里已有的真实开发数据**
+ * 独立 UUID 段 `e7000000-…`、realName 前缀 `"M6-B "`、分类 code 前缀 `M6B_`：
+ * 清理一律按这几者限定，**绝不触碰库里已有的真实开发数据**
  * （例如开发者自己 bootstrap 的管理员与它写下的审计记录）。
  *
  * 与 `m6-admin.test.ts` 的前缀刻意区分：那边的清理条件是 `realName startsWith "M6 "`，
@@ -110,7 +109,6 @@ async function prepareFixtures(): Promise<void> {
   // 参与行先于记录删除：本文件的记录走 `repairService` 创建，带参与行。
   await db.repairRecordParticipant.deleteMany({ where: { record: records } });
   await db.repairRecord.deleteMany({ where: records });
-  await db.userSkill.deleteMany({ where: { memberProfileId: { in: profileIds } } });
   await db.accountProvision.deleteMany({
     where: { OR: [{ userId: { in: userIds } }, { memberProfileId: { in: profileIds } }] },
   });
@@ -121,14 +119,9 @@ async function prepareFixtures(): Promise<void> {
     where: { application: { realName: { startsWith: "M6-B " } } },
   });
   await db.joinApplication.deleteMany({ where: { realName: { startsWith: "M6-B " } } });
-  // 技能与分类的 `created_by` 也是指向 User 的 Restrict 外键，
+  // 分类的 `created_by` 也是指向 User 的 Restrict 外键，
   // 必须在 `user.deleteMany()` **之前**清掉，否则报
   // `Foreign key constraint violated on the fields: (created_by)`。
-  // 按**创建者**清而不是按 code 前缀：标识现在由系统生成（中文名会得到 `SK_xxxx` 这类
-  // 哈希），按前缀清会漏掉它们，然后卡在同一个外键错误上。
-  await db.skill.deleteMany({
-    where: { OR: [{ code: { startsWith: "M6B_" } }, { createdBy: { in: userIds } }] },
-  });
   await db.repairCategory.deleteMany({
     where: { OR: [{ code: CATEGORY_CODE }, { createdBy: { in: userIds } }] },
   });
@@ -207,10 +200,6 @@ dbTest("批次 2 的管理端 Service 对普通成员一律 FORBIDDEN", async ()
   const owner = await createMember("权限");
   const member = owner.actor;
   const cases: Array<[string, () => Promise<unknown>]> = [
-    ["skill.list", () => skillAdminService.list(member)],
-    ["skill.create", () => skillAdminService.create({ code: "M6B_X", name: "x" }, member)],
-    ["skill.setActive", () => skillAdminService.setActive("any", false, member)],
-    ["skill.move", () => skillAdminService.move("any", null, member)],
     ["member.move", () => memberService.move(["any"], null, member)],
     ["invite.list", () => inviteCodeService.list({ page: 1, pageSize: 20 }, member)],
     ["audit.list", () => auditLogService.list({ page: 1, pageSize: 20 }, member)],
@@ -227,154 +216,9 @@ dbTest("批次 2 的管理端 Service 对普通成员一律 FORBIDDEN", async ()
   }
 });
 
-/* ------------------------------------------------------------------- 技能 */
+/* ------------------------------------------------------------------- 分类 */
 
-dbTest("技能标签库：增改停用启用、重复 code、引用计数与审计", async () => {
-  const created = await skillAdminService.create(
-    { code: "m6b_network", name: "M6B 网络", description: "测试用", sortOrder: 3 },
-    ADMIN_ACTOR,
-  );
-  // code 统一大写：小写输入不该产生第二个「同名不同大小写」的标签。
-  assert.equal(created.code, "M6B_NETWORK");
-
-  await assert.rejects(
-    () => skillAdminService.create({ code: "M6B_NETWORK", name: "重复" }, ADMIN_ACTOR),
-    (error) => hasCode(error, "SKILL_CODE_CONFLICT"),
-  );
-
-  const listed = await skillAdminService.list(ADMIN_ACTOR);
-  const mine = listed.find((row) => row.id === created.id);
-  assert.ok(mine, "管理端列表应包含新建的技能标签");
-  assert.equal(mine.usedByMemberCount, 0);
-
-  const updated = await skillAdminService.update(
-    created.id,
-    { name: "M6B 网络（已改）", description: null, sortOrder: 5 },
-    ADMIN_ACTOR,
-  );
-  assert.equal(updated.name, "M6B 网络（已改）");
-  assert.equal(updated.description, null);
-
-  const off = await skillAdminService.setActive(created.id, false, ADMIN_ACTOR);
-  assert.equal(off.isActive, false);
-  // 停用后仍在管理端列表里，但成员侧 `/api/v1/skills` 不再返回它。
-  assert.ok((await skillAdminService.list(ADMIN_ACTOR)).some((row) => row.id === created.id));
-  assert.equal(await isMemberVisible(created.id), false);
-
-  const on = await skillAdminService.setActive(created.id, true, ADMIN_ACTOR);
-  assert.equal(on.isActive, true);
-  assert.equal(await isMemberVisible(created.id), true);
-
-  await assert.rejects(
-    () => skillAdminService.setActive("e7000000-0000-4000-8000-00000000dead", false, ADMIN_ACTOR),
-    (error) => hasCode(error, "SKILL_NOT_FOUND"),
-  );
-
-  const actions = await auditLogService.listActions(ADMIN_ACTOR);
-  for (const action of ["skill.created", "skill.updated", "skill.deactivated", "skill.activated"]) {
-    assert.ok(
-      actions.some((row) => row.action === action),
-      `缺少审计动作 ${action}`,
-    );
-  }
-});
-
-dbTest("技能标签：不填标识也能建、重复名称报冲突、上移下移改顺序", async () => {
-  // 1) 不传 code：服务端按名称生成（含中文时是名称哈希），管理员不需要编英文标识
-  const created = await skillAdminService.create({ name: "散热清灰" }, ADMIN_ACTOR);
-  assert.match(created.code, /^SK_[0-9A-F]{8}$/);
-
-  // 2) 同名再建一次 → 冲突，且报的是**名称**（管理员填的是名称）
-  await assert.rejects(
-    () => skillAdminService.create({ name: "散热清灰" }, ADMIN_ACTOR),
-    (error) => hasCode(error, "SKILL_CODE_CONFLICT"),
-  );
-
-  // 3) 纯 ASCII 名称走折叠slug分支
-  const ascii = await skillAdminService.create({ name: "GPU Repair" }, ADMIN_ACTOR);
-  assert.equal(ascii.code, "GPU_REPAIR");
-
-  // 4) 新建项排在末尾；上移一格后与它前面的项交换
-  const before = await skillAdminService.list(ADMIN_ACTOR);
-  const last = before.at(-1)!;
-  const previous = before.at(-2)!;
-  assert.equal(last.id, ascii.id, "新标签应追加到末尾");
-
-  await skillAdminService.reorder(ascii.id, "UP", ADMIN_ACTOR);
-  const after = await skillAdminService.list(ADMIN_ACTOR);
-  assert.deepEqual(
-    after.slice(-2).map((row) => row.id),
-    [ascii.id, previous.id],
-  );
-
-  // 5) 首项再上移：幂等成功，不报错（用户点了一个不会改变任何东西的按钮）
-  await skillAdminService.reorder(after[0].id, "UP", ADMIN_ACTOR);
-  assert.deepEqual(
-    (await skillAdminService.list(ADMIN_ACTOR)).map((row) => row.id),
-    after.map((row) => row.id),
-  );
-
-  // 6) 未知 id → 404；审计留下调整记录
-  await assert.rejects(
-    () => skillAdminService.reorder("e7000000-0000-4000-8000-0000000000ff", "UP", ADMIN_ACTOR),
-    (error) => hasCode(error, "SKILL_NOT_FOUND"),
-  );
-  const audit = await auditLogService.list(
-    { page: 1, pageSize: 20, action: "skill.reordered" },
-    ADMIN_ACTOR,
-  );
-  assert.equal(audit.items.length, 1);
-});
-
-dbTest("技能标签：拖动排序一次跨越任意格，落点与原位相同则幂等", async () => {
-  const rows = await skillAdminService.list(ADMIN_ACTOR);
-  assert.ok(rows.length >= 3, "拖动排序需要至少 3 个标签才能验证跨越");
-  const [first, , third] = rows;
-
-  // 把第一项拖到第三项之前（一次跨两格），结果必须是「第三项的位置之前刚好是第一项」
-  await skillAdminService.move(first.id, third.id, ADMIN_ACTOR);
-  const moved = await skillAdminService.list(ADMIN_ACTOR);
-  const positions = moved.map((row) => row.id);
-  assert.equal(
-    positions.indexOf(first.id),
-    positions.indexOf(third.id) - 1,
-    "拖动后目标项应当紧跟在落点项之前",
-  );
-  // 序号必须是稠密的 0..n-1：拖动排序与上移 / 下移写的是同一套序号
-  assert.deepEqual(
-    moved.map((row) => row.sortOrder),
-    moved.map((_, index) => index),
-  );
-
-  // 拖到末尾：`beforeId` 为 null
-  await skillAdminService.move(first.id, null, ADMIN_ACTOR);
-  assert.equal((await skillAdminService.list(ADMIN_ACTOR)).at(-1)!.id, first.id);
-
-  // 落点与原位相同 → 幂等成功，且不写审计（拖动经过同一格松手不该留痕）
-  const beforeIdempotent = await skillAdminService.list(ADMIN_ACTOR);
-  const auditBefore = await auditLogService.list(
-    { page: 1, pageSize: 50, action: "skill.moved" },
-    ADMIN_ACTOR,
-  );
-  await skillAdminService.move(first.id, null, ADMIN_ACTOR);
-  assert.deepEqual(
-    (await skillAdminService.list(ADMIN_ACTOR)).map((row) => row.id),
-    beforeIdempotent.map((row) => row.id),
-  );
-  const auditAfter = await auditLogService.list(
-    { page: 1, pageSize: 50, action: "skill.moved" },
-    ADMIN_ACTOR,
-  );
-  assert.equal(auditAfter.items.length, auditBefore.items.length, "幂等拖动不应新增审计");
-
-  // 未知 id → 404（与上移 / 下移同一个错误码）
-  await assert.rejects(
-    () => skillAdminService.move("e7000000-0000-4000-8000-0000000000ff", null, ADMIN_ACTOR),
-    (error) => hasCode(error, "SKILL_NOT_FOUND"),
-  );
-});
-
-dbTest("故障分类：拖动排序与技能标签同一实现", async () => {
+dbTest("故障分类：拖动排序一次移动并保持序号稠密", async () => {
   const rows = await repairCategoryService.listAll(ADMIN_ACTOR);
   assert.ok(rows.length >= 2, "拖动排序需要至少 2 个分类");
   const [first, second] = rows;
@@ -481,7 +325,7 @@ dbTest("成员列表：拖动排序写库、序号稠密、落点没变则幂等
     "幂等拖动不应新增审计",
   );
 
-  // 6) 落点 id 不在列表里 / 被拖的成员不存在 → 404（与技能 / 分类同一个错误码）
+  // 6) 落点 id 不在列表里 / 被拖的成员不存在 → 404（与分类同一个错误码）
   await assert.rejects(
     () => memberService.move([a.member.id], "e7000000-0000-4000-8000-0000000000fd", ADMIN_ACTOR),
     (error) => hasCode(error, "RESOURCE_NOT_FOUND"),
@@ -537,12 +381,6 @@ dbTest("密码长度边界：6 位可以通过，5 位被拒（策略前后端�
   );
   assert.ok(login.token.length > 0, "短口令账号应当能登录");
 });
-
-async function isMemberVisible(skillId: string): Promise<boolean> {
-  const rows = await skillAdminService.list(ADMIN_ACTOR);
-  const row = rows.find((item) => item.id === skillId);
-  return row?.isActive ?? false;
-}
 
 /* --------------------------------------------------------------- 邀请码 */
 
@@ -628,14 +466,14 @@ dbTest("邀请码列表：分页、生效状态筛选（含派生的已用尽）
 /* ------------------------------------------------------------------- 审计 */
 
 dbTest("审计查询：按动作筛选、动作清单、日期边界按上海自然日", async () => {
-  await skillAdminService.create({ code: "M6B_AUDIT", name: "M6B 审计" }, ADMIN_ACTOR);
+  await inviteCodeService.create({ maxUses: 1, boundQq: "812345600" }, ADMIN_ACTOR);
 
   const byAction = await auditLogService.list(
-    { page: 1, pageSize: 20, action: "skill.created" },
+    { page: 1, pageSize: 20, action: "invite.code.created" },
     ADMIN_ACTOR,
   );
   assert.ok(byAction.items.length >= 1);
-  assert.ok(byAction.items.every((row) => row.action === "skill.created"));
+  assert.ok(byAction.items.every((row) => row.action === "invite.code.created"));
   assert.ok(byAction.items.every((row) => row.result === "SUCCESS"));
   const mine = byAction.items.find((row) => row.actorUserId === ADMIN_USER_ID);
   assert.ok(mine);
@@ -652,14 +490,20 @@ dbTest("审计查询：按动作筛选、动作清单、日期边界按上海自
   // 今天（上海自然日）必须能查到刚写下的记录：结束日包含全天。
   const today = shanghaiToday();
   const inRange = await auditLogService.list(
-    { page: 1, pageSize: 20, action: "skill.created", createdFrom: today, createdTo: today },
+    { page: 1, pageSize: 20, action: "invite.code.created", createdFrom: today, createdTo: today },
     ADMIN_ACTOR,
   );
   assert.ok(inRange.items.length >= 1, "同一天起止必须命中当天记录");
 
   const before = shanghaiToday(-1);
   const noneInRange = await auditLogService.list(
-    { page: 1, pageSize: 20, action: "skill.created", createdFrom: before, createdTo: before },
+    {
+      page: 1,
+      pageSize: 20,
+      action: "invite.code.created",
+      createdFrom: before,
+      createdTo: before,
+    },
     ADMIN_ACTOR,
   );
   assert.equal(noneInRange.items.length, 0);
