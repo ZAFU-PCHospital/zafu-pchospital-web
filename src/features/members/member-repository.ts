@@ -39,14 +39,6 @@ const adminProfileSelect = {
   version: true,
   joinedAt: true,
   createdAt: true,
-  /* 技能标签随列表一起取：成员表要直接显示「这个人会什么」，
-     不必为此点开详情。用一次带 `in` 的关联查询取整页，不是逐行查询。
-     顺序跟成员端一致（标签库的 sortOrder），空标签的成员是空数组。 */
-  userSkills: {
-    where: { deletedAt: null },
-    select: { skill: { select: { id: true, name: true, isActive: true } } },
-    orderBy: { skill: { sortOrder: "asc" } },
-  },
   user: {
     select: {
       status: true,
@@ -74,7 +66,6 @@ type AdminProfileRow = {
   version: number;
   joinedAt: Date;
   createdAt: Date;
-  userSkills: { skill: { id: string; name: string; isActive: boolean } }[];
   user: {
     status: string;
     identities: { type: string; identifierNormalized: string; verifiedAt: Date | null }[];
@@ -280,11 +271,6 @@ function toEntry(row: AdminProfileRow, stats: RepairStats): MemberListEntry {
     emailVerified: !!email,
     qqMasked: qq ? maskQq(qq) : null,
     phoneMasked: phone ? maskPhone(phone) : null,
-    skills: row.userSkills.map((item) => ({
-      id: item.skill.id,
-      name: item.skill.name,
-      isActive: item.skill.isActive,
-    })),
     approvedRepairCount: stats.count,
     approvedRepairMinutes: stats.minutes,
     joinedAt: row.joinedAt.toISOString(),

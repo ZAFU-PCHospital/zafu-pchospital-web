@@ -14,7 +14,6 @@ import { repairPhotoService } from "../../src/features/repairs/repair-photo-serv
 import { repairQueryService } from "../../src/features/repairs/repair-query-service";
 import { repairReviewService } from "../../src/features/repairs/repair-review-service";
 import { repairService } from "../../src/features/repairs/repair-service";
-import { skillService } from "../../src/features/skills/skill-service";
 import { AppError, type ApiErrorCode } from "../../src/lib/api/errors";
 import { permissionsForRoles } from "../../src/lib/auth/permissions";
 import { disconnectDb, getDb } from "../../src/lib/db/client";
@@ -249,10 +248,6 @@ dbTest("普通成员调用任何管理端成员方法都被服务端拒绝", asy
   );
   await expectCode(
     () => memberService.batchSetEnabled({ memberIds: [ADMIN_PROFILE_ID], enabled: false }, owner),
-    "FORBIDDEN",
-  );
-  await expectCode(
-    () => memberService.setSkills(ADMIN_PROFILE_ID, { skillIds: [], profileVersion: 1 }, owner),
     "FORBIDDEN",
   );
   await expectCode(() => memberService.resetPassword(ADMIN_PROFILE_ID, owner), "FORBIDDEN");
@@ -496,7 +491,6 @@ dbTest("单连接池可读取成员详情，读取与审计同事务，审计失
   assert.equal(detail.qq, created.entry.qq);
   assert.equal(detail.phone, created.entry.phone);
   assert.equal(detail.approvedRepairCount, 0);
-  assert.deepEqual(detail.skills, []);
   assert.equal(await db.auditLog.count({ where }), before + 1);
   // 不存在的审计操作者触发 FK 失败；不 mock 读取或绕过审计。
   await assert.rejects(
@@ -653,41 +647,6 @@ dbTest("批量上限与空集合校验", async () => {
   await expectCode(
     () => memberService.batchSetEnabled({ memberIds: tooMany, enabled: true }, ADMIN_ACTOR),
     "MEMBER_BATCH_LIMIT_EXCEEDED",
-  );
-});
-
-dbTest("管理员为成员设置技能标签：复用同一实现、上限 12、未知标签报错", async () => {
-  const created = await createMember("技能");
-  const skills = await skillService.listActive();
-  assert.equal(skills.length > 0, true, "需要至少一个技能标签 fixture（Seed 提供）");
-  const picked = skills.slice(0, 2).map((skill) => skill.id);
-
-  const saved = await memberService.setSkills(
-    created.member.id,
-    { skillIds: picked, profileVersion: created.entry.version },
-    ADMIN_ACTOR,
-  );
-  assert.equal(saved.skills.length, 2);
-  const actions = await auditActions(created.member.id);
-  assert.equal(actions.includes("MEMBER_SKILLS_UPDATED"), true);
-
-  await expectCode(
-    () =>
-      memberService.setSkills(
-        created.member.id,
-        { skillIds: ["not-a-skill"], profileVersion: saved.version },
-        ADMIN_ACTOR,
-      ),
-    "SKILL_NOT_FOUND",
-  );
-  await expectCode(
-    () =>
-      memberService.setSkills(
-        created.member.id,
-        { skillIds: Array.from({ length: 13 }, (_, i) => `s${i}`), profileVersion: saved.version },
-        ADMIN_ACTOR,
-      ),
-    "SKILL_LIMIT_EXCEEDED",
   );
 });
 
@@ -1136,8 +1095,6 @@ dbTest("成员列表条目字段集稳定（QQ/手机号只出现脱敏形式）
       "qqMasked",
       "realName",
       "roles",
-
-      "skills",
       "status",
       "studentId",
       "userId",
@@ -1147,32 +1104,9 @@ dbTest("成员列表条目字段集稳定（QQ/手机号只出现脱敏形式）
   );
   const typed: MemberListEntry = entry;
   assert.equal(typed.status, "ACTIVE");
-  // 新建成员身上还没有技能标签，但字段本身必须在（界面按「未登记」渲染）
-  assert.deepEqual(typed.skills, []);
   // 维修统计同样是列表字段：次数与总时长一起给，界面在同一格里显示
   assert.equal(typed.approvedRepairCount, 0);
   assert.equal(typed.approvedRepairMinutes, 0);
-
-  // 挂上标签后，列表里应当按标签库顺序带出来（界面直接显示，不必打开详情）
-  const skillRows = await getDb().skill.findMany({
-    where: { deletedAt: null, isActive: true },
-    orderBy: [{ sortOrder: "asc" }, { code: "asc" }],
-    take: 2,
-  });
-  await memberService.setSkills(
-    entry.id,
-    { skillIds: skillRows.map((row) => row.id).reverse(), profileVersion: entry.version },
-    ADMIN_ACTOR,
-  );
-  const withSkills = await memberService.list(
-    { page: 1, pageSize: 5, query: "M6 字段集" },
-    ADMIN_ACTOR,
-  );
-  assert.deepEqual(
-    withSkills.items[0]!.skills.map((skill) => skill.id),
-    skillRows.map((row) => row.id),
-    "技能标签应当按标签库的 sortOrder 顺序带出来",
-  );
-  // 列表里**不含**明文联系方式：技能是展示信息，QQ / 手机号仍然只在详情接口给明文
-  assert.equal(Object.hasOwn(withSkills.items[0]!, "qq"), false);
+  // 列表里**不含**明文联系方式，QQ / 手机号只在详情接口给明文
+  assert.equal(Object.hasOwn(entry, "qq"), false);
 });

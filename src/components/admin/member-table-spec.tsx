@@ -39,9 +39,6 @@ export type MemberTableContext = {
   sortingActive: boolean;
 };
 
-/** 技能标签最多显示几枚（多出来的收成 `+N`，完整列表在这一格的 `title` 上）。 */
-const SKILL_TAGS_SHOWN = 2;
-
 /** 禁用是列表里需要优先看见的异常，用危险色描边；在册保持中性。 */
 export function memberStatusClass(status: MemberStatus): string {
   return status === "REVOKED" ? "admin-tag admin-tag--danger" : "admin-tag";
@@ -132,38 +129,6 @@ export const memberTableSpec: TableViewSpec<MemberListEntry, MemberTableContext>
         input: { kind: "enum", options: memberDepartmentOptions },
       },
       render: (member) => memberDepartmentLabels[member.department],
-    },
-    {
-      key: "skills",
-      label: adminCopy.members.table.skills,
-      kind: "multiSelect",
-      width: 124,
-      // 关联列：没有可比较的标量，后端白名单里也没有它。
-      sortable: false,
-      render: (member) =>
-        member.skills.length === 0 ? (
-          // 空值统一用 `—`：一列四十行都写着「未登记」是噪音，而 `—` 与其余空单元格一致。
-          <span className="admin-cell__muted">{adminShared.none}</span>
-        ) : (
-          <span className="admin-tags" title={member.skills.map((skill) => skill.name).join("、")}>
-            {member.skills.slice(0, SKILL_TAGS_SHOWN).map((skill) => (
-              <span
-                key={skill.id}
-                className={skill.isActive ? "admin-tag" : "admin-tag admin-tag--muted"}
-              >
-                {skill.name}
-              </span>
-            ))}
-            {member.skills.length > SKILL_TAGS_SHOWN ? (
-              <span className="admin-cell__muted">
-                {adminCopy.members.table.skillsMore.replace(
-                  "{count}",
-                  String(member.skills.length - SKILL_TAGS_SHOWN),
-                )}
-              </span>
-            ) : null}
-          </span>
-        ),
     },
     {
       key: "studentId",

@@ -15,7 +15,7 @@ import type { SortRule } from "@/types/table";
  * - `approvedRepairCount` / `approvedRepairMinutes`（「维修记录」列）是跨表聚合出来的
  *   （见 `member-repository.ts` 的 `approvedRepairStats`），按它排序要把聚合做成
  *   JOIN 或子查询，属独立变更；
- * - `skills` / `roles` / `contacts` 是关联或脱敏后的展示值，没有可比较的标量。
+ * - `roles` / `contacts` 是关联或脱敏后的展示值，没有可比较的标量。
  *
  * 这三类在前端 spec 里显式写 `sortable: false`，**不给出一个必然报错的入口**。
  */

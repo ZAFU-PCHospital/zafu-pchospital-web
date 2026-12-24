@@ -4,7 +4,7 @@ import type { PublicToolGroup } from "@/types/contracts";
 /**
  * 工具导航数据访问。
  *
- * 只负责读取与默认软删除过滤，不做权限、校验或事务 —— 与 `skill-repository` 同一分工。
+ * 只负责读取与默认软删除过滤，不做权限、校验或事务。
  * 公开页与后台列表共用这里的查询形状。
  */
 

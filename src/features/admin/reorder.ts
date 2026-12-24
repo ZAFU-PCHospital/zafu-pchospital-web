@@ -6,7 +6,7 @@ import type { ReorderDirection } from "@/types/contracts";
 /**
  * 列表排序的两个共用动作。
  *
- * 技能标签与故障分类都需要「顺序」，但**不该让人填序号**：填 `10 / 20 / 30` 来管理顺序，
+ * 故障分类需要「顺序」，但**不该让人填序号**：填 `10 / 20 / 30` 来管理顺序，
  * 是把系统的活儿推给使用者，插一个中间项时还得回头改其他人的数字。
  * 界面改成一行两个按钮（上移 / 下移），服务端只负责把这一格挪动一位。
  *
@@ -17,24 +17,14 @@ import type { ReorderDirection } from "@/types/contracts";
  *    用户点了一个不会改变任何东西的按钮，不该收到一条错误。
  */
 
-/** 两张支持排序的表的判别键。 */
-export type SortableTable = "skills" | "repair_categories";
-
 /** 取下一个可用序号（追加到末尾）。 */
-export async function nextSortOrder(
-  tx: Prisma.TransactionClient,
-  table: SortableTable,
-): Promise<number> {
-  const max =
-    table === "skills"
-      ? (await tx.skill.aggregate({ where: { deletedAt: null }, _max: { sortOrder: true } }))._max
-          .sortOrder
-      : (
-          await tx.repairCategory.aggregate({
-            where: { deletedAt: null },
-            _max: { sortOrder: true },
-          })
-        )._max.sortOrder;
+export async function nextSortOrder(tx: Prisma.TransactionClient): Promise<number> {
+  const max = (
+    await tx.repairCategory.aggregate({
+      where: { deletedAt: null },
+      _max: { sortOrder: true },
+    })
+  )._max.sortOrder;
   return (max ?? -1) + 1;
 }
 
@@ -48,7 +38,7 @@ export function reorderedIds(
   ids: readonly string[],
   targetId: string,
   direction: ReorderDirection,
-  notFoundCode: "SKILL_NOT_FOUND" | "RESOURCE_NOT_FOUND",
+  notFoundCode: "RESOURCE_NOT_FOUND",
   notFoundMessage: string,
 ): string[] | null {
   const index = ids.indexOf(targetId);
@@ -73,7 +63,7 @@ export function movedIds(
   ids: readonly string[],
   targetId: string,
   beforeId: string | null,
-  notFoundCode: "SKILL_NOT_FOUND" | "RESOURCE_NOT_FOUND",
+  notFoundCode: "RESOURCE_NOT_FOUND",
   notFoundMessage: string,
 ): string[] | null {
   return movedRowIds(ids, [targetId], beforeId, notFoundCode, notFoundMessage);
@@ -89,7 +79,7 @@ export function movedRowIds(
   ids: readonly string[],
   movingIds: readonly string[],
   beforeId: string | null,
-  notFoundCode: "SKILL_NOT_FOUND" | "RESOURCE_NOT_FOUND",
+  notFoundCode: "RESOURCE_NOT_FOUND",
   notFoundMessage: string,
 ): string[] | null {
   const { order, unknown } = movedManyIds(ids, movingIds, beforeId);

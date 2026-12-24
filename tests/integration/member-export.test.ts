@@ -97,12 +97,12 @@ dbTest("成员导出覆盖未加载页并与列表同序，CSV 脱敏、防公�
   const sheet = workbook.worksheets[0];
   assert.equal(sheet.rowCount, 3);
   assert.equal(sheet.getCell("B2").value, "=1+1");
-  assert.equal(sheet.getCell("E2").value, "00123456");
-  assert.equal(sheet.getCell("E2").numFmt, "@");
-  assert.equal(sheet.getCell("J2").value, "2");
-  assert.equal(sheet.getCell("K2").value, "41");
-  assert.equal(sheet.getCell("N2").value, page1.items[0].id);
-  assert.equal(sheet.getCell("N3").value, page2.items[0].id);
+  assert.equal(sheet.getCell("D2").value, "00123456");
+  assert.equal(sheet.getCell("D2").numFmt, "@");
+  assert.equal(sheet.getCell("I2").value, "2");
+  assert.equal(sheet.getCell("J2").value, "41");
+  assert.equal(sheet.getCell("M2").value, page1.items[0].id);
+  assert.equal(sheet.getCell("M3").value, page2.items[0].id);
   // 清除显式排序后，导出恢复持久化拖动顺序。
   const defaultCsv = await memberExportService.export(query, "CSV", actor);
   const defaultText = new TextDecoder().decode(defaultCsv.body);

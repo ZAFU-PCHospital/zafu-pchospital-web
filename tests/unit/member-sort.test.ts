@@ -104,7 +104,7 @@ test("白名单与前端可选列一致：只包含可比较的标量列", () =>
     ["realName", "nickname", "studentId", "className", "status", "department", "joinedAt"],
   );
   // 关联列与聚合列不得进入白名单：前者没有标量可比较，后者需要 JOIN 聚合。
-  for (const unsupported of ["skills", "roles", "contacts", "approvedRepairCount"]) {
+  for (const unsupported of ["roles", "contacts", "approvedRepairCount"]) {
     assert.equal((MEMBER_SORTABLE as readonly string[]).includes(unsupported), false);
   }
 });

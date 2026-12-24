@@ -109,7 +109,7 @@ export function MemberAdminPanel() {
       if (!busy && !list.refreshing) setSelected(ids);
     },
   });
-  /* 拖动排序：六点手柄是整张表里唯一可拖的元素（`useRowDragSort`，与技能 / 分类同一套）。
+  /* 拖动排序：六点手柄是整张表里唯一可拖的元素（`useRowDragSort`，与故障分类同一套）。
      把 `selected` 传进去 —— 勾选多行时拖动其中任意一行，整块一起移动
      （落点解析会跳过被移动的那几行，见 `movingRowIds`）。 */
   const sort = useRowDragSort(

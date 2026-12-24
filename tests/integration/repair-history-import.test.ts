@@ -157,10 +157,12 @@ async function cleanupClaimArtifacts(): Promise<void> {
     await db.inviteCodeRedemption.deleteMany({ where: { id: { in: redemptionIds } } });
   }
   if (codeIds.length > 0) await db.inviteCode.deleteMany({ where: { id: { in: codeIds } } });
+  if (profileIds.length > 0) {
+    await db.userSkill.deleteMany({ where: { memberProfileId: { in: profileIds } } });
+  }
   if (userIds.length > 0) {
     await db.userRole.deleteMany({ where: { userId: { in: userIds } } });
     await db.authSession.deleteMany({ where: { userId: { in: userIds } } });
-    await db.userSkill.deleteMany({ where: { memberProfileId: { in: profileIds } } });
     await db.passwordCredential.deleteMany({ where: { userId: { in: userIds } } });
     await db.userIdentity.deleteMany({ where: { userId: { in: userIds } } });
   }

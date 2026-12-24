@@ -36,7 +36,7 @@ Keep environment files local. A process-level `DATABASE_URL` overrides `.env`; v
 
 ### Your first login
 
-Seed creates roles, categories, and skills. **There is no default login account or shared initial password.** Ask a maintainer to help initialize the first administrator in a fresh local database, then prepare local accounts through the existing provisioning or invitation flow.
+Seed creates roles and categories. **There is no default login account or shared initial password.** Ask a maintainer to help initialize the first administrator in a fresh local database, then prepare local accounts through the existing provisioning or invitation flow.
 
 ### Local handbook pages
 

@@ -5,8 +5,6 @@ import {
   loadMemberOverview,
   type MemberOverviewResult,
 } from "@/features/member-dashboard/member-overview-provider";
-import { skillRepository } from "@/features/skills/skill-repository";
-import { toSkillView } from "@/features/skills/skill-service";
 import { summarizeFavorites } from "@/features/community/favorite-service";
 import { summarizeNotifications } from "@/features/community/notification-service";
 import { rankingService } from "@/features/analytics/ranking-service";
@@ -40,8 +38,7 @@ export const memberDashboardService: MemberDashboardServiceContract = {
     // 工作台标题区要展示档案摘要，因此一次取回摘要所需字段；其余自助操作只取 id。
     const row = await memberProfileRepository.findActiveByUserId(actor.userId);
 
-    const [skills, overview, notifications, favorites, ranking, pendingServes] = await Promise.all([
-      skillRepository.listMemberSkills(row.id),
+    const [overview, notifications, favorites, ranking, pendingServes] = await Promise.all([
       loadMemberOverview({
         memberProfileId: row.id,
         now,
@@ -54,7 +51,7 @@ export const memberDashboardService: MemberDashboardServiceContract = {
     ]);
 
     return {
-      profile: memberProfilePolicy.toSummary(row, skills.map(toSkillView)),
+      profile: memberProfilePolicy.toSummary(row),
       repairSummary:
         overview.repairSummary.status === "ready" ? overview.repairSummary.data : EMPTY_SUMMARY,
       workQueue: overview.workQueue.status === "ready" ? overview.workQueue.data : EMPTY_QUEUE,

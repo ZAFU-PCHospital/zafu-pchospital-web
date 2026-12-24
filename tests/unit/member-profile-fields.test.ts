@@ -108,7 +108,7 @@ test("学号与班级规范化只有不变与赋值，空值与超长被拒", ()
   );
 });
 
-test("自我资料的可编辑字段白名单包含昵称、学号、班级与技能", () => {
+test("自我资料的可编辑字段白名单包含昵称、学号、班级", () => {
   const row = {
     id: "profile-1",
     userId: "user-1",
@@ -122,6 +122,6 @@ test("自我资料的可编辑字段白名单包含昵称、学号、班级与�
     joinedAt: new Date("2026-09-01T00:00:00.000Z"),
     user: { displayName: null, status: "ACTIVE", identities: [], roles: [] },
   };
-  const profile = memberProfilePolicy.toSelf(row, []);
-  assert.deepEqual(profile.editableFields, ["nickname", "studentId", "className", "skills"]);
+  const profile = memberProfilePolicy.toSelf(row);
+  assert.deepEqual(profile.editableFields, ["nickname", "studentId", "className"]);
 });

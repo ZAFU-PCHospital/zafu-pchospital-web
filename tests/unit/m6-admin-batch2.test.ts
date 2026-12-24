@@ -31,7 +31,7 @@ import type { JoinApplicationExportRow, RepairExportRow } from "../../src/types/
 test("批次 2 的管理权限只授予 ADMIN", () => {
   const member = permissionsForRoles(["MEMBER"]);
   const admin = permissionsForRoles(["ADMIN"]);
-  for (const permission of ["skill:manage", "settings:manage"] as const) {
+  for (const permission of ["settings:manage"] as const) {
     assert.equal(admin.includes(permission), true, `管理员缺少 ${permission}`);
     assert.equal(member.includes(permission), false, `成员不应拥有 ${permission}`);
   }
@@ -41,10 +41,6 @@ test("批次 2 的管理权限只授予 ADMIN", () => {
 });
 
 test("未登录账号不能调用批次 2 的任何管理入口", () => {
-  assert.throws(
-    () => requirePermission(null, "skill:manage"),
-    (error) => error instanceof AppError && error.code === "UNAUTHENTICATED",
-  );
   assert.throws(
     () => requirePermission(null, "settings:manage"),
     (error) => error instanceof AppError && error.code === "UNAUTHENTICATED",
@@ -64,7 +60,6 @@ test("权限表里的每个权限码都在 Permission 联合类型中登记", ()
 
 test("批次 2 的新错误码使用稳定的 HTTP 状态", () => {
   const expected: Record<string, number> = {
-    SKILL_CODE_CONFLICT: 409,
     AUDIT_FILTER_INVALID: 400,
     PUBLIC_SETTINGS_INVALID: 400,
   };
@@ -191,7 +186,7 @@ test("报名 CSV 复用同一套转义：BOM、CRLF、公式注入防护", () =>
 
 /* ------------------------------------------------------------------ 导航 */
 
-test("后台导航按 5 组平铺全部 11 个模块，不再有足部设置菜单", () => {
+test("后台导航按 5 组平铺全部 10 个模块，不再有足部设置菜单", () => {
   // 工作台重构：入口并回分组，不再收进侧栏足部「设置」菜单。
   assert.deepEqual(
     adminNavGroups.map((group) => group.title),
@@ -206,7 +201,6 @@ test("后台导航按 5 组平铺全部 11 个模块，不再有足部设置菜�
       "/admin/members",
       "/admin/invite-codes",
       "/admin/categories",
-      "/admin/skills",
       "/admin/tools",
       "/admin/export",
       "/admin/audit",
@@ -223,7 +217,9 @@ test("后台入口编号全局唯一，且每条都有 shortLabel", () => {
   }
   assert.equal(ADMIN_SECTION_INDEX.home, "00");
   assert.equal(ADMIN_SECTION_INDEX.repairActivities, "05");
-  assert.equal(ADMIN_SECTION_INDEX.settings, "11");
+  assert.equal(ADMIN_SECTION_INDEX.tools, "08");
+  assert.equal(ADMIN_SECTION_INDEX.audit, "09");
+  assert.equal(ADMIN_SECTION_INDEX.settings, "10");
 });
 
 test("后台导航不进入公开索引栏（mainNav）", () => {
@@ -276,14 +272,14 @@ test("stableCodeFromName：纯 ASCII 折叠成大写标识，含非 ASCII 时改
 
 test("reorderedIds：交换相邻项；边界幂等；未知 id 报 404", () => {
   const ids = ["a", "b", "c"];
-  assert.deepEqual(reorderedIds(ids, "b", "UP", "SKILL_NOT_FOUND", "x"), ["b", "a", "c"]);
-  assert.deepEqual(reorderedIds(ids, "b", "DOWN", "SKILL_NOT_FOUND", "x"), ["a", "c", "b"]);
+  assert.deepEqual(reorderedIds(ids, "b", "UP", "RESOURCE_NOT_FOUND", "x"), ["b", "a", "c"]);
+  assert.deepEqual(reorderedIds(ids, "b", "DOWN", "RESOURCE_NOT_FOUND", "x"), ["a", "c", "b"]);
   // 已经在首/末位：返回 null 表示「不需要移动」，调用方幂等成功、不写审计
-  assert.equal(reorderedIds(ids, "a", "UP", "SKILL_NOT_FOUND", "x"), null);
-  assert.equal(reorderedIds(ids, "c", "DOWN", "SKILL_NOT_FOUND", "x"), null);
+  assert.equal(reorderedIds(ids, "a", "UP", "RESOURCE_NOT_FOUND", "x"), null);
+  assert.equal(reorderedIds(ids, "c", "DOWN", "RESOURCE_NOT_FOUND", "x"), null);
   assert.throws(
-    () => reorderedIds(ids, "zzz", "UP", "SKILL_NOT_FOUND", "技能标签不存在"),
-    (error) => error instanceof AppError && error.code === "SKILL_NOT_FOUND",
+    () => reorderedIds(ids, "zzz", "UP", "RESOURCE_NOT_FOUND", "分类不存在"),
+    (error) => error instanceof AppError && error.code === "RESOURCE_NOT_FOUND",
   );
   // 不改动入参
   assert.deepEqual(ids, ["a", "b", "c"]);
@@ -336,27 +332,27 @@ test("applyOrder：乐观更新按 id 顺序重排，缺的项保持原序接在
 test("movedIds：拖动一次可以跨越任意格；落到原位幂等；未知 id 报 404", () => {
   const ids = ["a", "b", "c", "d"];
   // 把 d 拖到 b 之前：一次跨两格，只写一次库
-  assert.deepEqual(movedIds(ids, "d", "b", "SKILL_NOT_FOUND", "x"), ["a", "d", "b", "c"]);
+  assert.deepEqual(movedIds(ids, "d", "b", "RESOURCE_NOT_FOUND", "x"), ["a", "d", "b", "c"]);
   // 拖到最前
-  assert.deepEqual(movedIds(ids, "c", "a", "SKILL_NOT_FOUND", "x"), ["c", "a", "b", "d"]);
+  assert.deepEqual(movedIds(ids, "c", "a", "RESOURCE_NOT_FOUND", "x"), ["c", "a", "b", "d"]);
   // `beforeId` 为 null = 拖到末尾
-  assert.deepEqual(movedIds(ids, "a", null, "SKILL_NOT_FOUND", "x"), ["b", "c", "d", "a"]);
+  assert.deepEqual(movedIds(ids, "a", null, "RESOURCE_NOT_FOUND", "x"), ["b", "c", "d", "a"]);
   // 落到原位：返回 null（幂等成功，不写审计）。
-  assert.equal(movedIds(ids, "b", "b", "SKILL_NOT_FOUND", "x"), null);
+  assert.equal(movedIds(ids, "b", "b", "RESOURCE_NOT_FOUND", "x"), null);
   // 「放到 c 之前」而 b 本来就在 c 前面 —— 没变化
-  assert.equal(movedIds(ids, "b", "c", "SKILL_NOT_FOUND", "x"), null);
+  assert.equal(movedIds(ids, "b", "c", "RESOURCE_NOT_FOUND", "x"), null);
   // 「放到 d 之前」是明确的落点：b 要挪到 c 后面（落点是位置，不是「相对先后」）
-  assert.deepEqual(movedIds(ids, "b", "d", "SKILL_NOT_FOUND", "x"), ["a", "c", "b", "d"]);
+  assert.deepEqual(movedIds(ids, "b", "d", "RESOURCE_NOT_FOUND", "x"), ["a", "c", "b", "d"]);
   // 已经在末尾还拖到末尾
-  assert.equal(movedIds(ids, "d", null, "SKILL_NOT_FOUND", "x"), null);
+  assert.equal(movedIds(ids, "d", null, "RESOURCE_NOT_FOUND", "x"), null);
   // 目标 id 不在列表里：与上移 / 下移同一个错误码
   assert.throws(
-    () => movedIds(ids, "zzz", "a", "SKILL_NOT_FOUND", "技能标签不存在"),
-    (error) => error instanceof AppError && error.code === "SKILL_NOT_FOUND",
+    () => movedIds(ids, "zzz", "a", "RESOURCE_NOT_FOUND", "分类不存在"),
+    (error) => error instanceof AppError && error.code === "RESOURCE_NOT_FOUND",
   );
   assert.throws(
-    () => movedIds(ids, "a", "zzz", "SKILL_NOT_FOUND", "技能标签不存在"),
-    (error) => error instanceof AppError && error.code === "SKILL_NOT_FOUND",
+    () => movedIds(ids, "a", "zzz", "RESOURCE_NOT_FOUND", "分类不存在"),
+    (error) => error instanceof AppError && error.code === "RESOURCE_NOT_FOUND",
   );
   // 不改动入参
   assert.deepEqual(ids, ["a", "b", "c", "d"]);

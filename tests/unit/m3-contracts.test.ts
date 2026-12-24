@@ -5,13 +5,11 @@ import { ApiErrorCode, AppError } from "../../src/lib/api/errors";
 import {
   MEMBER_NICKNAME_MAX_LENGTH,
   MEMBER_RECENT_REPAIR_LIMIT,
-  MEMBER_SKILL_LIMIT,
   Permission,
 } from "../../src/types/contracts";
 import { rolePermissions } from "../../src/lib/auth/permissions";
 import { memberCopy, formatCount, formatDurationMinutes } from "../../src/config/member";
 import { formatShanghaiDate } from "../../src/lib/shanghai-date";
-import { mergeSkillOptions } from "../../src/features/skills/skill-options";
 import { approvedRepairWhere } from "../../src/features/repairs/repair-query-service";
 
 /**
@@ -30,10 +28,6 @@ test("M3 稳定错误码已进入公共契约", () => {
     "MEMBER_PROFILE_VERSION_CONFLICT",
     "MEMBER_PROFILE_INVALID_NICKNAME",
     "MEMBER_PROFILE_INACTIVE",
-    "SKILL_LIMIT_EXCEEDED",
-    "SKILL_NOT_FOUND",
-    "SKILL_INACTIVE",
-    "SKILL_SELECTION_INVALID",
     "VALIDATION_FAILED",
   ] as const) {
     assert.equal(ApiErrorCode.includes(code), true, `错误码 ${code} 未包含在 ApiErrorCode 中`);
@@ -44,8 +38,6 @@ test("M3 冲突类错误码映射为 409，非法输入为 400", () => {
   const statusOf = (code: (typeof ApiErrorCode)[number]) => new AppError(code, "test").status;
   assert.equal(statusOf("MEMBER_PROFILE_VERSION_CONFLICT"), 409);
   assert.equal(statusOf("MEMBER_PROFILE_INVALID_NICKNAME"), 400);
-  assert.equal(statusOf("SKILL_LIMIT_EXCEEDED"), 400);
-  assert.equal(statusOf("SKILL_INACTIVE"), 409);
   // 不存在、软删除与无权访问统一 404，避免成员枚举。
   assert.equal(statusOf("MEMBER_PROFILE_NOT_FOUND"), 404);
 });
@@ -55,23 +47,20 @@ test("M3 新增权限已定义且仅授予对应角色", () => {
     "member.profile.read_self",
     "member.profile.update_self",
     "member.profile.read_internal",
-    "member.skill.assign_self",
   ] as const) {
     assert.equal(Permission.includes(permission), true, `权限 ${permission} 未定义`);
   }
 
-  // 成员只能读写自我资料与自己的技能。
+  // 成员只能读写自我资料。
   const memberPermissions = rolePermissions.MEMBER;
   assert.equal(memberPermissions.includes("member.profile.read_self"), true);
   assert.equal(memberPermissions.includes("member.profile.update_self"), true);
-  assert.equal(memberPermissions.includes("member.skill.assign_self"), true);
 
   // 管理员拥有内部主页读取权限；成员是否拥有由角色配置决定，这里只断言管理员不缺失。
   assert.equal(rolePermissions.ADMIN.includes("member.profile.read_internal"), true);
 });
 
 test("M3 限额常量与任务书一致", () => {
-  assert.equal(MEMBER_SKILL_LIMIT, 12);
   assert.equal(MEMBER_NICKNAME_MAX_LENGTH, 64);
   assert.equal(MEMBER_RECENT_REPAIR_LIMIT, 5);
 });
@@ -112,28 +101,6 @@ test("M3 文案不出现第二套统计口径或虚假数据承诺", () => {
   assert.match(text, /排行/);
   // 已通过与统计口径必须对用户可见。
   assert.match(text, /已通过/);
-
-  const active = {
-    id: "active",
-    code: "ACTIVE",
-    name: "启用技能",
-    description: null,
-    sortOrder: 1,
-    isActive: true,
-  };
-  const inactiveSelected = {
-    id: "inactive",
-    code: "INACTIVE",
-    name: "历史技能",
-    description: null,
-    sortOrder: 2,
-    isActive: false,
-  };
-  assert.deepEqual(
-    mergeSkillOptions([active], [active, inactiveSelected]).map((skill) => skill.id),
-    ["active", "inactive"],
-    "已停用的历史技能必须保留在选择器中，供成员取消",
-  );
 
   assert.deepEqual(
     approvedRepairWhere({ memberProfileId: "member-1" }),

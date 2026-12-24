@@ -11,7 +11,6 @@ export const rolePermissions: Readonly<Record<RoleCode, readonly Permission[]>> 
     "member.profile.read_self",
     "member.profile.update_self",
     "member.profile.read_internal",
-    "member.skill.assign_self",
     "favorite:manage",
     "notification:read",
     "analytics:read_internal",
@@ -37,14 +36,11 @@ export const rolePermissions: Readonly<Record<RoleCode, readonly Permission[]>> 
     "member.profile.read_self",
     "member.profile.update_self",
     "member.profile.read_internal",
-    "member.skill.assign_self",
     "favorite:manage",
     "notification:read",
     "analytics:read_internal",
     // M6：导出等于把站内数据带出系统，只给管理员。
     "data:export",
-    // M6 批次 2
-    "skill:manage",
     // 工具导航维护（/tools 页的分组与网站），内容对外公开但只有管理员能改。
     "tool:manage",
     "settings:manage",

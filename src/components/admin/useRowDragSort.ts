@@ -119,7 +119,7 @@ export function useRowDragSort(
    * 键盘路径（可选）：手柄可聚焦，↑ / ↓ 把这一行挪一格。
    *
    * 只有**没有 ↑↓ 按钮的表格**才需要它（成员表把操作列撤掉之后就没有按钮了）；
-   * 技能 / 故障分类已经有每行的 ↑ ↓，不需要再挂这个，所以它跟 `handleProps` 分开，
+   * 故障分类已经有每行的 ↑ ↓，不需要再挂这个，所以它跟 `handleProps` 分开，
    * 由调用方自己决定要不要展开。
    */
   const keyboardProps = useCallback(
