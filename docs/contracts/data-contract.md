@@ -284,7 +284,7 @@ Repository / Service 的默认读取必须加 `deletedAt: null`。身份采用�
 
 技能标签功能已下线：成员与后台界面、技能相关 API / Service / 权限 / 错误码、测试与
 契约文档均已移除，Seed 不再写入技能。历史 `skills` / `user_skills` 表已完成归档，并由
-前向 Migration `20261224170000_drop_skill_tables` 删除；历史审计记录保留，仅用于展示旧日志。
+前向 Migration `20261224082000_drop_skill_tables` 删除；历史审计记录保留，仅用于展示旧日志。
 
 ## M3 成员资料契约
 
