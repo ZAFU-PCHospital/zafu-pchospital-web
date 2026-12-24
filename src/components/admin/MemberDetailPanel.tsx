@@ -169,8 +169,7 @@ export function MemberDetailPanel({
               <div className="admin-modal__facts">
                 {/* 联系方式用 `MemberIdentityFields`（`<dl>` 只读字段表）而不是 Readout：
                 Readout 是首页那种等宽大写读数面板，不适合放联系方式；
-                而这个组件正是 M3 用来展示「管理员维护、成员不可自助修改」字段的既有原语，
-                还能带上「仅内部可见」的可见性标记。 */}
+                而这个组件是既有的 `<dl>` 只读字段表原语，还能带上「仅内部可见」的可见性标记。 */}
                 <MemberIdentityFields
                   fields={[
                     { label: "QQ", value: detail.qq, visibilityTag: "仅内部可见" },

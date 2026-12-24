@@ -343,7 +343,7 @@ PR 中记录影响范围。不强制单独评审；但若影响其他模块，�
 ```text
 GET   /api/v1/member/dashboard                     # 工作台聚合视图
 GET   /api/v1/member/profile                       # 自我可见资料 + 摘要 + 最近记录
-PATCH /api/v1/member/profile                       # 更新昵称（乐观锁）
+PATCH /api/v1/member/profile                       # 更新昵称 / 学号 / 班级（乐观锁）
 PUT   /api/v1/member/profile/skills                # 覆盖式保存技能集合（乐观锁）
 GET   /api/v1/members/:memberProfileId/profile     # 他人内部主页（字段已裁剪）
 GET   /api/v1/skills                               # 启用中的技能标签（供选择器使用）
@@ -354,9 +354,18 @@ GET   /api/v1/skills                               # 启用中的技能标签（
 
 写入约束：
 
-- `PATCH /member/profile` 的请求体只接受 `nickname` 与 `version`；出现其他字段
-  （如 `realName`、`studentId`、`className`）返回 `VALIDATION_FAILED` 400，
+- `PATCH /member/profile` 的请求体只接受 `nickname`、`studentId`、`className` 与 `version`；
+  至少提交一个资料字段，全部缺省返回 `VALIDATION_FAILED` 400。出现其他字段
+  （如 `realName`、`qq`、`department`、`status`）返回 `VALIDATION_FAILED` 400，
   而不是静默忽略，避免客户端误以为越权字段已被写入。
+- 成员自助可改字段为昵称、学号、班级（`MemberSelfProfile.editableFields` 为
+  `["nickname", "studentId", "className", "skills"]`）；实名、QQ、加入时间、角色与
+  成员状态保持只读，仍由管理员或登录身份维护（QQ 存于 `user_identities`，改 QQ 不属于
+  资料编辑）。学号 / 班级非空时沿用 issue #147 的统一约束（trim 后 1–32 / 1–80 字符、
+  保留前导零、不做唯一性校验），显式 `null` 或纯空白表示清空为 `NULL`；非字符串值返回
+  `VALIDATION_FAILED` 400，`fieldErrors` 带对应字段。
+- 一次 `PATCH` 可同时更新多个字段，共享同一个乐观锁 `version`；审计
+  `MEMBER_PROFILE_UPDATED` 只记录本次提交字段的规范化前后值。
 - `PUT /member/profile/skills` 接受**完整期望集合** `skillIds` + `profileVersion`，
   天然幂等：取消选择走 `UserSkill` 软删除，重新选择恢复同一行；
   数量上限与未知技能分别返回 `SKILL_LIMIT_EXCEEDED` 400 / `SKILL_NOT_FOUND` 404。

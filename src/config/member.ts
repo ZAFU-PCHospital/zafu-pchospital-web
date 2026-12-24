@@ -257,7 +257,7 @@ export const memberCopy = {
     quickCases: "案例库",
     quickCasesDesc: "典型案例与疑难案例",
     quickProfile: "编辑个人资料",
-    quickProfileDesc: "昵称与技能标签",
+    quickProfileDesc: "昵称、学号、班级与技能标签",
 
     recentTitle: "最近已通过维修",
     recentTag: "Recent Approved",
@@ -332,7 +332,7 @@ export const memberCopy = {
     trendTotalLabel: "合计",
 
     /** 只读字段：明确标注不可自助修改，且不渲染成输入框 */
-    readonlyNote: "以下信息由管理员维护，暂不支持自助修改",
+    readonlyNote: "以下身份信息由管理员维护，暂不支持自助修改；学号、班级与昵称可在下方修改",
     fieldRealName: "实名",
     fieldStudentId: "学号",
     fieldClassName: "班级",
@@ -342,6 +342,12 @@ export const memberCopy = {
     fieldStatus: "成员状态",
     notProvided: "未填写",
 
+    basicInfoTitle: "基本资料",
+    basicInfoTag: "Basic Info",
+    studentIdHint: "用于成员建档，保留前导零；最多 {max} 个字符，留空表示不填写",
+    studentIdPlaceholder: "例如：2023012345",
+    classNameHint: "最多 {max} 个字符，留空表示不填写",
+    classNamePlaceholder: "例如：计算机 233",
     nicknameLabel: "昵称",
     nicknameHint: "留空则展示实名。最多 {max} 个字符，不支持换行与控制字符",
     nicknamePlaceholder: "例如：小林",

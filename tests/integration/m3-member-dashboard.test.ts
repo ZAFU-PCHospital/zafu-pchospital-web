@@ -353,6 +353,84 @@ dbTest("M3 昵称非法输入被拒绝且不落库", async () => {
   assert.equal(after.profile.version, current.profile.version);
 });
 
+dbTest("M3 学号与班级可自助更新、清空并随版本写审计", async () => {
+  const created = await createMember("学号班级");
+  const actor = memberActor(created.member.userId, "req_m3_identity_fields");
+  const before = await memberProfileService.getSelf(actor);
+  assert.equal(before.profile.studentId, null);
+  assert.equal(before.profile.className, null);
+  assert.deepEqual(
+    [...before.profile.editableFields],
+    ["nickname", "studentId", "className", "skills"],
+  );
+
+  const updated = await memberProfileService.updateProfile(
+    {
+      nickname: "  小林  ",
+      studentId: "  0012345  ",
+      className: " 计算机 233 ",
+      version: before.profile.version,
+    },
+    actor,
+  );
+  assert.equal(updated.profile.nickname, "小林");
+  assert.equal(updated.profile.studentId, "0012345");
+  assert.equal(updated.profile.className, "计算机 233");
+  assert.equal(updated.version, before.profile.version + 1);
+
+  // 显式 null / 纯空白清空，且版本继续递增
+  const cleared = await memberProfileService.updateProfile(
+    { studentId: null, className: "  ", version: updated.version },
+    actor,
+  );
+  assert.equal(cleared.profile.studentId, null);
+  assert.equal(cleared.profile.className, null);
+  assert.equal(cleared.profile.nickname, "小林");
+  assert.equal(cleared.version, updated.version + 1);
+
+  // 审计只记录本次提交字段的前后值，不夹带未提交字段
+  const audits = await getDb().auditLog.findMany({
+    where: { action: "MEMBER_PROFILE_UPDATED", targetId: created.member.id },
+  });
+  assert.equal(audits.length, 2);
+  const firstAudit = audits.find(
+    (audit) => (audit.afterSummary as Record<string, unknown> | null)?.nickname === "小林",
+  );
+  assert.ok(firstAudit, "缺少首次更新的审计记录");
+  assert.deepEqual(firstAudit.beforeSummary, {
+    nickname: null,
+    studentId: null,
+    className: null,
+  });
+  assert.deepEqual(firstAudit.afterSummary, {
+    nickname: "小林",
+    studentId: "0012345",
+    className: "计算机 233",
+  });
+  const clearAudit = audits.find((audit) => audit !== firstAudit);
+  assert.deepEqual(clearAudit?.beforeSummary, { studentId: "0012345", className: "计算机 233" });
+  assert.deepEqual(clearAudit?.afterSummary, { studentId: null, className: null });
+});
+
+dbTest("M3 学号班级非法输入与空更新被拒且版本不变", async () => {
+  const created = await createMember("学号非法");
+  const actor = memberActor(created.member.userId, "req_m3_identity_bad");
+  const current = await memberProfileService.getSelf(actor);
+
+  for (const input of [
+    { studentId: "x".repeat(33), version: current.profile.version },
+    { className: "x".repeat(81), version: current.profile.version },
+    { version: current.profile.version },
+  ]) {
+    await assert.rejects(
+      () => memberProfileService.updateProfile(input, actor),
+      (error) => error instanceof AppError && error.code === "VALIDATION_FAILED",
+    );
+  }
+  const after = await memberProfileService.getSelf(actor);
+  assert.equal(after.profile.version, current.profile.version);
+});
+
 // ---------------------------------------------------------------------------
 // 技能集合：唯一约束、软删除与恢复
 // ---------------------------------------------------------------------------
@@ -968,6 +1046,47 @@ dbTest("M3 越权字段被拒而不是被静默忽略", async () => {
   // 关键：实名必须保持原值，越权字段不能悄悄生效。
   const after = await memberProfileService.getSelf(actor);
   assert.equal(after.profile.realName, "M3 越权");
+});
+
+dbTest("M3 学号与班级经 HTTP 自助更新，QQ 仍是受控字段", async () => {
+  const created = await createMember("HTTP 学号");
+  const token = await createSessionToken(created.member.userId);
+  const actor = memberActor(created.member.userId, "req_m3_http_identity");
+  const current = await memberProfileService.getSelf(actor);
+
+  const { PATCH } = await import("../../src/app/api/v1/member/profile/route");
+  const accepted = await callRoute(PATCH, "http://localhost/api/v1/member/profile", {
+    method: "PATCH",
+    headers: { cookie: `pc_hospital_session=${token}` },
+    body: { studentId: "20231234", className: "电子 231", version: current.profile.version },
+  });
+  assert.equal(accepted.status, 200, JSON.stringify(accepted.json));
+  const data = accepted.json.data as {
+    version: number;
+    profile: { studentId: string | null; className: string | null; qq: string | null };
+  };
+  assert.equal(data.profile.studentId, "20231234");
+  assert.equal(data.profile.className, "电子 231");
+  assert.equal(data.version, current.profile.version + 1);
+
+  const rejected = await callRoute(PATCH, "http://localhost/api/v1/member/profile", {
+    method: "PATCH",
+    headers: { cookie: `pc_hospital_session=${token}` },
+    body: { studentId: "20239999", qq: "123456", version: data.version },
+  });
+  assert.equal(rejected.status, 400);
+  const invalidType = await callRoute(PATCH, "http://localhost/api/v1/member/profile", {
+    method: "PATCH",
+    headers: { cookie: `pc_hospital_session=${token}` },
+    body: { studentId: 20231234, version: data.version },
+  });
+  assert.equal(invalidType.status, 400);
+  const invalidError = invalidType.json.error as { fieldErrors?: Record<string, string[]> };
+  assert.ok(invalidError.fieldErrors?.studentId?.length);
+  const after = await memberProfileService.getSelf(actor);
+  assert.equal(after.profile.studentId, "20231234");
+  assert.equal(after.profile.qq, current.profile.qq);
+  assert.equal(after.profile.version, data.version);
 });
 
 // ---------------------------------------------------------------------------

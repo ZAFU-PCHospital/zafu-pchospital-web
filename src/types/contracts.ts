@@ -1046,8 +1046,8 @@ export type MemberSelfProfile = MemberProfileSummary & {
   qq: string | null;
   studentId: string | null;
   className: string | null;
-  /** 性别等扩展字段留待 M6；此处置空表示不受 M3 管理。 */
-  editableFields: readonly ["nickname", "skills"];
+  /** 可自助修改的字段白名单：昵称、学号、班级与技能标签；实名、QQ 等仍由管理员或登录身份维护。 */
+  editableFields: readonly ["nickname", "studentId", "className", "skills"];
 };
 
 /** 他人内部主页视图（`/member/profile/[memberProfileId]`）。
@@ -1323,6 +1323,8 @@ export type MemberInternalProfileView = {
 
 export type UpdateMemberProfileInput = {
   nickname?: string | null;
+  studentId?: string | null;
+  className?: string | null;
   version: number;
 };
 

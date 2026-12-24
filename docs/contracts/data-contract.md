@@ -298,8 +298,13 @@ Repository / Service 的默认读取必须加 `deletedAt: null`。身份采用�
 
 - 昵称 `nickname` 由成员自助维护，长度上限 64（`MEMBER_NICKNAME_MAX_LENGTH`），
   拒绝换行与控制字符；留空表示回退展示实名。
-- `member_profiles.version` 是资料与技能共用的乐观锁：昵称更新与技能保存都必须提交当前版本，
-  成功后版本递增；过期版本返回 `MEMBER_PROFILE_VERSION_CONFLICT`。
+- 学号 `studentId` 与班级 `className` 可由成员自助维护（`PATCH /member/profile`）：
+  非空时沿用 issue #147 的统一约束（trim 后 1–32 / 1–80 字符、保留前导零、
+  不做唯一性校验），`null` 或纯空白清空为 `NULL`；历史未填写保持 `NULL`。
+- 实名、QQ、加入时间、角色与成员状态仍由管理员或登录身份维护：QQ 存于
+  `user_identities`（登录身份），修改 QQ 不属于资料编辑。
+- `member_profiles.version` 是资料与技能共用的乐观锁：昵称、学号、班级更新与技能保存
+  都必须提交当前版本，成功后版本递增；过期版本返回 `MEMBER_PROFILE_VERSION_CONFLICT`。
 - 资料的字段可见性由 `ProfileVisibilityPolicy` 裁剪，分三档：
 
   | 视图     | 出现场景                      | 含 QQ | 含学号/班级 | 含 `userId` |
@@ -310,7 +315,8 @@ Repository / Service 的默认读取必须加 `deletedAt: null`。身份采用�
 
   因此 QQ、学号、班级只存在于受保护的单成员详情，绝不进入列表、统计或公开数据。
 
-- 学生身份标识（学号、班级）当前由管理员维护，M3 不提供自助修改入口。
+- 成员端可编辑白名单 `editableFields` 为 `nickname` / `studentId` / `className` / `skills`；
+  实名、QQ 等身份字段不在自助修改范围内，继续由管理员或登录身份维护。
 
 ## M4 收藏与审核通知契约（评论已退役，issue #198）
 
