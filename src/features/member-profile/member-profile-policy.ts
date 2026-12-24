@@ -88,7 +88,7 @@ export const memberProfilePolicy = {
       qq: qqFromIdentities(row),
       studentId: row.studentId,
       className: row.className,
-      editableFields: ["nickname", "skills"],
+      editableFields: ["nickname", "studentId", "className", "skills"],
     };
   },
 

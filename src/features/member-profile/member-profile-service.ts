@@ -8,7 +8,11 @@ import {
   memberProfilePolicy,
   resolveDisplayName,
 } from "@/features/member-profile/member-profile-policy";
-import { normalizeNickname } from "@/features/member-profile/member-profile-types";
+import {
+  normalizeClassNameUpdate,
+  normalizeNickname,
+  normalizeStudentIdUpdate,
+} from "@/features/member-profile/member-profile-types";
 import { memberProfileRepository } from "@/features/member-profile/member-profile-repository";
 import { resolveMemberRanges } from "@/features/member-dashboard/member-overview-provider";
 import { skillRepository } from "@/features/skills/skill-repository";
@@ -32,8 +36,8 @@ import { MEMBER_RECENT_REPAIR_LIMIT, MEMBER_SKILL_LIMIT } from "@/types/contract
  *
  * 职责：
  * - 权限：self / internal 两套读权限，写入要求 `update_self` / `assign_self`；
- * - 校验：昵称规范化、技能存在性/启用状态/数量上限；
- * - 事务：昵称更新与技能集合替换都在同一事务内完成版本递增与审计；
+ * - 校验：昵称、学号、班级规范化，技能存在性/启用状态/数量上限；
+ * - 事务：基本资料更新与技能集合替换都在同一事务内完成版本递增与审计；
  * - 乐观锁：`id + version + deletedAt IS NULL`，失败返回 `MEMBER_PROFILE_VERSION_CONFLICT` (409)。
  */
 
@@ -91,7 +95,7 @@ export const memberProfileService = {
     };
   },
 
-  /** `PATCH /api/v1/member/profile` —— 仅昵称可自助修改，走乐观锁。 */
+  /** `PATCH /api/v1/member/profile` —— 昵称、学号、班级可自助修改，走乐观锁。 */
   async updateProfile(
     input: UpdateMemberProfileInput,
     actor: AuthorizedActor,
@@ -103,20 +107,58 @@ export const memberProfileService = {
       });
     }
     const nickname = normalizeNickname(input.nickname);
-    if (nickname.kind === "UNCHANGED") {
-      throw new AppError("VALIDATION_FAILED", "没有需要更新的字段", {
-        fieldErrors: { nickname: ["没有需要更新的字段"] },
-      });
+    const studentId = normalizeStudentIdUpdate(input.studentId);
+    const className = normalizeClassNameUpdate(input.className);
+    if (
+      nickname.kind === "UNCHANGED" &&
+      studentId.kind === "UNCHANGED" &&
+      className.kind === "UNCHANGED"
+    ) {
+      throw new AppError("VALIDATION_FAILED", "没有需要更新的字段");
     }
 
     const current = await memberProfileRepository.findActiveByUserId(actor.userId);
-    const nextNickname = nickname.kind === "CLEAR" ? null : nickname.value;
+    const nextNickname =
+      nickname.kind === "UNCHANGED" ? undefined : nickname.kind === "CLEAR" ? null : nickname.value;
+    const nextStudentId =
+      studentId.kind === "UNCHANGED"
+        ? undefined
+        : studentId.kind === "CLEAR"
+          ? null
+          : studentId.value;
+    const nextClassName =
+      className.kind === "UNCHANGED"
+        ? undefined
+        : className.kind === "CLEAR"
+          ? null
+          : className.value;
+
+    // 仅记录本次实际提交的字段，避免未改动字段污染审计摘要。
+    const before: Record<string, string | null> = {};
+    const after: Record<string, string | null> = {};
+    if (nextNickname !== undefined) {
+      before.nickname = current.nickname;
+      after.nickname = nextNickname;
+    }
+    if (nextStudentId !== undefined) {
+      before.studentId = current.studentId;
+      after.studentId = nextStudentId;
+    }
+    if (nextClassName !== undefined) {
+      before.className = current.className;
+      after.className = nextClassName;
+    }
 
     await inSerializableTransaction(async (tx) => {
       // 乐观锁：条件含 id + version + deletedAt，任一项不匹配即视为冲突。
       const updated = await tx.memberProfile.updateMany({
         where: { id: current.id, version: input.version, deletedAt: null },
-        data: { nickname: nextNickname, version: { increment: 1 } },
+        data: {
+          nickname: nextNickname,
+          studentId: nextStudentId,
+          className: nextClassName,
+          version: { increment: 1 },
+        },
       });
       if (updated.count !== 1) {
         throw new AppError("MEMBER_PROFILE_VERSION_CONFLICT", "资料已被更新，请刷新后重试");
@@ -129,9 +171,9 @@ export const memberProfileService = {
         targetType: "MemberProfile",
         targetId: current.id,
         result: "SUCCESS",
-        // 昵称可记录规范化后的前后值；其余受控字段不进入摘要。
-        before: { nickname: current.nickname },
-        after: { nickname: nextNickname },
+        // 只记录本次提交字段的规范化前后值；实名 / QQ 等受控字段不可写。
+        before,
+        after,
       });
     });
 

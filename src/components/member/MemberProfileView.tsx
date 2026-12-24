@@ -30,8 +30,8 @@ import type {
  * - `GET /api/v1/member/profile` —— 完整的自我可见资料（含 QQ / 学号 / 班级）
  * - `GET /api/v1/skills` —— 供技能选择器使用的启用技能
  *
- * 「查看」与「编辑」分离：只读字段（实名/学号/班级/QQ/加入时间/角色）用 `<dl>` 呈现，
- * 只有昵称与技能可编辑。QQ 旁标注「内部可见」，如实告知可见性边界。
+ * 「查看」与「编辑」分离：只读字段（实名/QQ/加入时间/角色/成员状态）用 `<dl>` 呈现，
+ * 昵称、学号、班级与技能可编辑。QQ 旁标注「内部可见」，如实告知可见性边界。
  */
 
 export type MemberProfileViewProps = {
@@ -96,8 +96,6 @@ export function MemberProfileView({ initialDisplayName }: MemberProfileViewProps
   const { profile, repairSummary, recentRepairs } = view;
   const identityFields: IdentityField[] = [
     { label: copy.fieldRealName, value: profile.realName, muted: !profile.realName },
-    { label: copy.fieldStudentId, value: profile.studentId, muted: !profile.studentId },
-    { label: copy.fieldClassName, value: profile.className, muted: !profile.className },
     {
       label: copy.fieldQq,
       value: profile.qq,
