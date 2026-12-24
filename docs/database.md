@@ -129,8 +129,8 @@ Route、调用方、Contract、测试与文档；不能留下字段、Enum、错
   验证失败计数用独立提交的事务写入，不随调用方事务回滚。
 
 M3 引入 `skills` 与 `user_skills` 两张表（Migration `20260917100000_p2_m3_member_dashboard`）。
-技能标签功能已下线，两张表暂保留（不再读写、Seed 不再写入），计划在独立变更中归档后删除；
-两者都不含 QQ 或任何联系方式，历史成员侧引用键始终是 `member_profiles.id`。
+技能标签功能已下线并完成归档，两张表已由前向 Migration `20261224170000_drop_skill_tables` 删除；
+历史审计记录保留，不再存在技能相关业务表。
 
 M4 引入 `repair_comments`、`comment_mentions`、`repair_favorites`、`notifications`
 （Migration `20260918120000_p2_m4_community`）。四张表均为 InnoDB、`utf8mb4_unicode_ci`，

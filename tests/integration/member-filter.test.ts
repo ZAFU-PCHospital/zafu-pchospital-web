@@ -84,7 +84,6 @@ async function cleanup(): Promise<void> {
   });
   await db.authSession.deleteMany({ where: { userId: { in: userIds } } });
   await db.passwordCredential.deleteMany({ where: { userId: { in: userIds } } });
-  await db.userSkill.deleteMany({ where: { memberProfileId: { in: profileIds } } });
   await db.userRole.deleteMany({ where: { userId: { in: userIds } } });
   await db.userIdentity.deleteMany({ where: { userId: { in: userIds } } });
   await db.memberProfile.deleteMany({ where: { id: { in: profileIds } } });

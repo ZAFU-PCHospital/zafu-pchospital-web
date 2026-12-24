@@ -110,7 +110,6 @@ async function prepareFixtures(): Promise<void> {
   // 参与行先于记录删除：本文件的记录走 `repairService` 创建，带参与行。
   await db.repairRecordParticipant.deleteMany({ where: { record: records } });
   await db.repairRecord.deleteMany({ where: records });
-  await db.userSkill.deleteMany({ where: { memberProfileId: { in: profileIds } } });
   await db.accountProvision.deleteMany({
     where: { OR: [{ userId: { in: userIds } }, { memberProfileId: { in: profileIds } }] },
   });
