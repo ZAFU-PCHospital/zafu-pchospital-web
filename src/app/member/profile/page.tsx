@@ -13,7 +13,11 @@ export default async function MemberProfilePage() {
   const principal = await requireActiveMemberPage();
 
   return (
-    <Section variant="page-head" className="member-workspace" labelledBy="member-profile-title">
+    <Section
+      variant="page-head"
+      className="member-workspace member-profile-workspace"
+      labelledBy="member-profile-title"
+    >
       <MemberProfileView
         initialDisplayName={principal.displayName ?? memberCopy.common.fallbackName}
       >

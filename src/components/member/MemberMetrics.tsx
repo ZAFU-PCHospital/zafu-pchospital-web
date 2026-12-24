@@ -1,4 +1,4 @@
-import { memberCopy, formatDurationMinutes } from "@/config/member";
+import { memberCopy } from "@/config/member";
 import type { MemberRepairSummary, MetricValue } from "@/types/contracts";
 
 /**
@@ -80,19 +80,43 @@ function isUnavailable(entry: MetricEntry): boolean {
   return entry.metric.status !== "AVAILABLE" || entry.metric.value === null;
 }
 
+function durationParts(minutes: number): { hours: number; minutes: number } | null {
+  if (!Number.isFinite(minutes) || minutes < 0) return null;
+  const total = Math.round(minutes);
+  return { hours: Math.floor(total / 60), minutes: total % 60 };
+}
+
+function MetricPart({ value, unit }: { value: number; unit: string }) {
+  return (
+    <span className="member-metric__part">
+      {value}
+      <span className="member-metric__unit">{unit}</span>
+    </span>
+  );
+}
+
 function renderValue(entry: MetricEntry) {
   if (isUnavailable(entry)) return memberCopy.common.unavailable;
 
   const value = entry.metric.value as number;
-  if (entry.duration) return formatDurationMinutes(value);
+  if (entry.duration) {
+    const parts = durationParts(value);
+    if (!parts) return "—";
+    if (parts.hours === 0) {
+      return <MetricPart value={parts.minutes} unit={memberCopy.dashboard.unitMinute} />;
+    }
+    return (
+      <>
+        <MetricPart value={parts.hours} unit={memberCopy.dashboard.unitHour} />
+        {parts.minutes > 0 ? (
+          <MetricPart value={parts.minutes} unit={memberCopy.dashboard.unitMinute} />
+        ) : null}
+      </>
+    );
+  }
   /* 这里**不能**再用 `formatCount`：它返回的字符串本身已经带「次」，
      配合下面那个单位 span 会渲染成「1 次次」（M3 起的既有缺陷）。
      指标卡的小号单位是 `.member-metric__unit`，与「待处理维修」队列同一套写法：
      数字走大号，单位走 13px 的次级文字。 */
-  return (
-    <>
-      {value}
-      {entry.unit ? <span className="member-metric__unit">{entry.unit}</span> : null}
-    </>
-  );
+  return entry.unit ? <MetricPart value={value} unit={entry.unit} /> : value;
 }

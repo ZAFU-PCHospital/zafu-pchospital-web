@@ -229,6 +229,8 @@ export const memberCopy = {
     metricMonth: "本月已通过",
     metricDuration: "累计维修时长",
     unitCount: "次",
+    unitHour: "小时",
+    unitMinute: "分钟",
     /** 统计口径说明：让「已通过」的口径对用户可见 */
     metricsFootnote: "仅统计审核已通过的维修记录",
 
@@ -327,6 +329,8 @@ export const memberCopy = {
 
     basicInfoTitle: "基本资料",
     basicInfoTag: "Basic Info",
+    editAction: "编辑资料",
+    saveChanges: "保存修改",
     studentIdHint: "用于成员建档，保留前导零；最多 {max} 个字符，必填",
     studentIdPlaceholder: "例如：2023012345",
     classNameHint: "最多 {max} 个字符，必填",

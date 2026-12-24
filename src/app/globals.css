@@ -3869,6 +3869,13 @@ html[data-theme="black-yellow"] {
     align-items: baseline;
     gap: 0.35rem 0.75rem;
   }
+  .member-section__action {
+    display: flex;
+    align-items: center;
+    align-self: center;
+    gap: var(--s-2);
+    margin-inline-start: auto;
+  }
   .member-section__title {
     margin: 0;
     font-size: 1.0625rem;
@@ -3932,12 +3939,22 @@ html[data-theme="black-yellow"] {
     color: var(--ink-3);
   }
   .member-metric__value {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 0.35rem;
+    row-gap: 0.1rem;
     font-family: var(--font-latin);
     font-size: clamp(1.5rem, 3vw, 1.875rem);
     font-weight: 800;
     line-height: 1.1;
     font-variant-numeric: tabular-nums;
     color: var(--ink);
+  }
+  .member-metric__part {
+    display: inline-flex;
+    align-items: baseline;
+    white-space: nowrap;
   }
   /* 未配置口径：不使用强调色，改用中性 + 明确文案，避免被误读为 0 */
   .member-metric__value--unconfigured {
@@ -3950,6 +3967,58 @@ html[data-theme="black-yellow"] {
     font-size: 0.8125rem;
     font-weight: 600;
     color: var(--ink-3);
+  }
+
+  /* 个人资料页：紧凑信息层级、可折叠基本资料与统一指标卡 */
+  .member-workspace__content.member-profile-content {
+    gap: clamp(1.25rem, 2.2vw, 1.75rem);
+  }
+  .member-profile-overview {
+    display: grid;
+    gap: var(--s-4);
+  }
+  .member-profile-overview .member-hero {
+    gap: var(--s-3);
+    padding-bottom: var(--s-4);
+  }
+  .member-profile-identity,
+  .member-profile-basic {
+    gap: var(--s-3);
+  }
+  .member-profile-identity .member-field,
+  .member-profile-basic .member-field {
+    padding: var(--s-2) 0;
+  }
+  .member-profile-basic__body {
+    display: grid;
+    gap: var(--s-3);
+  }
+  @media (min-width: 760px) {
+    .member-profile-identity .member-fields {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: var(--s-5);
+    }
+    .member-profile-basic .member-fields {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      column-gap: var(--s-5);
+    }
+    .member-profile-basic .member-field {
+      grid-template-columns: minmax(3.5rem, 4.5rem) minmax(0, 1fr);
+      align-items: baseline;
+      gap: var(--s-3);
+    }
+  }
+  @media (max-width: 759px) {
+    .member-profile-identity .member-field {
+      grid-template-columns: 6rem minmax(0, 1fr);
+      align-items: baseline;
+      gap: var(--s-3);
+    }
+    .member-profile-basic .member-field {
+      grid-template-columns: 3.75rem minmax(0, 1fr);
+      align-items: baseline;
+      gap: var(--s-3);
+    }
   }
 
   /* 待处理队列 */
@@ -10093,6 +10162,10 @@ body:has(.admin-toast) .page-alert {
   .admin-shell .admin-workspace .dash-hero__name {
     font-size: var(--t-lg);
   }
+}
+/* 个人资料页：压缩首屏顶部留白（桌面端原 5.75rem 起） */
+.member-shell .member-workspace.member-profile-workspace.page-head {
+  padding-block-start: clamp(1rem, 2.5vw, 2rem);
 }
 @media (pointer: coarse) {
   .admin-workspace .btn,
