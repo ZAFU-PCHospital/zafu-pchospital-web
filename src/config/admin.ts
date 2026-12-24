@@ -22,10 +22,9 @@ export const ADMIN_SECTION_INDEX = {
   repairActivities: "05",
   categories: "06",
   export: "07",
-  skills: "08",
-  tools: "09",
-  audit: "10",
-  settings: "11",
+  tools: "08",
+  audit: "09",
+  settings: "10",
 } as const;
 
 /** 后台导航按任务分组；窄屏由底部标签栏与更多抽屉承接。 */
@@ -107,14 +106,6 @@ export const adminNavGroups: readonly AdminNavGroup[] = [
         icon: "folder",
       },
       {
-        index: ADMIN_SECTION_INDEX.skills,
-        label: "技能标签",
-        shortLabel: "技能",
-        labelEn: "Skills",
-        href: "/admin/skills",
-        icon: "tag",
-      },
-      {
         index: ADMIN_SECTION_INDEX.tools,
         label: "工具导航",
         shortLabel: "工具",
@@ -156,7 +147,7 @@ export const adminNavGroups: readonly AdminNavGroup[] = [
   },
 ] as const;
 
-/** 扁平派生：含全部 11 个模块，顺序与分组内一致，供需要遍历全部入口的地方使用。 */
+/** 扁平派生：含全部 10 个模块，顺序与分组内一致，供需要遍历全部入口的地方使用。 */
 export const adminNav: readonly NavItem[] = adminNavGroups.flatMap((group) => [...group.items]);
 
 export const memberStatusLabels: Record<MemberStatus, string> = {
@@ -313,7 +304,6 @@ export const adminCopy = {
       "/admin/members": "检索成员、设置角色与账号状态",
       "/admin/invite-codes": "创建与撤销成员注册邀请码",
       "/admin/categories": "维护维修记录的故障分类与排序",
-      "/admin/skills": "维护成员可选择的技能标签库",
       "/admin/tools": "维护 /tools 工具索引页的分类与网址",
       "/admin/export": "三类导出：维修记录明细、成员维修统计、活动出勤统计",
       "/admin/audit": "检索重要操作的留痕（只读）",
@@ -338,7 +328,6 @@ export const adminCopy = {
       realName: "成员",
       studentId: "学号",
       className: "班级",
-      skills: "技能标签",
       roles: "角色",
       status: "状态",
       joinedAt: "加入时间",
@@ -359,8 +348,6 @@ export const adminCopy = {
       movedMany: "已把 {count} 位成员一起移动到新位置",
       /** 账号已停用但管理员角色仍在：跟在角色标签后面，同一行说完。 */
       roleStale: "· 已停用",
-      /** 技能标签超过 2 枚时收成 `+N`；完整列表在这一格的 `title` 上。 */
-      skillsMore: "+{count}",
     },
     action: {
       detail: "详情",
@@ -399,7 +386,7 @@ export const adminCopy = {
       nickname: "昵称",
       submit: "创建成员",
       optional: "选填",
-      hint: "QQ 号 5–11 位数字；手机号 11 位中国大陆号码。初始密码为 QQ 号后 6 位（不足 6 位取全部数字）",
+      hint: "QQ 号 5–11 位数字；手机号 11 位中国大陆号码；学号与班级必填（学号保留前导零、最多 32 个字符，班级最多 80 个字符）。初始密码为 QQ 号后 6 位（不足 6 位取全部数字）",
       created: "成员已创建，请立即把初始密码交给本人：",
       secretRule: "初始密码为成员 QQ 号后 6 位（不足 6 位取全部数字），首次登录后必须修改",
       /** 服务端没回初始密码时的兜底文案（正常路径不会出现）。 */
@@ -419,17 +406,6 @@ export const adminCopy = {
       submit: "保存角色",
       saved: "角色已更新",
       hint: "不允许撤销最后一个在册管理员",
-    },
-    skills: {
-      title: "技能标签",
-      submit: "保存技能标签",
-      saved: "技能标签已更新",
-      /** 标签选择器文案（`{count}` / `{name}` / `{limit}` 由组件替换）。 */
-      empty: "还没有选择技能标签",
-      remaining: "还可以添加 {count} 个",
-      remove: "移除标签 {name}",
-      inactive: "已停用",
-      limitReached: "已达上限 {limit} 个，先移除一个再加",
     },
     detail: {
       title: "成员详情",
@@ -909,45 +885,6 @@ export const adminCopy = {
     emptyNoFilter: "当前没有任何可导出的维修记录，未生成文件",
   },
   /* ------------------------------------------------------------------ 批 2 */
-  skills: {
-    label: "Skills",
-    title: "技能标签",
-    table: {
-      name: "名称",
-      description: "说明",
-      usage: "选用成员",
-      state: "状态",
-      actions: "操作",
-    },
-    state: { active: "启用中", inactive: "已停用" },
-    action: {
-      edit: "编辑",
-      save: "保存",
-      cancel: "取消",
-      deactivate: "停用",
-      activate: "启用",
-      moveUp: "上移",
-      moveDown: "下移",
-      /** 行首拖动排序手柄的无障碍名称（手柄本身是装饰性的，见 `SkillAdminPanel`）。 */
-      drag: "拖动调整顺序",
-    },
-
-    create: {
-      title: "新增技能标签",
-      name: "名称",
-      nameHint: "例如「笔记本拆装」",
-      description: "说明",
-      submit: "新增标签",
-      created: "技能标签已创建",
-      conflict: "该技能名称已存在，请换一个",
-    },
-    updated: "技能标签已更新",
-    deactivated: "技能标签已停用",
-    activated: "技能标签已启用",
-    reordered: "顺序已调整",
-    usageNote: "停用后不可新选，已选标签保留",
-    orderNote: "拖动手柄或使用 ↑ ↓ 调整顺序",
-  },
   tools: {
     label: "Tools",
     title: "工具导航",

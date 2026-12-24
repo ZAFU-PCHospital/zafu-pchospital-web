@@ -7,7 +7,7 @@ import { ReorderDirection } from "@/types/contracts";
 
 export const runtime = "nodejs";
 
-/** M6：把故障分类上移 / 下移一格。与技能标签同一实现。 */
+/** M6：把故障分类上移 / 下移一格。 */
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const requestId = getRequestId(request.headers);
   try {

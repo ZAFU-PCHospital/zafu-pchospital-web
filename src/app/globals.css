@@ -3753,7 +3753,7 @@ html[data-theme="black-yellow"] {
   }
 
   /* ------------------------------------------ 成员工作台与个人主页
-     工作台：欢迎区（hero 主 CTA）→ 主栏（待处理 → 最近已通过）+ 辅栏（指标 / 技能可折 / 排行 / Upcoming）。
+     工作台：欢迎区（hero 主 CTA）→ 主栏（待处理 → 最近已通过）+ 辅栏（指标 / 排行 / Upcoming）。
      ≥1100px 且含 .member-workspace__main 时双列；个人资料等单列页不受影响。
      加载骨架复用同一套 content/main/aside，避免宽屏 CLS。
      分层只用底色与描边（全站禁止 box-shadow）；数值用等宽数字对齐。
@@ -3781,49 +3781,6 @@ html[data-theme="black-yellow"] {
     display: grid;
     gap: clamp(1.75rem, 4vw, 3rem);
     min-width: 0;
-  }
-
-  /* 辅栏技能：默认折叠，展开后链到资料编辑 */
-  .member-skills-fold {
-    display: grid;
-    gap: var(--s-3);
-    min-width: 0;
-  }
-  .member-skills-fold__summary {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0.35rem 0.75rem;
-    cursor: pointer;
-    list-style: none;
-  }
-  .member-skills-fold__summary::-webkit-details-marker {
-    display: none;
-  }
-  .member-skills-fold__summary::before {
-    content: "";
-    display: inline-block;
-    width: 0.4rem;
-    height: 0.4rem;
-    margin-right: 0.15rem;
-    border-right: 1.5px solid var(--ink-3);
-    border-bottom: 1.5px solid var(--ink-3);
-    transform: rotate(-45deg);
-    transition: transform 160ms ease;
-  }
-  .member-skills-fold[open] > .member-skills-fold__summary::before {
-    transform: rotate(45deg);
-  }
-  .member-skills-fold__title {
-    margin: 0;
-    font-size: 1.0625rem;
-    font-weight: 700;
-    letter-spacing: -0.01em;
-  }
-  .member-skills-fold__body {
-    display: grid;
-    gap: var(--s-3);
-    justify-items: start;
   }
 
   /* 欢迎区：首字母占位头像 + 身份摘要 */
@@ -3912,6 +3869,13 @@ html[data-theme="black-yellow"] {
     align-items: baseline;
     gap: 0.35rem 0.75rem;
   }
+  .member-section__action {
+    display: flex;
+    align-items: center;
+    align-self: center;
+    gap: var(--s-2);
+    margin-inline-start: auto;
+  }
   .member-section__title {
     margin: 0;
     font-size: 1.0625rem;
@@ -3975,12 +3939,22 @@ html[data-theme="black-yellow"] {
     color: var(--ink-3);
   }
   .member-metric__value {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 0.35rem;
+    row-gap: 0.1rem;
     font-family: var(--font-latin);
     font-size: clamp(1.5rem, 3vw, 1.875rem);
     font-weight: 800;
     line-height: 1.1;
     font-variant-numeric: tabular-nums;
     color: var(--ink);
+  }
+  .member-metric__part {
+    display: inline-flex;
+    align-items: baseline;
+    white-space: nowrap;
   }
   /* 未配置口径：不使用强调色，改用中性 + 明确文案，避免被误读为 0 */
   .member-metric__value--unconfigured {
@@ -3993,6 +3967,58 @@ html[data-theme="black-yellow"] {
     font-size: 0.8125rem;
     font-weight: 600;
     color: var(--ink-3);
+  }
+
+  /* 个人资料页：紧凑信息层级、可折叠基本资料与统一指标卡 */
+  .member-workspace__content.member-profile-content {
+    gap: clamp(1.25rem, 2.2vw, 1.75rem);
+  }
+  .member-profile-overview {
+    display: grid;
+    gap: var(--s-4);
+  }
+  .member-profile-overview .member-hero {
+    gap: var(--s-3);
+    padding-bottom: var(--s-4);
+  }
+  .member-profile-identity,
+  .member-profile-basic {
+    gap: var(--s-3);
+  }
+  .member-profile-identity .member-field,
+  .member-profile-basic .member-field {
+    padding: var(--s-2) 0;
+  }
+  .member-profile-basic__body {
+    display: grid;
+    gap: var(--s-3);
+  }
+  @media (min-width: 760px) {
+    .member-profile-identity .member-fields {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: var(--s-5);
+    }
+    .member-profile-basic .member-fields {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      column-gap: var(--s-5);
+    }
+    .member-profile-basic .member-field {
+      grid-template-columns: minmax(3.5rem, 4.5rem) minmax(0, 1fr);
+      align-items: baseline;
+      gap: var(--s-3);
+    }
+  }
+  @media (max-width: 759px) {
+    .member-profile-identity .member-field {
+      grid-template-columns: 6rem minmax(0, 1fr);
+      align-items: baseline;
+      gap: var(--s-3);
+    }
+    .member-profile-basic .member-field {
+      grid-template-columns: 3.75rem minmax(0, 1fr);
+      align-items: baseline;
+      gap: var(--s-3);
+    }
   }
 
   /* 待处理队列 */
@@ -4100,17 +4126,6 @@ html[data-theme="black-yellow"] {
     color: var(--ink-3);
   }
 
-  /* 技能标签（展示态） */
-  .member-skills {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  /* 技能选择（编辑态）：原生 checkbox 保证键盘与焦点可见 */
   /* 资料表（只读字段）：语义用 dl，不伪装成输入框 */
   .member-fields {
     display: grid;
@@ -4155,6 +4170,13 @@ html[data-theme="black-yellow"] {
     flex-wrap: wrap;
     align-items: center;
     gap: var(--s-2);
+  }
+  /* 禁用态实心按钮保持可读：不让透明度把强调色压成低对比度的浅底白字 */
+  .member-form .btn--solid[disabled] {
+    opacity: 1;
+    background: var(--surface-2);
+    border-color: var(--line);
+    color: var(--ink-3);
   }
   /* 操作反馈：成功用中性强调，失败用 .notice 之外的独立行内提示 */
   .member-form__status {
@@ -4514,10 +4536,264 @@ html[data-theme="black-yellow"] {
     gap: var(--s-2);
   }
 
-  /* 统计表格：分类分布与月度趋势共用；趋势行的比例条是装饰，语义在文字里 */
+  /* 统计区：分类分布（环形饼图 + 图例）与 12 个月趋势（SVG 折线图）。
+     不引入图表库；颜色只用强调色同色系深浅，语义同时由文字与 aria-label 承载。 */
+  .member-workspace .analytics-block {
+    --analytics-surface: var(--bg);
+  }
+
   .analytics-block {
     display: grid;
+    gap: var(--s-4);
+  }
+
+  .analytics-category {
+    display: grid;
+    grid-template-columns: 172px minmax(0, 1fr);
+    gap: clamp(1.25rem, 3vw, 2rem);
+    align-items: center;
+  }
+
+  .analytics-category__chart {
+    display: grid;
+    place-items: center;
+  }
+
+  .analytics-donut {
+    position: relative;
+    width: 172px;
+    height: 172px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+  }
+
+  .analytics-donut::after {
+    content: "";
+    position: absolute;
+    inset: 27%;
+    border-radius: 50%;
+    background: var(--analytics-surface);
+    border: 1px solid var(--line-soft);
+  }
+
+  .analytics-donut__center {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    gap: 0.1rem;
+    text-align: center;
+  }
+
+  .analytics-donut__center strong {
+    font-size: 1.35rem;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .analytics-donut__center span {
+    font-size: 0.68rem;
+    color: var(--ink-3);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .analytics-legend {
+    display: grid;
+    gap: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .analytics-legend li {
+    display: grid;
+    grid-template-columns: 0.75rem minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.4rem 0;
+    border-bottom: 1px solid var(--line-soft);
+    font-size: 0.8125rem;
+  }
+
+  .analytics-legend li:last-child {
+    border-bottom: 0;
+  }
+
+  .analytics-swatch {
+    width: 0.75rem;
+    height: 0.75rem;
+    border-radius: 2px;
+    border: 1px solid var(--line-soft);
+  }
+
+  .analytics-legend__name {
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+
+  .analytics-legend__name small {
+    margin-left: 0.35rem;
+    color: var(--ink-3);
+    font-size: 0.72rem;
+  }
+
+  .analytics-legend__value {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    color: var(--ink);
+  }
+
+  .analytics-legend__value small {
+    display: inline-block;
+    min-width: 3.1rem;
+    margin-left: 0.4rem;
+    color: var(--ink-3);
+    font-size: 0.72rem;
+    text-align: right;
+  }
+
+  .analytics-details {
+    border-top: 1px solid var(--line-soft);
+    padding-top: var(--s-3);
+  }
+
+  .analytics-details summary {
+    cursor: pointer;
+    font-size: 0.75rem;
+    color: var(--ink-3);
+    user-select: none;
+  }
+
+  .analytics-details summary:hover {
+    color: var(--ink);
+  }
+
+  .analytics-details .analytics-table {
+    margin-top: var(--s-3);
+  }
+
+  .analytics-trend {
+    display: grid;
+    gap: var(--s-4);
+  }
+
+  .analytics-trend__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
     gap: var(--s-3);
+  }
+
+  .analytics-trend__summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.4rem 1.25rem;
+    color: var(--ink-2);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .analytics-trend__total {
+    font-size: 0.8125rem;
+  }
+
+  .analytics-trend__total strong {
+    font-size: 1.35rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+  }
+
+  .analytics-switch {
+    display: inline-flex;
+    gap: 0.25rem;
+  }
+
+  .analytics-switch__btn {
+    padding: 0.25rem 0.6rem;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: transparent;
+    font-size: 0.72rem;
+    color: var(--ink-2);
+    cursor: pointer;
+  }
+
+  .analytics-switch__btn:hover {
+    border-color: var(--line-strong);
+    color: var(--ink);
+  }
+
+  .analytics-switch__btn:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+
+  .analytics-switch__btn[aria-pressed="true"] {
+    border-color: var(--ink);
+    background: var(--surface-2);
+    color: var(--ink);
+    font-weight: 600;
+  }
+
+  .analytics-line {
+    width: 100%;
+    min-height: 190px;
+  }
+
+  .analytics-line svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+  }
+
+  .analytics-line__grid {
+    stroke: var(--line-soft);
+    stroke-width: 1;
+  }
+
+  .analytics-line__axis {
+    fill: var(--ink-3);
+    font-size: 10px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .analytics-line__axis--x.is-active {
+    fill: var(--ink-2);
+    font-weight: 600;
+  }
+
+  .analytics-line__area {
+    fill: var(--accent-wash);
+  }
+
+  .analytics-line__path {
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 2;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+  }
+
+  .analytics-line__dot {
+    fill: var(--accent);
+    stroke: var(--analytics-surface);
+    stroke-width: 1.5;
+  }
+
+  .analytics-line__dot.is-zero {
+    fill: var(--line-strong);
+    stroke-width: 1;
+  }
+
+  .analytics-line__label {
+    fill: var(--ink);
+    font-size: 10px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
   }
 
   .analytics-table {
@@ -4555,12 +4831,21 @@ html[data-theme="black-yellow"] {
     color: var(--ink);
   }
 
-  .analytics-table__bar {
-    display: block;
-    block-size: 0.375rem;
-    margin-bottom: 0.25rem;
-    background: var(--accent);
-    border-radius: 999px;
+  @media (max-width: 640px) {
+    .analytics-category {
+      grid-template-columns: 1fr;
+      justify-items: center;
+      gap: var(--s-4);
+    }
+
+    .analytics-legend {
+      width: 100%;
+    }
+
+    .analytics-donut {
+      width: 154px;
+      height: 154px;
+    }
   }
 
   @media (min-width: 760px) {
@@ -6080,7 +6365,7 @@ html[data-theme="black-yellow"] {
     cursor: not-allowed;
   }
 
-  /* ------------------------------------------------ 拖动排序（技能 / 分类） */
+  /* ------------------------------------------------ 拖动排序（故障分类） */
   /* 手柄：只有它是 draggable，行本身不可拖（否则表格里的文字选不中）。 */
   .admin-drag {
     display: inline-flex;
@@ -6200,6 +6485,7 @@ html[data-theme="black-yellow"] {
     color: var(--ink-3);
   }
   .admin-stats {
+    --analytics-surface: var(--surface-1);
     display: grid;
     gap: var(--s-5);
   }
@@ -7122,110 +7408,6 @@ html[data-theme="black-yellow"] {
   .admin-plain-list > li {
     overflow-wrap: anywhere;
   }
-  /* 标签选择器（参考 B 站投稿页）：上半部分是一个「装标签的输入框」，
-     下半部分是一行候选标签。两处都可以点：已选中的再点一次即取消。 */
-  .tagpicker {
-    display: grid;
-    gap: var(--s-3);
-  }
-  .tagpicker__box {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: var(--s-3);
-    min-block-size: 3rem;
-    padding: 0.5rem 0.75rem;
-    border: 1px solid var(--line-strong);
-    border-radius: var(--r-base);
-    background: var(--bg);
-  }
-  /* 焦点环由内部的候选按钮与 × 提供，容器本身不吃焦点，所以不做 focus-within 高亮。 */
-  .tagpicker__box[data-disabled] {
-    background: var(--surface-2);
-    opacity: 0.7;
-  }
-  .tagpicker__selected {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.4rem;
-    min-inline-size: 0;
-  }
-  .tagpicker__placeholder {
-    font-size: var(--t-sm);
-    color: var(--ink-4);
-  }
-  .tagpicker__chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    padding: 0.2rem 0.35rem 0.2rem 0.6rem;
-    border: 1px solid var(--accent-line);
-    border-radius: var(--r-base);
-    background: var(--accent-wash);
-    font-size: var(--t-sm);
-    color: var(--accent-deep);
-  }
-  .tagpicker__chip-remove {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    inline-size: 1.1rem;
-    block-size: 1.1rem;
-    border-radius: var(--r-base);
-    font-size: 0.95rem;
-    line-height: 1;
-    color: var(--accent-deep);
-  }
-  .tagpicker__chip-remove:hover,
-  .tagpicker__chip-remove:focus-visible {
-    background: var(--accent);
-    color: var(--bg);
-  }
-  /* 已停用但仍被持有的标签：标记出来，否则它占着上限却看不出为什么还在。 */
-  .tagpicker__chip-status {
-    font-size: var(--t-micro);
-    font-weight: 600;
-    color: var(--ink-3);
-  }
-  .tagpicker__remaining {
-    flex: none;
-    padding-block-start: 0.15rem;
-    font-size: var(--t-xs);
-    color: var(--ink-3);
-    white-space: nowrap;
-  }
-  .tagpicker__options {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem;
-  }
-  .tagpicker__option {
-    padding: 0.25rem 0.6rem;
-    border: 1px solid var(--line);
-    border-radius: var(--r-base);
-    background: var(--surface-2);
-    font-size: var(--t-sm);
-    color: var(--ink-2);
-    transition:
-      border-color var(--d-fast) var(--ease-quart),
-      background var(--d-fast) var(--ease-quart),
-      color var(--d-fast) var(--ease-quart);
-  }
-  .tagpicker__option:hover,
-  .tagpicker__option:focus-visible {
-    border-color: var(--line-strong);
-    color: var(--ink);
-  }
-  .tagpicker__option[aria-pressed="true"] {
-    border-color: var(--ink);
-    background: var(--ink);
-    color: var(--bg);
-  }
-  .tagpicker__option:disabled {
-    opacity: 0.45;
-  }
-
   /* 设置页的「首页预览」：一块**模拟官网渲染结果**的小面板。
      底色取 `--surface-2`（比设置表单的 `--surface-1` 更深），让「这是预览、不是设置项」
      一眼可分；不加投影、不加新色板。 */
@@ -8615,7 +8797,7 @@ html[data-theme="black-yellow"] {
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  /* 行高必须唯一。技能 / 角色标签自报身高 21.7px（11px 文字 × 1.5 + 上下内边距 3.2 + 描边 2），
+  /* 行高必须唯一。角色标签自报身高 21.7px（11px 文字 × 1.5 + 上下内边距 3.2 + 描边 2），
      比正文行框（13px × 1.5 = 19.5px）高，于是**有标签的行 29px、没标签的行 27px** ——
      一屏里混着两种行高（实测 40 行里第 29 行是 27px）。
      让行框比标签高就行：1.75 × 13px = 22.75px > 21.7px，行高恒为 29px，
@@ -8633,7 +8815,7 @@ html[data-theme="black-yellow"] {
   .admin-table--resizable .admin-tag {
     line-height: 1.5;
   }
-  /* 内容比列宽长时（技能标签是一整排 nowrap 标签、联系方式是并排两串掩码号），
+  /* 内容比列宽长时（联系方式是并排两串掩码号），
      容器与容器里的每一项都要能收缩 + 自己裁：只裁外层的 `td` / 容器没用 ——
      子元素照样比父元素宽，浏览器仍会把它算进 `.admin-table-wrap` 的滚动宽度
      （实测：联系方式里有元素比容器宽 90px，表格明明铺满容器却多出 4~8px 横向滚动），
@@ -8697,7 +8879,7 @@ html[data-theme="black-yellow"] {
      `opacity` 而不是 `display` —— 它始终占据原来的位置，始终可聚焦，没有出现/消失。 */
   .admin-table--resizable td {
     position: relative;
-    /* 列宽由用户拖出来，内容就可能比列宽长（技能标签是一整排 nowrap 的标签）。
+    /* 列宽由用户拖出来，内容就可能比列宽长。
        不裁的话它会压进右邻列，还把 `.admin-table-wrap` 的滚动宽度撑出 25px（实测），
        于是表格明明铺满容器却冒出横向滚动条。裁掉的完整值在单元格 / 标签的 `title` 上。 */
     overflow: hidden;
@@ -9161,9 +9343,7 @@ html[data-theme="black-yellow"] {
 /* 成员端：强调色脊线跟随**签到窗口是否已开放**（活动开始前 30 分钟起，issue #367），
    不再跟随报名状态——`CLOSED` 只表示报名已截止，报名一截止就挂脊线会出现「高亮但点不动」。
    已结束仍可进工作台，保持与可点卡片一致的反馈与不透明度。 */
-.member-activity-workspace
-  .activity-list--ticket
-  .activity-card--stub.activity-card--checkin-open {
+.member-activity-workspace .activity-list--ticket .activity-card--stub.activity-card--checkin-open {
   --spine: var(--accent);
 }
 .member-activity-workspace .activity-list--ticket .activity-card--stub.activity-card--ended {
@@ -10166,12 +10346,17 @@ body:has(.admin-toast) .page-alert {
     font-size: var(--t-lg);
   }
 }
+/* 个人资料页：压缩首屏顶部留白（桌面端原 5.75rem 起） */
+.member-shell .member-workspace.member-profile-workspace.page-head {
+  padding-block-start: clamp(1rem, 2.5vw, 2rem);
+}
 @media (pointer: coarse) {
   .admin-workspace .btn,
   .member-workspace .btn,
   .admin-nav__link,
   .member-nav__link,
-  body:has(.admin-shell, .member-shell) .admin-modal .btn {
+  body:has(.admin-shell, .member-shell) .admin-modal .btn,
+  .analytics-switch__btn {
     min-block-size: 46px;
   }
   .admin-workspace .field__input,

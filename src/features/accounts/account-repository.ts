@@ -2,6 +2,13 @@ import { randomUUID } from "node:crypto";
 
 import type { Prisma } from "@/generated/prisma/client";
 import { AppError } from "@/lib/api/errors";
+import {
+  CLASS_NAME_LENGTH_MESSAGE,
+  CLASS_NAME_MAX_LENGTH,
+  STUDENT_ID_LENGTH_MESSAGE,
+  STUDENT_ID_MAX_LENGTH,
+  trimRequiredTextField,
+} from "@/lib/security/normalization";
 import { hashGeneratedPassword, hashPassword } from "@/lib/security/secrets";
 import type { MemberDepartment, ProvisionSourceType } from "@/types/contracts";
 
@@ -84,13 +91,23 @@ export async function ensureMemberProfile(
 ): Promise<string> {
   const existing = await tx.memberProfile.findUnique({ where: { userId: input.userId } });
   const now = new Date();
+  // 统一 trim 且只接受有效值：空串 / 超长在复用时忽略（保持原值），新建时由下方必填校验拒绝。
+  const studentId =
+    input.studentId === undefined
+      ? undefined
+      : (trimRequiredTextField(input.studentId, STUDENT_ID_MAX_LENGTH) ?? undefined);
+  const className =
+    input.className === undefined
+      ? undefined
+      : (trimRequiredTextField(input.className, CLASS_NAME_MAX_LENGTH) ?? undefined);
   if (existing) {
+    // 复用已有档案（历史空白成员 / 历史空值报名）：只写有效值，未提供的字段保持原样。
     await tx.memberProfile.update({
       where: { id: existing.id },
       data: {
         realName: input.realName,
-        studentId: input.studentId,
-        className: input.className,
+        studentId,
+        className,
         department: input.department,
         // 部门变更使旧的管理端编辑草稿失效；未提供部门时保留既有归属。
         version:
@@ -103,14 +120,21 @@ export async function ensureMemberProfile(
     });
     return existing.id;
   }
+  // 新建成员档案必须带学号与班级：历史空白只能留在既有档案上，不能扩散到新账号。
+  if (studentId === undefined || className === undefined) {
+    const fieldErrors: Record<string, string[]> = {};
+    if (studentId === undefined) fieldErrors.studentId = [STUDENT_ID_LENGTH_MESSAGE];
+    if (className === undefined) fieldErrors.className = [CLASS_NAME_LENGTH_MESSAGE];
+    throw new AppError("VALIDATION_FAILED", "新建成员档案必须填写学号与班级", { fieldErrors });
+  }
   const id = randomUUID();
   await tx.memberProfile.create({
     data: {
       id,
       userId: input.userId,
       realName: input.realName,
-      studentId: input.studentId,
-      className: input.className,
+      studentId,
+      className,
       department: input.department,
       status: "ACTIVE",
       joinedAt: now,

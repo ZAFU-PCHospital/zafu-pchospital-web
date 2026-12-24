@@ -246,17 +246,12 @@ export const Permission = [
   "member.profile.read_self",
   "member.profile.update_self",
   "member.profile.read_internal",
-  "member.skill.assign_self",
   "favorite:manage",
   "notification:read",
   "analytics:read_internal",
   // M6 管理后台：导出会把成员姓名、学号等写进站外文件，因此单列一个权限码，
   // 不复用 repair:review —— 维修审核与「把数据带出系统」是两件事。
   "data:export",
-  // M6 批次 2。
-  // 技能标签库与故障分类是两类资源，各自管理；不复用 `member:manage`
-  // （那是「给某个成员分配标签」，和「维护标签库本身」不是一件事）。
-  "skill:manage",
   // 工具导航（公开 /tools 页的分组与网站）：内容对外可见，但维护入口只在后台，
   // 与 `settings:manage`（展示策略开关）区分开。
   "tool:manage",
@@ -515,8 +510,8 @@ export type CreateMemberInput = {
   realName: string;
   qq: string;
   phone: string;
-  studentId?: string;
-  className?: string;
+  studentId: string;
+  className: string;
   nickname?: string;
   department?: MemberDepartment;
   idempotencyKey: string;
@@ -622,14 +617,6 @@ export type MemberListEntry = {
   roles: RoleCode[];
   /** 账号是否被停用。`memberProfile.status` 为 `REVOKED` 时用户仍可能保留管理员角色。 */
   userStatus: UserStatus;
-  /**
-   * 技能标签。
-   *
-   * 只带展示需要的三个字段，顺序与成员端一致（按标签库的 `sortOrder`）；
-   * 完整标签库在 `/api/v1/admin/skills`。**不是敏感信息**，与 QQ / 手机号不同 ——
-   * 那两个仍然只在详情接口里给明文。
-   */
-  skills: MemberSkillTag[];
   qqMasked: string | null;
   phoneMasked: string | null;
   emailMasked: string | null;
@@ -641,9 +628,6 @@ export type MemberListEntry = {
   joinedAt: string;
   version: number;
 };
-
-/** 成员身上的一枚技能标签（列表用；`isActive` 为 false 表示该标签已被停用）。 */
-export type MemberSkillTag = { id: string; name: string; isActive: boolean };
 
 export type MemberListResult = TableListExtras & {
   items: MemberListEntry[];
@@ -666,14 +650,15 @@ export interface MemberExportServiceContract {
 export type MemberDetail = MemberListEntry & {
   qq: string | null;
   phone: string | null;
-  skills: SkillView[];
 };
 
 export type UpdateMemberInput = {
   department?: MemberDepartment;
   realName?: string;
-  studentId?: string | null;
-  className?: string | null;
+  /** 省略表示不改；提供时必须是非空字符串（学号不可清空）。 */
+  studentId?: string;
+  /** 省略表示不改；提供时必须是非空字符串（班级不可清空）。 */
+  className?: string;
   nickname?: string | null;
   /** 乐观锁：必须回传列表/详情里拿到的版本号。 */
   version: number;
@@ -926,28 +911,8 @@ export type UpdateRepairCategoryInput = {
 };
 
 // ---------------------------------------------------------------------------
-// M6 批次 2（管理端）：技能标签库 / 邀请码 / 审计 / 公开统计配置 / 报名导出
+// M6 批次 2（管理端）：邀请码 / 审计 / 公开统计配置 / 报名导出
 // ---------------------------------------------------------------------------
-
-/** 技能标签库管理视图。`usedByMemberCount` 只统计**当前生效**的成员关联，回答「停用会不会影响人」。 */
-export type SkillAdminView = SkillView & { usedByMemberCount: number };
-
-/** 技能名称上限：管理端新建与成员自建共用同一条规则，列宽 `VarChar(80)`。 */
-export const SKILL_NAME_MAX_LENGTH = 80;
-
-/** 新增技能标签。`code` / `sortOrder` 同 {@link CreateRepairCategoryInput}，由系统生成。 */
-export type CreateSkillInput = {
-  code?: string;
-  name: string;
-  description?: string | null;
-  sortOrder?: number;
-};
-
-export type UpdateSkillInput = {
-  name?: string;
-  description?: string | null;
-  sortOrder?: number;
-};
 
 /** 邀请码管理列表入参。`status` 是**生效状态**（含派生的过期/用尽），不是存储状态。 */
 export type InviteCodeListInput = TableListInput & {
@@ -1110,19 +1075,6 @@ export type MetricValue = {
   status: MetricStatus;
 };
 
-export const SkillStatus = ["ACTIVE", "INACTIVE"] as const;
-export type SkillStatus = ValueOf<typeof SkillStatus>;
-
-/** 技能标签展示视图。含 code 便于前端按稳定机器码分支，不依赖名称文案。 */
-export type SkillView = {
-  id: string;
-  code: string;
-  name: string;
-  description: string | null;
-  sortOrder: number;
-  isActive: boolean;
-};
-
 /** 成员资料摘要：工作台欢迎区与个人主页共用的最小身份信息。
  *  不含 QQ、学号、班级、userId —— 那些只在受保护的单成员内部详情出现。 */
 export type MemberProfileSummary = {
@@ -1134,7 +1086,6 @@ export type MemberProfileSummary = {
   status: string;
   joinedAt: string;
   roles: RoleCode[];
-  skills: SkillView[];
   version: number;
 };
 
@@ -1143,8 +1094,8 @@ export type MemberSelfProfile = MemberProfileSummary & {
   qq: string | null;
   studentId: string | null;
   className: string | null;
-  /** 性别等扩展字段留待 M6；此处置空表示不受 M3 管理。 */
-  editableFields: readonly ["nickname", "skills"];
+  /** 可自助修改的字段白名单：昵称、学号、班级；实名、QQ 等仍由管理员或登录身份维护。 */
+  editableFields: readonly ["nickname", "studentId", "className"];
 };
 
 /** 他人内部主页视图（`/member/profile/[memberProfileId]`）。
@@ -1404,7 +1355,7 @@ export type MemberDashboard = {
   ranking: MemberRankingPreview;
 };
 
-/** 个人主页（自己）聚合视图：资料 + 技能 + 摘要 + 最近已通过记录。 */
+/** 个人主页（自己）聚合视图：资料 + 摘要 + 最近已通过记录。 */
 export type MemberSelfProfileView = {
   profile: MemberSelfProfile;
   repairSummary: MemberRepairSummary;
@@ -1420,6 +1371,10 @@ export type MemberInternalProfileView = {
 
 export type UpdateMemberProfileInput = {
   nickname?: string | null;
+  /** 省略表示不改；提供时必须是非空字符串（学号不可清空）。 */
+  studentId?: string;
+  /** 省略表示不改；提供时必须是非空字符串（班级不可清空）。 */
+  className?: string;
   version: number;
 };
 
@@ -1428,17 +1383,6 @@ export type UpdateMemberProfileResult = {
   version: number;
 };
 
-export type UpdateMemberSkillsInput = {
-  skillIds: string[];
-  profileVersion: number;
-};
-
-export type UpdateMemberSkillsResult = {
-  skills: SkillView[];
-  version: number;
-};
-
-export const MEMBER_SKILL_LIMIT = 12;
 export const MEMBER_NICKNAME_MAX_LENGTH = 64;
 export const MEMBER_RECENT_REPAIR_LIMIT = 5;
 export const MEMBER_DASHBOARD_NOTIFICATION_LIMIT = 5;
@@ -1456,14 +1400,6 @@ export interface MemberProfileServiceContract {
     input: UpdateMemberProfileInput,
     actor: AuthorizedActor,
   ): Promise<UpdateMemberProfileResult>;
-  updateSkills(
-    input: UpdateMemberSkillsInput,
-    actor: AuthorizedActor,
-  ): Promise<UpdateMemberSkillsResult>;
-}
-
-export interface SkillQueryServiceContract {
-  listActive(): Promise<SkillView[]>;
 }
 
 export interface MemberDashboardServiceContract {
@@ -1528,11 +1464,6 @@ export interface MemberServiceContract {
     input: SetMemberRolesInput,
     actor: AuthorizedActor,
   ): Promise<MemberListEntry>;
-  setSkills(
-    memberId: string,
-    input: UpdateMemberSkillsInput,
-    actor: AuthorizedActor,
-  ): Promise<UpdateMemberSkillsResult>;
 }
 
 /** M6 维修管理（管理端审核之外的部分：改数据、软删除、批量审核）。 */
@@ -1633,22 +1564,6 @@ export interface InviteCodeServiceContract {
     input: RedeemInviteCodeInput,
     context: PublicRequestContext,
   ): Promise<MemberRegistrationResult>;
-}
-
-export interface SkillAdminServiceContract {
-  /** 管理端列表：**含已停用**，并带当前生效的成员关联计数。 */
-  list(actor: AuthorizedActor): Promise<SkillAdminView[]>;
-  create(input: CreateSkillInput, actor: AuthorizedActor): Promise<SkillView>;
-  update(skillId: string, input: UpdateSkillInput, actor: AuthorizedActor): Promise<SkillView>;
-  /** 停用 / 启用。技能标签与故障分类同策略：不做物理删除。 */
-  setActive(skillId: string, isActive: boolean, actor: AuthorizedActor): Promise<SkillView>;
-  /** 上移 / 下移一格。列表顺序对成员侧的标签展示有意义，用按钮比让人填序号可靠。 */
-  reorder(skillId: string, direction: ReorderDirection, actor: AuthorizedActor): Promise<void>;
-  /**
-   * 拖动排序：把 `skillId` 放到 `beforeId` 之前（`null` = 末尾）。
-   * 拖动会跨越任意格数，因此一次算出最终顺序、一次写库；与 `reorder` 结果等价。
-   */
-  move(skillId: string, beforeId: string | null, actor: AuthorizedActor): Promise<void>;
 }
 
 export interface AuditLogServiceContract {

@@ -15,7 +15,6 @@ type MemberExportRow = {
   realName: string;
   nickname: string;
   department: string;
-  skills: string;
   studentId: string;
   className: string;
   roles: string;
@@ -33,7 +32,6 @@ export const MEMBER_EXPORT_COLUMNS: readonly ExportColumn<MemberExportRow>[] = [
   { key: "realName", header: copy.create.realName },
   { key: "nickname", header: copy.create.nickname },
   { key: "department", header: copy.department },
-  { key: "skills", header: copy.table.skills },
   { key: "studentId", header: copy.table.studentId },
   { key: "className", header: copy.table.className },
   { key: "roles", header: copy.table.roles },
@@ -46,7 +44,7 @@ export const MEMBER_EXPORT_COLUMNS: readonly ExportColumn<MemberExportRow>[] = [
   { key: "memberProfileId", header: copy.export.columns.memberProfileId },
 ];
 
-/** 沿用列表脱敏边界；全量技能与维修统计来自同一 Repository 映射。 */
+/** 沿用列表脱敏边界；维修统计来自同一 Repository 映射。 */
 export const memberExportService: MemberExportServiceContract = {
   async export(input, format, actor) {
     requirePermission(actor, "member:manage");
@@ -58,7 +56,6 @@ export const memberExportService: MemberExportServiceContract = {
       realName: member.realName,
       nickname: member.nickname ?? "",
       department: memberDepartmentLabels[member.department],
-      skills: member.skills.map((skill) => skill.name).join("、"),
       studentId: member.studentId ?? "",
       className: member.className ?? "",
       roles: member.roles.map((role) => memberRoleLabels[role]).join("、"),

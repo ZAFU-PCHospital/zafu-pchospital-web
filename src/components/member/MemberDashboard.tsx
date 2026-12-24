@@ -12,7 +12,6 @@ import { MemberPendingServes } from "@/components/member/MemberPendingServes";
 import { MemberRankingPreviewView } from "@/components/member/MemberRankingPreview";
 import { MemberRecentRepairs } from "@/components/member/MemberRecentRepairs";
 import { MemberSection } from "@/components/member/MemberSection";
-import { MemberSkillList } from "@/components/member/MemberSkillList";
 import { MemberUpcoming } from "@/components/member/MemberUpcoming";
 import { memberCopy } from "@/config/member";
 import { formatShanghaiDate } from "@/lib/shanghai-date";
@@ -203,8 +202,18 @@ export function MemberDashboard({ initialDisplayName, roles }: MemberDashboardPr
           </section>
 
           <DashGroup title={copy.quickTitle} id="member-quick-title" className="dash-block">
-            <DashTile icon="plus" label={copy.quickNew} desc={copy.quickNewDesc} href="/member/repairs/new" />
-            <DashTile icon="fileText" label={copy.quickAll} desc={copy.quickAllDesc} href="/member/repairs" />
+            <DashTile
+              icon="plus"
+              label={copy.quickNew}
+              desc={copy.quickNewDesc}
+              href="/member/repairs/new"
+            />
+            <DashTile
+              icon="fileText"
+              label={copy.quickAll}
+              desc={copy.quickAllDesc}
+              href="/member/repairs"
+            />
             <DashTile
               icon="calendar"
               label={copy.quickActivities}
@@ -217,10 +226,30 @@ export function MemberDashboard({ initialDisplayName, roles }: MemberDashboardPr
               desc={copy.quickNotificationsDesc}
               href="/member/notifications"
             />
-            <DashTile icon="heart" label={copy.quickFavorites} desc={copy.quickFavoritesDesc} href="/member/favorites" />
-            <DashTile icon="trophy" label={copy.quickRankings} desc={copy.quickRankingsDesc} href="/member/rankings" />
-            <DashTile icon="book" label={copy.quickCases} desc={copy.quickCasesDesc} href="/member/cases" />
-            <DashTile icon="edit" label={copy.quickProfile} desc={copy.quickProfileDesc} href="/member/profile" />
+            <DashTile
+              icon="heart"
+              label={copy.quickFavorites}
+              desc={copy.quickFavoritesDesc}
+              href="/member/favorites"
+            />
+            <DashTile
+              icon="trophy"
+              label={copy.quickRankings}
+              desc={copy.quickRankingsDesc}
+              href="/member/rankings"
+            />
+            <DashTile
+              icon="book"
+              label={copy.quickCases}
+              desc={copy.quickCasesDesc}
+              href="/member/cases"
+            />
+            <DashTile
+              icon="edit"
+              label={copy.quickProfile}
+              desc={copy.quickProfileDesc}
+              href="/member/profile"
+            />
           </DashGroup>
 
           <div className="dash-cols">
@@ -241,7 +270,11 @@ export function MemberDashboard({ initialDisplayName, roles }: MemberDashboardPr
               </section>
 
               <section aria-labelledby="member-recent-title">
-                <MemberSection id="member-recent-title" title={copy.recentTitle} tag={copy.recentTag}>
+                <MemberSection
+                  id="member-recent-title"
+                  title={copy.recentTitle}
+                  tag={copy.recentTag}
+                >
                   {data.degraded.includes("recentRepairs") ? (
                     <SectionError onRetry={() => void load()} />
                   ) : (
@@ -257,30 +290,17 @@ export function MemberDashboard({ initialDisplayName, roles }: MemberDashboardPr
 
             <aside className="dash-cols__aside">
               <section aria-labelledby="member-ranking-title">
-                <MemberSection id="member-ranking-title" title={copy.rankingTitle} tag={copy.rankingTag}>
+                <MemberSection
+                  id="member-ranking-title"
+                  title={copy.rankingTitle}
+                  tag={copy.rankingTag}
+                >
                   {data.degraded.includes("ranking") ? (
                     <SectionError onRetry={() => void load()} />
                   ) : (
                     <MemberRankingPreviewView preview={data.ranking} />
                   )}
                 </MemberSection>
-              </section>
-
-              <section aria-labelledby="member-skills-title">
-                <details className="member-skills-fold">
-                  <summary className="member-skills-fold__summary">
-                    <span className="member-skills-fold__title" id="member-skills-title">
-                      {copy.skillsLabel}
-                    </span>
-                    <span className="member-section__tag">{copy.skillsTag}</span>
-                  </summary>
-                  <div className="member-skills-fold__body">
-                    <MemberSkillList skills={data.profile.skills} />
-                    <Button href="/member/profile" variant="ghost">
-                      {copy.skillsEditLink}
-                    </Button>
-                  </div>
-                </details>
               </section>
 
               <section aria-labelledby="member-upcoming-title">

@@ -92,9 +92,9 @@ test("关联列与派生列不参与列级筛选（后端也没有它们的字�
   const { filterFieldsOf, memberTableSpec, MEMBER_FILTERABLE } = await load();
   const offered = new Set(filterFieldsOf(memberTableSpec).map((field) => field.key));
 
-  // 角色 / 技能是关联（一个成员可以有多个，不是一列标量），维修记录是跨表聚合，
-  // 联系方式是脱敏后的拼接展示值 —— 四种都不是「某一列的值」。
-  for (const key of ["roles", "skills", "repairs", "contacts"]) {
+  // 角色是关联（一个成员可以有多个，不是一列标量），维修记录是跨表聚合，
+  // 联系方式是脱敏后的拼接展示值 —— 三种都不是「某一列的值」。
+  for (const key of ["roles", "repairs", "contacts"]) {
     assert.equal(offered.has(key), false, `${key} 不该出现在列级筛选里`);
     assert.equal(MEMBER_FILTERABLE[key], undefined, `${key} 后端也不该有筛选项`);
   }

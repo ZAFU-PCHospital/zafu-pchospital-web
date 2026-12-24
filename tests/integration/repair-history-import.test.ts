@@ -160,7 +160,6 @@ async function cleanupClaimArtifacts(): Promise<void> {
   if (userIds.length > 0) {
     await db.userRole.deleteMany({ where: { userId: { in: userIds } } });
     await db.authSession.deleteMany({ where: { userId: { in: userIds } } });
-    await db.userSkill.deleteMany({ where: { memberProfileId: { in: profileIds } } });
     await db.passwordCredential.deleteMany({ where: { userId: { in: userIds } } });
     await db.userIdentity.deleteMany({ where: { userId: { in: userIds } } });
   }
@@ -595,6 +594,8 @@ dbTest("同名在册成员不止一位时暂存行不认领：宁缺毋滥，留
       realName: "HZ重名",
       qq: `3${String(Date.now()).slice(-9)}`,
       phone: `137${String(Date.now()).slice(-8)}`,
+      studentId: "HZ-001",
+      className: "测试班",
       idempotencyKey: randomUUID(),
     },
     adminActor(),

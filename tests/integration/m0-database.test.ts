@@ -79,21 +79,9 @@ async function resetDatabase(): Promise<void> {
   await db.joinApplicationReview.deleteMany();
   await db.joinApplication.deleteMany();
   await db.passwordCredential.deleteMany();
-  // M3 引入 user_skills（FK → member_profiles / skills）。
-  // 本文件按全表清空 + 重建 fixture 的方式隔离数据，若不清 user_skills，
-  // 在 M3 测试先跑（同进程顺序执行、共享库）时会残留引用，
-  // 导致 memberProfile.deleteMany() 报 `member_profile_id` 外键冲突。
-  // 保持 deleteMany 相对顺序即可保证父表在子表之后删除。
-  await db.userSkill.deleteMany();
   await db.userRole.deleteMany();
   await db.memberProfile.deleteMany();
   await db.userIdentity.deleteMany();
-  // `skills` 与 `roles` 一样是**共享 seed 数据，刻意不删**（只补不存在的 code）。
-  // 但 `skills.created_by` 是可空外键且 `onDelete: Restrict`：只要有任意一行技能
-  // 带着创建者（测试、预览脚本或历史运行留下的），全表清空 `users` 就会被外键挡住，
-  // 表现为 `user.deleteMany()` 报 `Foreign key constraint violated on (created_by)`。
-  // 这里只**解绑引用**、不删除技能本身 —— 既保住共享 seed，又让清理对所有残留状态都成立。
-  await db.skill.updateMany({ where: { createdBy: { not: null } }, data: { createdBy: null } });
   await db.user.deleteMany();
 }
 
@@ -592,6 +580,8 @@ dbTest("管理员直建成员幂等且只在首次返回初始密码", async () 
     realName: "直建成员",
     qq: `3${String(Date.now()).slice(-9)}`,
     phone: `134${String(Date.now()).slice(-8)}`,
+    studentId: "M0-001",
+    className: "M0 测试班",
     idempotencyKey,
   };
   const first = await memberService.create(input, adminActor);
@@ -607,6 +597,8 @@ dbTest("成员身份撤销后已有 Session 实时失效", async () => {
       realName: "待停用成员",
       qq: `2${String(Date.now()).slice(-9)}`,
       phone: `133${String(Date.now()).slice(-8)}`,
+      studentId: "M0-002",
+      className: "M0 测试班",
       idempotencyKey: randomUUID(),
     },
     adminActor,
@@ -635,6 +627,8 @@ dbTest("普通成员不能调用管理员成员 Service", async () => {
           realName: "越权成员",
           qq: "223456789",
           phone: "13200000000",
+          studentId: "M0-003",
+          className: "M0 测试班",
           idempotencyKey: randomUUID(),
         },
         {
@@ -655,6 +649,8 @@ dbTest("M2 草稿、照片、提交、审核、可见性与统计形成闭环", 
       realName: "维修成员甲",
       qq: `6${String(Date.now()).slice(-9)}`,
       phone: `131${String(Date.now()).slice(-8)}`,
+      studentId: "M0-004",
+      className: "M0 测试班",
       idempotencyKey: randomUUID(),
     },
     adminActor,
@@ -664,6 +660,8 @@ dbTest("M2 草稿、照片、提交、审核、可见性与统计形成闭环", 
       realName: "维修成员乙",
       qq: `7${String(Date.now() + 1).slice(-9)}`,
       phone: `130${String(Date.now() + 1).slice(-8)}`,
+      studentId: "M0-005",
+      className: "M0 测试班",
       idempotencyKey: randomUUID(),
     },
     adminActor,
@@ -831,6 +829,8 @@ dbTest("M2 空白建档请求复用本人最新空白草稿，填写后另建", 
       realName: "空白草稿复用",
       qq: `8${String(Date.now()).slice(-9)}`,
       phone: `133${String(Date.now()).slice(-8)}`,
+      studentId: "M0-006",
+      className: "M0 测试班",
       idempotencyKey: randomUUID(),
     },
     adminActor,
@@ -858,6 +858,8 @@ dbTest("M2 数据库写入失败会补偿删除已写入的文件", async () => 
       realName: "存储补偿成员",
       qq: `9${String(Date.now()).slice(-9)}`,
       phone: `132${String(Date.now()).slice(-8)}`,
+      studentId: "M0-007",
+      className: "M0 测试班",
       idempotencyKey: randomUUID(),
     },
     adminActor,
@@ -905,6 +907,8 @@ dbTest("M2 并发审核只有一个结果成功且事务记录一致", async () 
       realName: "并发审核成员",
       qq: `8${String(Date.now()).slice(-9)}`,
       phone: `139${String(Date.now()).slice(-8)}`,
+      studentId: "M0-008",
+      className: "M0 测试班",
       idempotencyKey: randomUUID(),
     },
     adminActor,

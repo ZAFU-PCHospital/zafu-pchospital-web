@@ -18,6 +18,8 @@ export type MemberSectionProps = {
   note?: string;
   /** 区块底部的脚注（如统计口径说明） */
   foot?: string;
+  /** 标题行右侧操作（如「编辑资料」按钮） */
+  action?: ReactNode;
   className?: string;
   children: ReactNode;
 };
@@ -28,6 +30,7 @@ export function MemberSection({
   tag,
   note,
   foot,
+  action,
   className,
   children,
 }: MemberSectionProps) {
@@ -38,6 +41,7 @@ export function MemberSection({
           {title}
         </h2>
         {tag ? <span className="member-section__tag">{tag}</span> : null}
+        {action ? <span className="member-section__action">{action}</span> : null}
       </header>
       {note ? <p className="member-section__note">{note}</p> : null}
       {children}

@@ -192,7 +192,7 @@ Corepack 仍使用 `package.json` 中固定的 pnpm 版本与完整性校验，�
 `.env`、`.env.test.local` 已被 Git 忽略，不要提交。修改 Compose 密码不会改变已有数据卷中的密码；
 已有实例需要先按原凭据登录并显式修改密码，再同步连接串。
 
-Seed 只初始化角色、分类与技能，不创建默认登录账号；首个管理员由维护者初始化。
+Seed 只初始化角色与分类，不创建默认登录账号；首个管理员由维护者初始化。
 开发业务表结构时使用 Prisma Migration，禁止 `db push` 或手工建业务表。
 `db:migrate:dev` 使用脚本准备的独立 shadow database，现有 `prisma.config.ts` 会从开发库
 连接串推导其名称；自定义环境可通过 `SHADOW_DATABASE_URL` 显式指定。

@@ -1,12 +1,12 @@
 import { AppError } from "@/lib/api/errors";
-import type { UpdateMemberProfileInput, UpdateMemberSkillsInput } from "@/types/contracts";
+import type { UpdateMemberProfileInput } from "@/types/contracts";
 
 /**
- * 成员资料接口的请求解析（M3 任务书 §10.2、§10.3）。
+ * 成员资料接口的请求解析（M3 任务书 §10.2）。
  *
  * 严格白名单：未知字段一律拒绝，不做静默写入 —— 防止普通成员借 PATCH/PUT
- * 越权修改 `realName` / `qq` / `studentId` / `className` / `status` / `joinedAt` /
- * `role` / `userId` 等受控字段。
+ * 越权修改 `realName` / `qq` / `status` / `joinedAt` / `role` / `department` /
+ * `userId` 等受控字段。昵称、学号、班级是自助可写字段，长度与格式仍由 Service 校验。
  */
 
 function rejectUnknownFields(body: Record<string, unknown>, allowed: readonly string[]): void {
@@ -19,7 +19,7 @@ function rejectUnknownFields(body: Record<string, unknown>, allowed: readonly st
 }
 
 export function updateProfileInput(body: Record<string, unknown>): UpdateMemberProfileInput {
-  rejectUnknownFields(body, ["nickname", "version"]);
+  rejectUnknownFields(body, ["nickname", "studentId", "className", "version"]);
   const version = body.version;
   if (typeof version !== "number" || !Number.isInteger(version) || version < 1) {
     throw new AppError("VALIDATION_FAILED", "version 必须是正整数", {
@@ -37,22 +37,17 @@ export function updateProfileInput(body: Record<string, unknown>): UpdateMemberP
     }
     input.nickname = nickname;
   }
+  for (const field of ["studentId", "className"] as const) {
+    if (!Object.prototype.hasOwnProperty.call(body, field)) continue;
+    const value = body[field];
+    // 学号 / 班级不可清空：缺席 = 不改；出现时必须是字符串（空串交给 Service 拒绝）。
+    if (typeof value !== "string") {
+      const message = `${field === "studentId" ? "学号" : "班级"}必须是字符串`;
+      throw new AppError("VALIDATION_FAILED", message, {
+        fieldErrors: { [field]: [message] },
+      });
+    }
+    input[field] = value;
+  }
   return input;
-}
-
-export function updateSkillsInput(body: Record<string, unknown>): UpdateMemberSkillsInput {
-  rejectUnknownFields(body, ["skillIds", "profileVersion"]);
-  const skillIds = body.skillIds;
-  if (!Array.isArray(skillIds)) {
-    throw new AppError("SKILL_SELECTION_INVALID", "skillIds 必须是数组", {
-      fieldErrors: { skillIds: ["skillIds 必须是数组"] },
-    });
-  }
-  const profileVersion = body.profileVersion;
-  if (typeof profileVersion !== "number" || !Number.isInteger(profileVersion) || profileVersion < 1) {
-    throw new AppError("VALIDATION_FAILED", "profileVersion 必须是正整数", {
-      fieldErrors: { profileVersion: ["profileVersion 必须是正整数"] },
-    });
-  }
-  return { skillIds: skillIds as string[], profileVersion };
 }

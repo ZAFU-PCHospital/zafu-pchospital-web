@@ -14,7 +14,6 @@ import { repairPhotoService } from "../../src/features/repairs/repair-photo-serv
 import { repairQueryService } from "../../src/features/repairs/repair-query-service";
 import { repairReviewService } from "../../src/features/repairs/repair-review-service";
 import { repairService } from "../../src/features/repairs/repair-service";
-import { skillService } from "../../src/features/skills/skill-service";
 import { AppError, type ApiErrorCode } from "../../src/lib/api/errors";
 import { permissionsForRoles } from "../../src/lib/auth/permissions";
 import { disconnectDb, getDb } from "../../src/lib/db/client";
@@ -111,7 +110,6 @@ async function prepareFixtures(): Promise<void> {
   // 参与行先于记录删除：本文件的记录走 `repairService` 创建，带参与行。
   await db.repairRecordParticipant.deleteMany({ where: { record: records } });
   await db.repairRecord.deleteMany({ where: records });
-  await db.userSkill.deleteMany({ where: { memberProfileId: { in: profileIds } } });
   await db.accountProvision.deleteMany({
     where: { OR: [{ userId: { in: userIds } }, { memberProfileId: { in: profileIds } }] },
   });
@@ -251,10 +249,6 @@ dbTest("普通成员调用任何管理端成员方法都被服务端拒绝", asy
     () => memberService.batchSetEnabled({ memberIds: [ADMIN_PROFILE_ID], enabled: false }, owner),
     "FORBIDDEN",
   );
-  await expectCode(
-    () => memberService.setSkills(ADMIN_PROFILE_ID, { skillIds: [], profileVersion: 1 }, owner),
-    "FORBIDDEN",
-  );
   await expectCode(() => memberService.resetPassword(ADMIN_PROFILE_ID, owner), "FORBIDDEN");
 });
 
@@ -298,6 +292,8 @@ dbTest("重复 QQ / 手机号不再「创建成功」：拒绝并保住原成员
           realName: "M6 重复号 二号",
           qq: before.qq!,
           phone: before.phone!,
+          studentId: "M6-DUP-2099",
+          className: "M6 测试班",
           idempotencyKey: randomUUID(),
         },
         ADMIN_ACTOR,
@@ -308,6 +304,147 @@ dbTest("重复 QQ / 手机号不再「创建成功」：拒绝并保住原成员
   const after = await memberService.getDetail(created.member.id, ADMIN_ACTOR);
   assert.equal(after.realName, before.realName, "原成员的姓名不能被覆盖");
   assert.equal(after.studentId, before.studentId, "原成员的学号不能被覆盖");
+});
+
+dbTest("管理端创建成员学号 / 班级必填且保留前导零，幂等重放核对学号", async () => {
+  const cookie = await sessionCookie(ADMIN_USER_ID);
+  const { POST } = await import("../../src/app/api/v1/admin/members/route");
+  const stamp = String(Date.now()).slice(-8);
+  const base = {
+    realName: "M6 学号必填",
+    qq: `6${stamp}`.slice(0, 11),
+    phone: `135${stamp}`,
+  };
+  const invalidCases: { label: string; body: Record<string, unknown>; field: string }[] = [
+    { label: "缺学号", body: { ...base, className: "M6 班" }, field: "studentId" },
+    { label: "学号空串", body: { ...base, studentId: "", className: "M6 班" }, field: "studentId" },
+    {
+      label: "学号纯空白",
+      body: { ...base, studentId: "   ", className: "M6 班" },
+      field: "studentId",
+    },
+    {
+      label: "学号非字符串",
+      body: { ...base, studentId: 20230001, className: "M6 班" },
+      field: "studentId",
+    },
+    {
+      label: "学号超长",
+      body: { ...base, studentId: "x".repeat(33), className: "M6 班" },
+      field: "studentId",
+    },
+    { label: "缺班级", body: { ...base, studentId: "M6-001" }, field: "className" },
+    {
+      label: "班级纯空白",
+      body: { ...base, studentId: "M6-001", className: "   " },
+      field: "className",
+    },
+    {
+      label: "班级超长",
+      body: { ...base, studentId: "M6-001", className: "x".repeat(81) },
+      field: "className",
+    },
+  ];
+  for (const item of invalidCases) {
+    const result = await callRoute(POST, "http://localhost/api/v1/admin/members", {
+      method: "POST",
+      headers: { cookie },
+      body: { ...item.body, idempotencyKey: randomUUID() },
+    });
+    assert.equal(result.status, 400, `${item.label}: ${JSON.stringify(result.json)}`);
+    const error = result.json.error as { code: string; fieldErrors?: Record<string, string[]> };
+    assert.equal(error.code, "VALIDATION_FAILED");
+    assert.ok(error.fieldErrors?.[item.field]?.length, item.label);
+  }
+  // 直接调 Service 也不能绕过必填约束
+  for (const bad of [
+    { studentId: "", className: "M6 班" },
+    { studentId: "   ", className: "M6 班" },
+    { studentId: "M6-001", className: "" },
+    { studentId: "M6-001", className: "   " },
+  ]) {
+    await assert.rejects(
+      () => memberService.create({ ...base, ...bad, idempotencyKey: randomUUID() }, ADMIN_ACTOR),
+      (error: unknown) => error instanceof AppError && error.code === "VALIDATION_FAILED",
+    );
+  }
+  assert.equal(await getDb().memberProfile.count({ where: { realName: base.realName } }), 0);
+
+  // 正常创建：trim 后落库并保留前导零
+  const key = randomUUID();
+  const good = {
+    ...base,
+    studentId: " 0012345 ",
+    className: " M6 测试班 ",
+    idempotencyKey: key,
+  };
+  const created = await callRoute(POST, "http://localhost/api/v1/admin/members", {
+    method: "POST",
+    headers: { cookie },
+    body: good,
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.json));
+  const member = (created.json.data as { member: { studentId: string; className: string } }).member;
+  assert.equal(member.studentId, "0012345");
+  assert.equal(member.className, "M6 测试班");
+
+  // 同幂等键重放但学号不同：视为另一项创建请求
+  const conflict = await callRoute(POST, "http://localhost/api/v1/admin/members", {
+    method: "POST",
+    headers: { cookie },
+    body: { ...good, studentId: "0012346" },
+  });
+  assert.equal(conflict.status, 409, JSON.stringify(conflict.json));
+  const conflictError = conflict.json.error as { code: string };
+  assert.equal(conflictError.code, "IDEMPOTENCY_CONFLICT");
+});
+
+dbTest("管理端编辑成员：学号 / 班级不可清空，HTTP 层拒绝非法值且不落库", async () => {
+  const created = await createMember("HTTP 编辑");
+  const cookie = await sessionCookie(ADMIN_USER_ID);
+  const { PATCH } = await import("../../src/app/api/v1/admin/members/[id]/route");
+  const version = created.entry.version;
+  const url = `http://localhost/api/v1/admin/members/${created.member.id}`;
+  const invalidCases: { label: string; body: Record<string, unknown>; field: string }[] = [
+    { label: "学号空串", body: { studentId: "" }, field: "studentId" },
+    { label: "学号纯空白", body: { studentId: "   " }, field: "studentId" },
+    { label: "学号 null", body: { studentId: null }, field: "studentId" },
+    { label: "学号非字符串", body: { studentId: 20230001 }, field: "studentId" },
+    { label: "学号超长", body: { studentId: "x".repeat(33) }, field: "studentId" },
+    { label: "班级空串", body: { className: "" }, field: "className" },
+    { label: "班级纯空白", body: { className: "   " }, field: "className" },
+    { label: "班级 null", body: { className: null }, field: "className" },
+    { label: "班级非字符串", body: { className: ["M6"] }, field: "className" },
+    { label: "班级超长", body: { className: "x".repeat(81) }, field: "className" },
+  ];
+  for (const item of invalidCases) {
+    const result = await callRoute(PATCH, url, {
+      method: "PATCH",
+      headers: { cookie },
+      params: { id: created.member.id },
+      body: { ...item.body, version },
+    });
+    assert.equal(result.status, 400, `${item.label}: ${JSON.stringify(result.json)}`);
+    const error = result.json.error as { code: string; fieldErrors?: Record<string, string[]> };
+    assert.equal(error.code, "VALIDATION_FAILED");
+    assert.ok(error.fieldErrors?.[item.field]?.length, item.label);
+  }
+  const afterRejects = await memberService.getDetail(created.member.id, ADMIN_ACTOR);
+  assert.equal(afterRejects.studentId, created.entry.studentId);
+  assert.equal(afterRejects.className, created.entry.className);
+  assert.equal(afterRejects.version, version);
+
+  const updated = await callRoute(PATCH, url, {
+    method: "PATCH",
+    headers: { cookie },
+    params: { id: created.member.id },
+    body: { studentId: " NEW-001 ", className: " 新班级 ", version },
+  });
+  assert.equal(updated.status, 200, JSON.stringify(updated.json));
+  const data = updated.json.data as { studentId: string; className: string; version: number };
+  assert.equal(data.studentId, "NEW-001");
+  assert.equal(data.className, "新班级");
+  assert.equal(data.version, version + 1);
 });
 
 dbTest("回归：没有成员档案的纯管理员也能列出维修记录", async () => {
@@ -353,7 +490,6 @@ dbTest("单连接池可读取成员详情，读取与审计同事务，审计失
   assert.equal(detail.qq, created.entry.qq);
   assert.equal(detail.phone, created.entry.phone);
   assert.equal(detail.approvedRepairCount, 0);
-  assert.deepEqual(detail.skills, []);
   assert.equal(await db.auditLog.count({ where }), before + 1);
   // 不存在的审计操作者触发 FK 失败；不 mock 读取或绕过审计。
   await assert.rejects(
@@ -510,41 +646,6 @@ dbTest("批量上限与空集合校验", async () => {
   await expectCode(
     () => memberService.batchSetEnabled({ memberIds: tooMany, enabled: true }, ADMIN_ACTOR),
     "MEMBER_BATCH_LIMIT_EXCEEDED",
-  );
-});
-
-dbTest("管理员为成员设置技能标签：复用同一实现、上限 12、未知标签报错", async () => {
-  const created = await createMember("技能");
-  const skills = await skillService.listActive();
-  assert.equal(skills.length > 0, true, "需要至少一个技能标签 fixture（Seed 提供）");
-  const picked = skills.slice(0, 2).map((skill) => skill.id);
-
-  const saved = await memberService.setSkills(
-    created.member.id,
-    { skillIds: picked, profileVersion: created.entry.version },
-    ADMIN_ACTOR,
-  );
-  assert.equal(saved.skills.length, 2);
-  const actions = await auditActions(created.member.id);
-  assert.equal(actions.includes("MEMBER_SKILLS_UPDATED"), true);
-
-  await expectCode(
-    () =>
-      memberService.setSkills(
-        created.member.id,
-        { skillIds: ["not-a-skill"], profileVersion: saved.version },
-        ADMIN_ACTOR,
-      ),
-    "SKILL_NOT_FOUND",
-  );
-  await expectCode(
-    () =>
-      memberService.setSkills(
-        created.member.id,
-        { skillIds: Array.from({ length: 13 }, (_, i) => `s${i}`), profileVersion: saved.version },
-        ADMIN_ACTOR,
-      ),
-    "SKILL_LIMIT_EXCEEDED",
   );
 });
 
@@ -993,8 +1094,6 @@ dbTest("成员列表条目字段集稳定（QQ/手机号只出现脱敏形式）
       "qqMasked",
       "realName",
       "roles",
-
-      "skills",
       "status",
       "studentId",
       "userId",
@@ -1004,32 +1103,9 @@ dbTest("成员列表条目字段集稳定（QQ/手机号只出现脱敏形式）
   );
   const typed: MemberListEntry = entry;
   assert.equal(typed.status, "ACTIVE");
-  // 新建成员身上还没有技能标签，但字段本身必须在（界面按「未登记」渲染）
-  assert.deepEqual(typed.skills, []);
   // 维修统计同样是列表字段：次数与总时长一起给，界面在同一格里显示
   assert.equal(typed.approvedRepairCount, 0);
   assert.equal(typed.approvedRepairMinutes, 0);
-
-  // 挂上标签后，列表里应当按标签库顺序带出来（界面直接显示，不必打开详情）
-  const skillRows = await getDb().skill.findMany({
-    where: { deletedAt: null, isActive: true },
-    orderBy: [{ sortOrder: "asc" }, { code: "asc" }],
-    take: 2,
-  });
-  await memberService.setSkills(
-    entry.id,
-    { skillIds: skillRows.map((row) => row.id).reverse(), profileVersion: entry.version },
-    ADMIN_ACTOR,
-  );
-  const withSkills = await memberService.list(
-    { page: 1, pageSize: 5, query: "M6 字段集" },
-    ADMIN_ACTOR,
-  );
-  assert.deepEqual(
-    withSkills.items[0]!.skills.map((skill) => skill.id),
-    skillRows.map((row) => row.id),
-    "技能标签应当按标签库的 sortOrder 顺序带出来",
-  );
-  // 列表里**不含**明文联系方式：技能是展示信息，QQ / 手机号仍然只在详情接口给明文
-  assert.equal(Object.hasOwn(withSkills.items[0]!, "qq"), false);
+  // 列表里**不含**明文联系方式，QQ / 手机号只在详情接口给明文
+  assert.equal(Object.hasOwn(entry, "qq"), false);
 });

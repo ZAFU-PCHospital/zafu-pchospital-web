@@ -11,14 +11,11 @@ import { memberService } from "../../src/features/members/member-service";
 import { repairService } from "../../src/features/repairs/repair-service";
 import { repairPhotoService } from "../../src/features/repairs/repair-photo-service";
 import { repairReviewService } from "../../src/features/repairs/repair-review-service";
-import { skillRepository } from "../../src/features/skills/skill-repository";
-import { skillService } from "../../src/features/skills/skill-service";
 import { AppError } from "../../src/lib/api/errors";
 import { permissionsForRoles } from "../../src/lib/auth/permissions";
 import { digestSessionToken } from "../../src/lib/security/secrets";
 import { disconnectDb, getDb } from "../../src/lib/db/client";
 import type { AuthorizedActor } from "../../src/types/contracts";
-import { MEMBER_SKILL_LIMIT } from "../../src/types/contracts";
 import { TINY_PNG_BYTES } from "../support/image-fixtures";
 import { integrationTestsEnabled } from "./db-guard";
 import { sameOriginHeaders } from "./http-harness";
@@ -52,11 +49,10 @@ let uploadTestRoot = "";
  * ⚠️ 本文件与 M2 集成测试（`m0-database.test.ts`）**共享同一个数据库、同一个进程**，
  * 而 M2 的 `before()` 会全表 `deleteMany()`（含 users / member_profiles）。
  * `tsx --test` 对两个文件的执行顺序不做保证，因此这里**不能只依赖 `before()` 的一次性准备**：
- * 必须在**每个测试前**重新对齐 fixture，否则先跑 M2 时会把它清掉、
- * 先跑 M3 时又会因残留 user_skills 让 M2 的 memberProfile.deleteMany() 报外键错。
+ * 必须在**每个测试前**重新对齐 fixture，否则先跑 M2 时会把它清掉。
  *
  * 清理动作全部按 `realName` 前缀 "M3 " 限定，只动本文件自己的数据；
- * seed 技能与共享角色一律复用、不重建。
+ * 共享角色一律复用、不重建。
  */
 async function prepareFixtures(): Promise<void> {
   const db = getDb();
@@ -97,7 +93,6 @@ async function prepareFixtures(): Promise<void> {
   await db.repairRecord.deleteMany({
     where: { memberProfile: { realName: { startsWith: "M3 " } } },
   });
-  await db.userSkill.deleteMany({ where: { memberProfile: { realName: { startsWith: "M3 " } } } });
   await db.auditLog.deleteMany({ where: { targetType: "MemberProfile" } });
 
   // 2) 重建本文件依赖的 fixture（先查后建，upsert 在本机会误走 create 分支）。
@@ -183,6 +178,8 @@ async function createMember(label: string) {
       realName: `M3 ${label}`,
       qq: `8${serial}`,
       phone: `139${serial}`,
+      studentId: `M3-${serial}`,
+      className: "M3 测试班",
       idempotencyKey: randomUUID(),
     },
     adminActor,
@@ -271,30 +268,6 @@ async function createPendingServe(
 }
 
 // ---------------------------------------------------------------------------
-// Seed 与技能读取
-// ---------------------------------------------------------------------------
-
-dbTest("M3 技能 Seed 提供八个稳定 code 且可重复执行", async () => {
-  const skills = await skillService.listActive();
-  const codes = skills.map((skill) => skill.code);
-  for (const code of [
-    "WINDOWS",
-    "HARDWARE",
-    "NETWORK",
-    "LINUX",
-    "LAPTOP_DISASSEMBLY",
-    "SYSTEM_INSTALLATION",
-    "DRIVER",
-    "STORAGE",
-  ]) {
-    assert.equal(codes.includes(code), true, `缺少技能 code：${code}`);
-  }
-  // 再次读取应保持稳定（Seed 幂等，不产生重复 code）
-  const again = await skillService.listActive();
-  assert.equal(new Set(again.map((s) => s.code)).size, again.length);
-});
-
-// ---------------------------------------------------------------------------
 // 昵称更新（乐观锁）
 // ---------------------------------------------------------------------------
 
@@ -353,135 +326,149 @@ dbTest("M3 昵称非法输入被拒绝且不落库", async () => {
   assert.equal(after.profile.version, current.profile.version);
 });
 
-// ---------------------------------------------------------------------------
-// 技能集合：唯一约束、软删除与恢复
-// ---------------------------------------------------------------------------
+dbTest("M3 昵称成为统一展示名：侧栏 /me 与个人资料页一致", async () => {
+  const created = await createMember("统一展示名");
+  const actor = memberActor(created.member.userId, "req_m3_display_name");
+  const token = await createSessionToken(created.member.userId);
+  const before = await memberProfileService.getSelf(actor);
+  await memberProfileService.updateProfile(
+    { nickname: "  小林  ", version: before.profile.version },
+    actor,
+  );
+  const { GET: meGET } = await import("../../src/app/api/v1/me/route");
+  const named = await callRoute(meGET, "http://localhost/api/v1/me", {
+    headers: { cookie: `pc_hospital_session=${token}` },
+  });
+  assert.equal(named.status, 200, JSON.stringify(named.json));
+  assert.equal((named.json.data as { displayName: string | null }).displayName, "小林");
 
-dbTest("M3 技能保存幂等且取消走软删除、再次选择恢复同一行", async () => {
-  const created = await createMember("技能");
-  const actor = memberActor(created.member.userId, "req_m3_skills");
-  const skills = await skillService.listActive();
-  const first = skills[0]!;
-  const second = skills[1]!;
+  // 清空昵称后回退账号展示名（建档时与实名一致）
   const current = await memberProfileService.getSelf(actor);
-
-  const saved = await memberProfileService.updateSkills(
-    { skillIds: [first.id, second.id, first.id], profileVersion: current.profile.version },
+  await memberProfileService.updateProfile(
+    { nickname: null, version: current.profile.version },
     actor,
   );
-  // 去重后 2 项
-  assert.equal(saved.skills.length, 2);
-  assert.equal(saved.version, current.profile.version + 1);
-
-  const rowsAfterCreate = await getDb().userSkill.findMany({
-    where: { memberProfileId: created.member.id },
+  const fallback = await callRoute(meGET, "http://localhost/api/v1/me", {
+    headers: { cookie: `pc_hospital_session=${token}` },
   });
-  assert.equal(rowsAfterCreate.length, 2);
-
-  // 移除第二项 → 软删除而非物理删除
-  const removed = await memberProfileService.updateSkills(
-    { skillIds: [first.id], profileVersion: saved.version },
-    actor,
-  );
-  assert.equal(removed.skills.length, 1);
-  const rowsAfterRemove = await getDb().userSkill.findMany({
-    where: { memberProfileId: created.member.id },
-  });
-  assert.equal(rowsAfterRemove.length, 2, "取消关联不得物理删除历史行");
-  assert.equal(rowsAfterRemove.filter((row) => row.deletedAt !== null).length, 1);
-
-  // 再次选择 → 复用同一行（id 不变），只清空 deletedAt
-  const restored = await memberProfileService.updateSkills(
-    { skillIds: [first.id, second.id], profileVersion: removed.version },
-    actor,
-  );
-  assert.equal(restored.skills.length, 2);
-  const rowsAfterRestore = await getDb().userSkill.findMany({
-    where: { memberProfileId: created.member.id },
-  });
-  assert.equal(rowsAfterRestore.length, 2, "恢复不得新建关联行");
-  assert.equal(rowsAfterRestore.filter((row) => row.deletedAt === null).length, 2);
-  assert.deepEqual(
-    rowsAfterRestore.map((row) => row.id).sort(),
-    rowsAfterCreate.map((row) => row.id).sort(),
-  );
-
-  // 重复 PUT 同一集合且版本最新 → 不产生重复关联
-  const repeated = await memberProfileService.updateSkills(
-    { skillIds: [first.id, second.id], profileVersion: restored.version },
-    actor,
-  );
-  assert.equal(repeated.skills.length, 2);
-  assert.equal(await getDb().userSkill.count({ where: { memberProfileId: created.member.id } }), 2);
+  assert.equal((fallback.json.data as { displayName: string | null }).displayName, "M3 统一展示名");
 });
 
-dbTest("M3 技能数量上限与未知技能被拒绝", async () => {
-  const created = await createMember("技能边界");
-  const actor = memberActor(created.member.userId, "req_m3_skill_limits");
-  const current = await memberProfileService.getSelf(actor);
+dbTest("M3 学号与班级可自助更新且不可清空，随版本写审计", async () => {
+  const created = await createMember("学号班级");
+  // 模拟历史空白成员：学号 / 班级为空，仍可自助补填
+  await getDb().memberProfile.update({
+    where: { id: created.member.id },
+    data: { studentId: null, className: null },
+  });
+  const actor = memberActor(created.member.userId, "req_m3_identity_fields");
+  const before = await memberProfileService.getSelf(actor);
+  assert.equal(before.profile.studentId, null);
+  assert.equal(before.profile.className, null);
+  assert.deepEqual([...before.profile.editableFields], ["nickname", "studentId", "className"]);
 
-  const tooMany = Array.from({ length: MEMBER_SKILL_LIMIT + 1 }, (_, index) => `skill-${index}`);
-  await assert.rejects(
-    () =>
-      memberProfileService.updateSkills(
-        { skillIds: tooMany, profileVersion: current.profile.version },
-        actor,
-      ),
-    (error) => error instanceof AppError && error.code === "SKILL_LIMIT_EXCEEDED",
-  );
-
-  await assert.rejects(
-    () =>
-      memberProfileService.updateSkills(
-        { skillIds: [randomUUID()], profileVersion: current.profile.version },
-        actor,
-      ),
-    (error) => error instanceof AppError && error.code === "SKILL_NOT_FOUND",
-  );
-});
-
-dbTest("M3 已停用技能不能新增关联，但既有保留不被静默删除", async () => {
-  const db = getDb();
-  const created = await createMember("停用技能");
-  const actor = memberActor(created.member.userId, "req_m3_skill_inactive");
-  const skills = await skillService.listActive();
-  const keep = skills[0]!;
-  const toDisable = skills[1]!;
-  const current = await memberProfileService.getSelf(actor);
-
-  // 先正常关联两个
-  const saved = await memberProfileService.updateSkills(
-    { skillIds: [keep.id, toDisable.id], profileVersion: current.profile.version },
+  const updated = await memberProfileService.updateProfile(
+    {
+      nickname: "  小林  ",
+      studentId: "  0012345  ",
+      className: " 计算机 233 ",
+      version: before.profile.version,
+    },
     actor,
   );
+  assert.equal(updated.profile.nickname, "小林");
+  assert.equal(updated.profile.studentId, "0012345");
+  assert.equal(updated.profile.className, "计算机 233");
+  assert.equal(updated.version, before.profile.version + 1);
 
-  // 直接停用其中一个技能（模拟 M6 管理操作），并顺带清掉 M3 的配置缓存无关
-  await db.skill.update({ where: { id: toDisable.id }, data: { isActive: false } });
-  try {
-    // 1) 保存其他技能时，已停用的既有保留项不得被静默删除
-    const renamed = await memberProfileService.updateSkills(
-      { skillIds: [keep.id, toDisable.id], profileVersion: saved.version },
-      actor,
-    );
-    assert.equal(renamed.skills.length, 2, "已停用但已关联的技能应被保留");
-
-    // 2) 但把它当作**新增**选择时（先移除再重新加入）必须失败
-    const dropped = await memberProfileService.updateSkills(
-      { skillIds: [keep.id], profileVersion: renamed.version },
-      actor,
-    );
+  // 已填写的学号 / 班级不可清空：空串、纯空白一律 400 且不递增版本
+  for (const input of [
+    { studentId: "", version: updated.version },
+    { studentId: "   ", version: updated.version },
+    { className: "", version: updated.version },
+    { className: "   ", version: updated.version },
+  ]) {
     await assert.rejects(
-      () =>
-        memberProfileService.updateSkills(
-          { skillIds: [keep.id, toDisable.id], profileVersion: dropped.version },
-          actor,
-        ),
-      (error) => error instanceof AppError && error.code === "SKILL_INACTIVE",
+      () => memberProfileService.updateProfile(input, actor),
+      (error) => error instanceof AppError && error.code === "VALIDATION_FAILED",
     );
-  } finally {
-    await db.skill.update({ where: { id: toDisable.id }, data: { isActive: true } });
-    await db.skill.update({ where: { id: toDisable.id }, data: { isActive: true } });
   }
+  const afterRejects = await memberProfileService.getSelf(actor);
+  assert.equal(afterRejects.profile.studentId, "0012345");
+  assert.equal(afterRejects.profile.className, "计算机 233");
+  assert.equal(afterRejects.profile.version, updated.version);
+
+  // 只改昵称仍可保存，未提交的学号 / 班级保持不变
+  const renamed = await memberProfileService.updateProfile(
+    { nickname: "小新", version: updated.version },
+    actor,
+  );
+  assert.equal(renamed.profile.nickname, "小新");
+  assert.equal(renamed.profile.studentId, "0012345");
+  assert.equal(renamed.profile.className, "计算机 233");
+  assert.equal(renamed.version, updated.version + 1);
+
+  // 审计只记录本次提交字段的前后值，不夹带未提交字段
+  const audits = await getDb().auditLog.findMany({
+    where: { action: "MEMBER_PROFILE_UPDATED", targetId: created.member.id },
+  });
+  assert.equal(audits.length, 2);
+  const firstAudit = audits.find(
+    (audit) => (audit.afterSummary as Record<string, unknown> | null)?.nickname === "小林",
+  );
+  assert.ok(firstAudit, "缺少首次更新的审计记录");
+  assert.deepEqual(firstAudit.beforeSummary, {
+    nickname: null,
+    studentId: null,
+    className: null,
+  });
+  assert.deepEqual(firstAudit.afterSummary, {
+    nickname: "小林",
+    studentId: "0012345",
+    className: "计算机 233",
+  });
+  const secondAudit = audits.find((audit) => audit !== firstAudit);
+  assert.deepEqual(secondAudit?.beforeSummary, { nickname: "小林" });
+  assert.deepEqual(secondAudit?.afterSummary, { nickname: "小新" });
+});
+
+dbTest("M3 历史空白学号 / 班级成员只改昵称保持空白", async () => {
+  const created = await createMember("历史空白");
+  await getDb().memberProfile.update({
+    where: { id: created.member.id },
+    data: { studentId: null, className: null },
+  });
+  const actor = memberActor(created.member.userId, "req_m3_legacy_blank");
+  const before = await memberProfileService.getSelf(actor);
+  const updated = await memberProfileService.updateProfile(
+    { nickname: "只改昵称", version: before.profile.version },
+    actor,
+  );
+  assert.equal(updated.profile.nickname, "只改昵称");
+  assert.equal(updated.profile.studentId, null);
+  assert.equal(updated.profile.className, null);
+  assert.equal(updated.version, before.profile.version + 1);
+});
+
+dbTest("M3 学号班级非法输入与空更新被拒且版本不变", async () => {
+  const created = await createMember("学号非法");
+  const actor = memberActor(created.member.userId, "req_m3_identity_bad");
+  const current = await memberProfileService.getSelf(actor);
+
+  for (const input of [
+    { studentId: "x".repeat(33), version: current.profile.version },
+    { className: "x".repeat(81), version: current.profile.version },
+    { studentId: "", version: current.profile.version },
+    { className: "   ", version: current.profile.version },
+    { version: current.profile.version },
+  ]) {
+    await assert.rejects(
+      () => memberProfileService.updateProfile(input, actor),
+      (error) => error instanceof AppError && error.code === "VALIDATION_FAILED",
+    );
+  }
+  const after = await memberProfileService.getSelf(actor);
+  assert.equal(after.profile.version, current.profile.version);
 });
 
 // ---------------------------------------------------------------------------
@@ -492,15 +479,14 @@ dbTest("M3 并发旧版本保存只有一次成功", async () => {
   const created = await createMember("并发");
   const actor = memberActor(created.member.userId, "req_m3_concurrent");
   const current = await memberProfileService.getSelf(actor);
-  const skills = await skillService.listActive();
 
   const results = await Promise.allSettled([
-    memberProfileService.updateSkills(
-      { skillIds: [skills[0]!.id], profileVersion: current.profile.version },
+    memberProfileService.updateProfile(
+      { nickname: "并发甲", version: current.profile.version },
       actor,
     ),
-    memberProfileService.updateSkills(
-      { skillIds: [skills[1]!.id], profileVersion: current.profile.version },
+    memberProfileService.updateProfile(
+      { nickname: "并发乙", version: current.profile.version },
       actor,
     ),
   ]);
@@ -673,10 +659,7 @@ dbTest("M3 他人主页对不存在、软删除与非有效成员统一返回 40
   );
 });
 
-dbTest("M3 技能列表与工作台响应均不含 QQ", async () => {
-  const skills = await skillService.listActive();
-  assert.doesNotMatch(JSON.stringify(skills), /qq|externalId|identity/i);
-
+dbTest("M3 工作台响应均不含 QQ", async () => {
   const created = await createMember("隐私");
   const actor = memberActor(created.member.userId, "req_m3_privacy");
   // self 视图保留 QQ（受保护详情），但 summary 视图不保留
@@ -684,36 +667,6 @@ dbTest("M3 技能列表与工作台响应均不含 QQ", async () => {
   assert.equal(typeof self.profile.qq, "string");
   const dashboard = await memberDashboardService.getDashboard(actor);
   assert.doesNotMatch(JSON.stringify(dashboard), /"qq"/);
-});
-
-// ---------------------------------------------------------------------------
-// 软删除过滤
-// ---------------------------------------------------------------------------
-
-dbTest("M3 技能仓库默认排除软删除技能", async () => {
-  const db = getDb();
-  const created = await createMember("技能软删");
-  const actor = memberActor(created.member.userId, "req_m3_skill_softdelete");
-  const skills = await skillService.listActive();
-  const target = skills[0]!;
-  const current = await memberProfileService.getSelf(actor);
-  await memberProfileService.updateSkills(
-    { skillIds: [target.id], profileVersion: current.profile.version },
-    actor,
-  );
-
-  await db.skill.update({ where: { id: target.id }, data: { deletedAt: new Date() } });
-  try {
-    const memberSkills = await skillRepository.listMemberSkills(created.member.id);
-    assert.equal(memberSkills.length, 0, "软删除技能不得出现在成员技能列表");
-    const active = await skillService.listActive();
-    assert.equal(
-      active.some((skill) => skill.id === target.id),
-      false,
-    );
-  } finally {
-    await db.skill.update({ where: { id: target.id }, data: { deletedAt: null } });
-  }
 });
 
 // ---------------------------------------------------------------------------
@@ -970,6 +923,62 @@ dbTest("M3 越权字段被拒而不是被静默忽略", async () => {
   assert.equal(after.profile.realName, "M3 越权");
 });
 
+dbTest("M3 学号与班级经 HTTP 自助更新，QQ 仍是受控字段", async () => {
+  const created = await createMember("HTTP 学号");
+  const token = await createSessionToken(created.member.userId);
+  const actor = memberActor(created.member.userId, "req_m3_http_identity");
+  const current = await memberProfileService.getSelf(actor);
+
+  const { PATCH } = await import("../../src/app/api/v1/member/profile/route");
+  const accepted = await callRoute(PATCH, "http://localhost/api/v1/member/profile", {
+    method: "PATCH",
+    headers: { cookie: `pc_hospital_session=${token}` },
+    body: { studentId: "20231234", className: "电子 231", version: current.profile.version },
+  });
+  assert.equal(accepted.status, 200, JSON.stringify(accepted.json));
+  const data = accepted.json.data as {
+    version: number;
+    profile: { studentId: string | null; className: string | null; qq: string | null };
+  };
+  assert.equal(data.profile.studentId, "20231234");
+  assert.equal(data.profile.className, "电子 231");
+  assert.equal(data.version, current.profile.version + 1);
+
+  const rejected = await callRoute(PATCH, "http://localhost/api/v1/member/profile", {
+    method: "PATCH",
+    headers: { cookie: `pc_hospital_session=${token}` },
+    body: { studentId: "20239999", qq: "123456", version: data.version },
+  });
+  assert.equal(rejected.status, 400);
+  // 学号 / 班级不可清空：null、空串、纯空白都返回 400
+  for (const body of [
+    { studentId: null, version: data.version },
+    { studentId: "   ", version: data.version },
+    { className: "", version: data.version },
+    { className: "  ", version: data.version },
+  ]) {
+    const rejectedClear = await callRoute(PATCH, "http://localhost/api/v1/member/profile", {
+      method: "PATCH",
+      headers: { cookie: `pc_hospital_session=${token}` },
+      body,
+    });
+    assert.equal(rejectedClear.status, 400, JSON.stringify(body));
+  }
+  const invalidType = await callRoute(PATCH, "http://localhost/api/v1/member/profile", {
+    method: "PATCH",
+    headers: { cookie: `pc_hospital_session=${token}` },
+    body: { studentId: 20231234, version: data.version },
+  });
+  assert.equal(invalidType.status, 400);
+  const invalidError = invalidType.json.error as { fieldErrors?: Record<string, string[]> };
+  assert.ok(invalidError.fieldErrors?.studentId?.length);
+  const after = await memberProfileService.getSelf(actor);
+  assert.equal(after.profile.studentId, "20231234");
+  assert.equal(after.profile.className, "电子 231");
+  assert.equal(after.profile.qq, current.profile.qq);
+  assert.equal(after.profile.version, data.version);
+});
+
 // ---------------------------------------------------------------------------
 // Code review 回归：本次修复的四处缺陷
 //
@@ -1008,116 +1017,6 @@ dbTest("回归：个人主页摘要与工作台使用同一日期口径（本月
   );
   assert.equal(internal.repairSummary.monthApprovedCount.value, 1);
   assert.equal(internal.repairSummary.yearApprovedCount.value, 1);
-});
-
-dbTest("回归：技能审计 before 记录的是移除前的真实集合，而不是空数组", async () => {
-  const created = await createMember("审计集合");
-  const actor = memberActor(created.member.userId, "req_m3_audit_before");
-  const active = await skillService.listActive();
-  const [a, b, c] = active;
-  assert.ok(a && b && c, "Seed 技能不足以覆盖该用例");
-
-  const { PUT } = await import("../../src/app/api/v1/member/profile/skills/route");
-  const token = await createSessionToken(created.member.userId);
-
-  async function putSkills(skillIds: string[]): Promise<void> {
-    const current = await memberProfileService.getSelf(actor);
-    const result = await callRoute(PUT, "http://localhost/api/v1/member/profile/skills", {
-      method: "PUT",
-      headers: { cookie: `pc_hospital_session=${token}` },
-      body: { skillIds, profileVersion: current.profile.version },
-    });
-    assert.equal(result.status, 200, JSON.stringify(result.json));
-  }
-
-  // 第一次：关联 a + b
-  await putSkills([a.id, b.id]);
-  // 第二次：只留 a，移除 b 并新增 c
-  await putSkills([a.id, c.id]);
-
-  const audits = await getDb().auditLog.findMany({
-    where: { action: "MEMBER_SKILLS_UPDATED", targetId: created.member.id },
-    orderBy: { createdAt: "asc" },
-  });
-  assert.equal(audits.length, 2);
-
-  const second = audits[1];
-  const before = (second.beforeSummary as { skillCodes?: string[] } | null)?.skillCodes ?? [];
-  const after = (second.afterSummary as { skillCodes?: string[] } | null)?.skillCodes ?? [];
-
-  // 修复前 beforeCodes 从只含 desired 的 skillRows 过滤 → 恒为 []。
-  assert.equal(before.length, 2, `before 必须包含变更前的两个技能，实际 ${JSON.stringify(before)}`);
-  assert.deepEqual([...before].sort(), [a.code, b.code].sort());
-  assert.deepEqual([...after].sort(), [a.code, c.code].sort());
-  // b 属于「被移除」的旧技能，必须出现在 before 而不在 after。
-  assert.equal(before.includes(b.code), true);
-  assert.equal(after.includes(b.code), false);
-
-  // 幂等重放：集合未变时 before 与 after 相同，且不产生多余审计。
-  await putSkills([a.id, c.id]);
-  const replayAudits = await getDb().auditLog.findMany({
-    where: { action: "MEMBER_SKILLS_UPDATED", targetId: created.member.id },
-    orderBy: { createdAt: "asc" },
-  });
-  const last = replayAudits[replayAudits.length - 1];
-  const replayBefore = (last.beforeSummary as { skillCodes?: string[] } | null)?.skillCodes ?? [];
-  assert.deepEqual([...replayBefore].sort(), [a.code, c.code].sort());
-});
-
-dbTest("issue #68：成员自建标签——同名复用同一行，已被停用的同名标签明确拒绝", async () => {
-  const created = await createMember("自建标签");
-  const token = await createSessionToken(created.member.userId);
-  const { POST } = await import("../../src/app/api/v1/skills/route");
-  const name = `M3 自建标签 ${randomUUID().slice(0, 8)}`;
-  let skillId = "";
-
-  async function create(): Promise<{ status: number; json: Record<string, unknown> }> {
-    return callRoute(POST, "http://localhost/api/v1/skills", {
-      method: "POST",
-      headers: { cookie: `pc_hospital_session=${token}` },
-      body: { name },
-    });
-  }
-
-  try {
-    const first = await create();
-    assert.equal(first.status, 201, JSON.stringify(first.json));
-    const skill = first.json.data as { id: string; code: string; name: string; isActive: boolean };
-    skillId = skill.id;
-    assert.equal(skill.name, name);
-    // 中文名称走 `stableCodeFromName` 的哈希分支：标识由服务端生成，成员不填。
-    assert.match(skill.code, /^SK_[0-9A-F]{8}$/);
-    assert.equal(skill.isActive, true);
-    // 新标签必须立刻出现在成员可选项里（这正是「自建」的用处）。
-    const active = await skillService.listActive();
-    assert.ok(
-      active.some((row) => row.id === skill.id),
-      "自建标签必须出现在 listActive()",
-    );
-
-    // 同名再次提交：复用同一行，既不新增行也不重复写审计（成员重复点击不该攒出同名标签）。
-    const again = await create();
-    assert.equal(again.status, 201, JSON.stringify(again.json));
-    assert.equal((again.json.data as { id: string }).id, skill.id);
-    assert.equal(await getDb().skill.count({ where: { name } }), 1);
-    assert.equal(
-      await getDb().auditLog.count({ where: { action: "skill.created", targetId: skill.id } }),
-      1,
-    );
-
-    // 停用后同名必须拒绝：成员不能靠重新输入同一个名字把管理员停用的标签复活。
-    await getDb().skill.update({ where: { id: skill.id }, data: { isActive: false } });
-    const rejected = await create();
-    assert.equal(rejected.status, 409, JSON.stringify(rejected.json));
-    assert.equal((rejected.json.error as { code: string }).code, "SKILL_INACTIVE");
-  } finally {
-    // 自建标签不在 `prepareFixtures()` 的前缀清理范围内（它只按 realName 前缀删成员数据），
-    // 必须在这里自己收尾：否则第二轮会直接命中「已停用同名」分支，用例变成假失败。
-    if (skillId) {
-      await getDb().auditLog.deleteMany({ where: { targetType: "Skill", targetId: skillId } });
-    }
-    await getDb().skill.deleteMany({ where: { name } });
-  }
 });
 
 dbTest("回归：单路查询失败只降级该区块，其余区块照常返回真实数据", async () => {

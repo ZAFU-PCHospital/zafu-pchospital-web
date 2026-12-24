@@ -91,7 +91,7 @@ export const categoryTableSpec: TableViewSpec<RepairCategoryAdminView, CategoryT
       key: "state",
       label: copy.table.state,
       kind: "select",
-      // 启用沿用「通过」语气色，停用走中性色（与技能标签表同一语气规则）。
+      // 启用沿用「通过」语气色，停用走中性色。
       render: (category) => (
         <span
           className={

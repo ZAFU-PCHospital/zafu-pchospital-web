@@ -1,364 +1,327 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
+import { MemberIdentityFields, type IdentityField } from "@/components/member/MemberIdentityFields";
+import { MemberSection } from "@/components/member/MemberSection";
 import { Button } from "@/components/ui/Button";
-import { memberCopy } from "@/config/member";
-import { TagPicker } from "@/components/ui/TagPicker";
-import { mergeSkillOptions } from "@/features/skills/skill-options";
-import {
-  MEMBER_NICKNAME_MAX_LENGTH,
-  MEMBER_SKILL_LIMIT,
-  SKILL_NAME_MAX_LENGTH,
-  type MemberSelfProfile,
-  type SkillView,
-} from "@/types/contracts";
+import { MEMBER_PROFILE_UPDATED_EVENT, memberCopy } from "@/config/member";
+import { CLASS_NAME_MAX_LENGTH, STUDENT_ID_MAX_LENGTH } from "@/lib/security/normalization";
+import { MEMBER_NICKNAME_MAX_LENGTH, type MemberSelfProfile } from "@/types/contracts";
 
 /**
- * MemberProfileEditor —— 昵称 + 技能标签编辑
+ * MemberProfileEditor —— 基本资料展示 / 行内编辑
  *
- * 两个字段走两个接口，乐观锁版本号各不相同：
- * - `PATCH /member/profile` 用 `profile.version` 更新昵称；
- * - `PUT /member/profile/skills` 用 `profileVersion` 更新技能关联。
+ * 默认以只读文本展示学号、班级、昵称；点击「编辑资料」后在同一区块内展开表单，
+ * 不打开弹窗。保存走 `PATCH /member/profile`，用 `profile.version` 做乐观锁更新。
  *
  * 关键点：
  * 1. 每次成功保存都必须用响应里的新 `version` 覆盖本地值，否则第二次保存必然 409。
  * 2. 409（版本冲突）与普通失败要给**不同**提示：冲突时引导刷新，而不是让用户重试。
- * 3. 昵称前端只做「长度 + 空白」这样的廉价校验，真实规则以服务端为准；
+ * 3. 前端只做「长度 + 空白」这样的廉价校验，真实规则以服务端为准；
  *    服务端的 `fieldErrors` 一律原样展示。
+ * 4. 保存成功自动收起并回到展示态；失败保持编辑态与当前输入；取消丢弃草稿。
  */
 
 export type MemberProfileEditorProps = {
   profile: MemberSelfProfile;
-  /** 服务端已确认的启用技能列表 */
-  availableSkills: SkillView[];
   /** 保存成功后把最新资料回传给父级，保持只读视图同步 */
   onProfileChange: (profile: MemberSelfProfile) => void;
 };
 
-type Status = { kind: "idle" | "saving" | "saved" | "error" | "conflict"; message?: string };
+type ProfileField = "nickname" | "studentId" | "className";
+type Status = {
+  kind: "idle" | "saving" | "saved" | "error" | "conflict";
+  message?: string;
+  /** 出错的字段（服务端 fieldErrors 或前端校验），用于字段级 aria-invalid / 错误关联 */
+  field?: ProfileField;
+};
 
-export function MemberProfileEditor({
-  profile,
-  availableSkills,
-  onProfileChange,
-}: MemberProfileEditorProps) {
+export function MemberProfileEditor({ profile, onProfileChange }: MemberProfileEditorProps) {
   const copy = memberCopy.profile;
+  const [editing, setEditing] = useState(false);
   const [nickname, setNickname] = useState(profile.nickname ?? "");
+  const [studentId, setStudentId] = useState(profile.studentId ?? "");
+  const [className, setClassName] = useState(profile.className ?? "");
   const [version, setVersion] = useState(profile.version);
-  const [selectedSkillIds, setSelectedSkillIds] = useState<string[]>(() =>
-    profile.skills.map((skill) => skill.id),
-  );
-  const [skillVersion, setSkillVersion] = useState(profile.version);
-  /**
-   * 成员本轮新建的标签。它们已经是库里的真实行，只是父级传入的
-   * `availableSkills` 是服务端渲染时的那一份、不会自己变，所以本地补进来。
-   */
-  const [createdSkills, setCreatedSkills] = useState<SkillView[]>([]);
-  const [newSkillName, setNewSkillName] = useState("");
-  const skillOptions = useMemo(
-    () => mergeSkillOptions([...availableSkills, ...createdSkills], profile.skills),
-    [availableSkills, createdSkills, profile.skills],
-  );
+  const [profileStatus, setProfileStatus] = useState<Status>({ kind: "idle" });
 
-  // 父级刷新资料后同步本地草稿（例如用户点了「取消」重新载入）
+  const editButtonRef = useRef<HTMLButtonElement>(null);
+  const studentIdRef = useRef<HTMLInputElement>(null);
+  const classNameRef = useRef<HTMLInputElement>(null);
+  const nicknameRef = useRef<HTMLInputElement>(null);
+  const submittingRef = useRef(false);
+  const returnFocusRef = useRef(false);
+
+  // 收起状态 / 外部刷新资料时同步草稿；编辑中保留用户当前输入。
   useEffect(() => {
+    if (editing) return;
     setNickname(profile.nickname ?? "");
+    setStudentId(profile.studentId ?? "");
+    setClassName(profile.className ?? "");
     setVersion(profile.version);
-    setSelectedSkillIds(profile.skills.map((skill) => skill.id));
-    setSkillVersion(profile.version);
-  }, [profile]);
+  }, [profile, editing]);
 
-  const [nicknameStatus, setNicknameStatus] = useState<Status>({ kind: "idle" });
-  const [skillsStatus, setSkillsStatus] = useState<Status>({ kind: "idle" });
-  /** 新建标签的独立状态；技能区只渲染一条状态行（见下方渲染处），避免区块高度来回变。 */
-  const [createStatus, setCreateStatus] = useState<Status>({ kind: "idle" });
+  // 仅由用户触发的展开 / 收起移动焦点，普通刷新不抢焦点。
+  useEffect(() => {
+    if (editing) {
+      studentIdRef.current?.focus();
+    } else if (returnFocusRef.current) {
+      returnFocusRef.current = false;
+      editButtonRef.current?.focus();
+    }
+  }, [editing]);
 
   const nicknameDirty = nickname !== (profile.nickname ?? "");
-  const skillsDirty = useMemo(() => {
-    const current = [...profile.skills.map((skill) => skill.id)].sort();
-    const next = [...selectedSkillIds].sort();
-    return current.length !== next.length || current.some((id, index) => id !== next[index]);
-  }, [profile.skills, selectedSkillIds]);
+  const studentIdDirty = studentId !== (profile.studentId ?? "");
+  const classNameDirty = className !== (profile.className ?? "");
+  const profileDirty = nicknameDirty || studentIdDirty || classNameDirty;
+  const saving = profileStatus.kind === "saving";
 
-  const saveNickname = useCallback(async () => {
-    const trimmed = nickname.trim();
-    if (trimmed.length > MEMBER_NICKNAME_MAX_LENGTH) {
-      setNicknameStatus({ kind: "error", message: copy.invalidNickname });
+  const focusField = useCallback((field?: ProfileField) => {
+    if (field === "studentId") studentIdRef.current?.focus();
+    else if (field === "className") classNameRef.current?.focus();
+    else if (field === "nickname") nicknameRef.current?.focus();
+  }, []);
+
+  // 校验 / 服务端字段错误在渲染提交后再聚焦，避免请求中禁用或状态未刷新导致 focus 失效。
+  useEffect(() => {
+    if (profileStatus.kind === "error" && profileStatus.field) {
+      focusField(profileStatus.field);
+    }
+  }, [profileStatus, focusField]);
+
+  const startEdit = useCallback(() => {
+    if (saving) return;
+    setNickname(profile.nickname ?? "");
+    setStudentId(profile.studentId ?? "");
+    setClassName(profile.className ?? "");
+    setVersion(profile.version);
+    setProfileStatus({ kind: "idle" });
+    setEditing(true);
+  }, [profile, saving]);
+
+  const cancelEdit = useCallback(() => {
+    if (submittingRef.current || saving) return;
+    setNickname(profile.nickname ?? "");
+    setStudentId(profile.studentId ?? "");
+    setClassName(profile.className ?? "");
+    setVersion(profile.version);
+    setProfileStatus({ kind: "idle" });
+    returnFocusRef.current = true;
+    setEditing(false);
+  }, [profile, saving]);
+
+  const saveProfile = useCallback(async () => {
+    if (submittingRef.current || saving || !profileDirty) return;
+
+    const trimmedNickname = nickname.trim();
+    if (trimmedNickname.length > MEMBER_NICKNAME_MAX_LENGTH) {
+      setProfileStatus({ kind: "error", message: copy.invalidNickname, field: "nickname" });
+      return;
+    }
+    if (studentIdDirty && studentId.trim() === "") {
+      setProfileStatus({ kind: "error", message: copy.studentIdRequired, field: "studentId" });
+      return;
+    }
+    if (classNameDirty && className.trim() === "") {
+      setProfileStatus({ kind: "error", message: copy.classNameRequired, field: "className" });
       return;
     }
 
-    setNicknameStatus({ kind: "saving" });
+    const payload: {
+      nickname?: string | null;
+      studentId?: string;
+      className?: string;
+      version: number;
+    } = { version };
+    if (nicknameDirty) payload.nickname = trimmedNickname === "" ? null : trimmedNickname;
+    if (studentIdDirty) payload.studentId = studentId.trim();
+    if (classNameDirty) payload.className = className.trim();
+
+    submittingRef.current = true;
+    setProfileStatus({ kind: "saving" });
     try {
       const response = await fetch("/api/v1/member/profile", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         cache: "no-store",
-        body: JSON.stringify({ nickname: trimmed === "" ? null : trimmed, version }),
+        body: JSON.stringify(payload),
       });
       const json = await response.json();
 
       if (!json.success) {
-        setNicknameStatus(describeFailure(json, copy.conflict, copy.saveFailed));
+        setProfileStatus(describeFailure(json, copy.conflict, copy.saveFailed));
         return;
       }
 
       const next = json.data.profile as MemberSelfProfile;
       setVersion(json.data.version);
-      setSkillVersion(json.data.version);
       onProfileChange(next);
-      setNicknameStatus({ kind: "saved", message: copy.saved });
+      setProfileStatus({ kind: "saved", message: copy.saved });
+      returnFocusRef.current = true;
+      setEditing(false);
+      window.dispatchEvent(new Event(MEMBER_PROFILE_UPDATED_EVENT));
     } catch {
-      setNicknameStatus({ kind: "error", message: copy.saveFailed });
+      setProfileStatus({ kind: "error", message: copy.saveFailed });
+    } finally {
+      submittingRef.current = false;
     }
   }, [
+    className,
+    classNameDirty,
+    copy.classNameRequired,
     copy.conflict,
     copy.invalidNickname,
     copy.saveFailed,
     copy.saved,
+    copy.studentIdRequired,
     nickname,
+    nicknameDirty,
     onProfileChange,
+    profileDirty,
+    saving,
+    studentId,
+    studentIdDirty,
     version,
   ]);
 
-  const saveSkills = useCallback(async () => {
-    if (selectedSkillIds.length > MEMBER_SKILL_LIMIT) {
-      setSkillsStatus({
-        kind: "error",
-        message: copy.skillsLimitReached.replace("{limit}", String(MEMBER_SKILL_LIMIT)),
-      });
-      return;
-    }
-
-    setCreateStatus({ kind: "idle" });
-    setSkillsStatus({ kind: "saving" });
-    try {
-      const response = await fetch("/api/v1/member/profile/skills", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        cache: "no-store",
-        body: JSON.stringify({ skillIds: selectedSkillIds, profileVersion: skillVersion }),
-      });
-      const json = await response.json();
-
-      if (!json.success) {
-        setSkillsStatus(describeFailure(json, copy.conflict, copy.saveFailed));
-        return;
-      }
-
-      setSkillVersion(json.data.version);
-      setVersion(json.data.version);
-      // 保存接口返回的是技能视图，不是完整资料；这里把它并入资料后回传父级。
-      onProfileChange({
-        ...profile,
-        skills: json.data.skills as SkillView[],
-        version: json.data.version,
-      });
-      setSkillsStatus({ kind: "saved", message: copy.skillsSaved });
-    } catch {
-      setSkillsStatus({ kind: "error", message: copy.saveFailed });
-    }
-  }, [
-    copy.conflict,
-    copy.saveFailed,
-    copy.skillsLimitReached,
-    copy.skillsSaved,
-    onProfileChange,
-    profile,
-    selectedSkillIds,
-    skillVersion,
-  ]);
-
-  /**
-   * 新建一个标签库里没有的标签，并顺手选中它（成员自建，无需审核）。
-   *
-   * 同名标签由服务端复用（返回已有行），因此这里不需要「这个名字是不是已经有了」的预检；
-   * 新建只写标签库，**不**自动保存关联 —— 关联仍然由「保存」按钮走带乐观锁的 PUT，
-   * 两个动作不合并，避免一次点击里连做两次带版本号的写。
-   */
-  const createSkill = useCallback(async () => {
-    setCreateStatus({ kind: "saving" });
-    try {
-      const response = await fetch("/api/v1/skills", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        cache: "no-store",
-        body: JSON.stringify({ name: newSkillName.trim() }),
-      });
-      const json = await response.json();
-
-      if (!json.success) {
-        setCreateStatus(describeFailure(json, copy.conflict, copy.skillCreateFailed));
-        return;
-      }
-
-      const created = json.data as SkillView;
-      setCreatedSkills((current) =>
-        current.some((skill) => skill.id === created.id) ? current : [...current, created],
-      );
-      setNewSkillName("");
-      // 已达上限时不自动选中：选择器自己的「已达上限」提示已经说明了原因。
-      setSelectedSkillIds((current) =>
-        current.includes(created.id) || current.length >= MEMBER_SKILL_LIMIT
-          ? current
-          : [...current, created.id],
-      );
-      setSkillsStatus({ kind: "idle" });
-      setCreateStatus({
-        kind: "saved",
-        message: copy.skillCreated.replace("{name}", created.name),
-      });
-    } catch {
-      setCreateStatus({ kind: "error", message: copy.skillCreateFailed });
-    }
-  }, [copy.conflict, copy.skillCreateFailed, copy.skillCreated, newSkillName]);
-
+  const studentIdHint = copy.studentIdHint.replace("{max}", String(STUDENT_ID_MAX_LENGTH));
+  const classNameHint = copy.classNameHint.replace("{max}", String(CLASS_NAME_MAX_LENGTH));
   const nicknameHint = copy.nicknameHint.replace("{max}", String(MEMBER_NICKNAME_MAX_LENGTH));
-  const skillsLead = copy.skillsLead.replace("{limit}", String(MEMBER_SKILL_LIMIT));
-  /** 保存关联或新建标签期间，技能区的选择器/输入行一起禁用——两件事写的是同一批数据。 */
-  const skillsBusy = skillsStatus.kind === "saving" || createStatus.kind === "saving";
+  const invalidField = profileStatus.kind === "error" ? profileStatus.field : undefined;
+  const studentIdInvalid = invalidField === "studentId";
+  const classNameInvalid = invalidField === "className";
+  const nicknameInvalid = invalidField === "nickname";
+  const displayFields: IdentityField[] = [
+    { label: copy.fieldStudentId, value: profile.studentId, muted: !profile.studentId },
+    { label: copy.fieldClassName, value: profile.className, muted: !profile.className },
+    { label: copy.nicknameLabel, value: profile.nickname, muted: !profile.nickname },
+  ];
 
   return (
-    <>
-      <div className="member-section">
-        <header className="member-section__head">
-          <h2 className="member-section__title" id="member-nickname-title">
-            {copy.nicknameLabel}
-          </h2>
-          <span className="member-section__tag">Nickname</span>
-        </header>
-        <form
-          className="member-form"
-          aria-labelledby="member-nickname-title"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void saveNickname();
-          }}
+    <MemberSection
+      id="member-basic-title"
+      title={copy.basicInfoTitle}
+      tag={copy.basicInfoTag}
+      className="member-profile-basic"
+      action={
+        <Button
+          ref={editButtonRef}
+          variant="outline"
+          icon="edit"
+          aria-controls="member-basic-info"
+          aria-expanded={editing}
+          disabled={editing}
+          onClick={startEdit}
         >
-          <label className="field">
-            <span className="field__label">{copy.nicknameLabel}</span>
-            <input
-              className="field__input"
-              value={nickname}
-              maxLength={MEMBER_NICKNAME_MAX_LENGTH}
-              placeholder={copy.nicknamePlaceholder}
-              onChange={(event) => {
-                setNickname(event.target.value);
-                setNicknameStatus({ kind: "idle" });
-              }}
-            />
-            <span className="member-section__note">{nicknameHint}</span>
-          </label>
-          <div className="member-form__actions">
-            <Button
-              type="submit"
-              variant="solid"
-              disabled={nicknameStatus.kind === "saving" || !nicknameDirty}
-            >
-              {nicknameStatus.kind === "saving" ? memberCopy.common.saving : memberCopy.common.save}
-            </Button>
-            {nicknameDirty ? (
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => {
-                  setNickname(profile.nickname ?? "");
-                  setNicknameStatus({ kind: "idle" });
+          {copy.editAction}
+        </Button>
+      }
+    >
+      <div id="member-basic-info" className="member-profile-basic__body">
+        {editing ? (
+          <form
+            className="member-form"
+            aria-labelledby="member-basic-title"
+            aria-busy={saving || undefined}
+            onSubmit={(event) => {
+              event.preventDefault();
+              void saveProfile();
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && !saving) {
+                event.preventDefault();
+                cancelEdit();
+              }
+            }}
+          >
+            <label className="field">
+              <span className="field__label">{copy.fieldStudentId}</span>
+              <input
+                ref={studentIdRef}
+                className="field__input"
+                id="member-student-id"
+                value={studentId}
+                readOnly={saving}
+                aria-disabled={saving || undefined}
+                aria-required="true"
+                aria-invalid={studentIdInvalid || undefined}
+                aria-describedby={`member-student-id-hint${studentIdInvalid ? " member-profile-status" : ""}`}
+                maxLength={STUDENT_ID_MAX_LENGTH}
+                placeholder={copy.studentIdPlaceholder}
+                onChange={(event) => {
+                  setStudentId(event.target.value);
+                  setProfileStatus({ kind: "idle" });
                 }}
-              >
+              />
+              <span className="member-section__note" id="member-student-id-hint">
+                {studentIdHint}
+              </span>
+            </label>
+            <label className="field">
+              <span className="field__label">{copy.fieldClassName}</span>
+              <input
+                ref={classNameRef}
+                className="field__input"
+                id="member-class-name"
+                value={className}
+                readOnly={saving}
+                aria-disabled={saving || undefined}
+                aria-required="true"
+                aria-invalid={classNameInvalid || undefined}
+                aria-describedby={`member-class-name-hint${classNameInvalid ? " member-profile-status" : ""}`}
+                maxLength={CLASS_NAME_MAX_LENGTH}
+                placeholder={copy.classNamePlaceholder}
+                onChange={(event) => {
+                  setClassName(event.target.value);
+                  setProfileStatus({ kind: "idle" });
+                }}
+              />
+              <span className="member-section__note" id="member-class-name-hint">
+                {classNameHint}
+              </span>
+            </label>
+            <label className="field">
+              <span className="field__label">{copy.nicknameLabel}</span>
+              <input
+                ref={nicknameRef}
+                className="field__input"
+                id="member-nickname"
+                value={nickname}
+                readOnly={saving}
+                aria-disabled={saving || undefined}
+                aria-invalid={nicknameInvalid || undefined}
+                aria-describedby={`member-nickname-hint${nicknameInvalid ? " member-profile-status" : ""}`}
+                maxLength={MEMBER_NICKNAME_MAX_LENGTH}
+                placeholder={copy.nicknamePlaceholder}
+                onChange={(event) => {
+                  setNickname(event.target.value);
+                  setProfileStatus({ kind: "idle" });
+                }}
+              />
+              <span className="member-section__note" id="member-nickname-hint">
+                {nicknameHint}
+              </span>
+            </label>
+            <div className="member-form__actions">
+              <Button type="submit" variant="solid" disabled={saving || !profileDirty}>
+                {saving ? memberCopy.common.saving : copy.saveChanges}
+              </Button>
+              <Button type="button" variant="ghost" disabled={saving} onClick={cancelEdit}>
                 {memberCopy.common.cancel}
               </Button>
-            ) : null}
-          </div>
-          <StatusLine status={nicknameStatus} />
-        </form>
+            </div>
+            <StatusLine status={profileStatus} id="member-profile-status" />
+          </form>
+        ) : (
+          <>
+            <MemberIdentityFields fields={displayFields} />
+            <StatusLine status={profileStatus} id="member-profile-status" />
+          </>
+        )}
       </div>
-
-      <div className="member-section">
-        <header className="member-section__head">
-          <h2 className="member-section__title" id="member-skills-editor-title">
-            {copy.skillsTitle}
-          </h2>
-          <span className="member-section__tag">{copy.skillsTag}</span>
-        </header>
-        <p className="member-section__note">{skillsLead}</p>
-        <TagPicker
-          options={skillOptions}
-          selectedIds={selectedSkillIds}
-          limit={MEMBER_SKILL_LIMIT}
-          disabled={skillsBusy}
-          labels={{
-            empty: copy.skillsEmpty,
-            remaining: copy.skillsRemaining,
-            remove: copy.skillsRemove,
-            inactive: copy.skillInactiveSelected,
-            limitReached: copy.skillsLimitReached,
-          }}
-          onChange={(next) => {
-            setSelectedSkillIds(next);
-            setSkillsStatus({ kind: "idle" });
-          }}
-        />
-
-        {/* 标签库没有的名称可以自己新建（无需审核）：输入行常驻，
-            不存在「点一下多出一行」的位移。 */}
-        <form
-          className="member-form"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void createSkill();
-          }}
-        >
-          <label className="field">
-            <span className="field__label">{copy.skillCreateLabel}</span>
-            <input
-              className="field__input"
-              value={newSkillName}
-              maxLength={SKILL_NAME_MAX_LENGTH}
-              placeholder={copy.skillCreatePlaceholder}
-              disabled={skillsBusy}
-              onChange={(event) => {
-                setNewSkillName(event.target.value);
-                setCreateStatus({ kind: "idle" });
-              }}
-            />
-            <span className="member-section__note">{copy.skillCreateHint}</span>
-          </label>
-          <div className="member-form__actions">
-            <Button
-              type="submit"
-              variant="ghost"
-              disabled={skillsBusy || newSkillName.trim() === ""}
-            >
-              {createStatus.kind === "saving" ? copy.skillCreateBusy : copy.skillCreateAction}
-            </Button>
-          </div>
-        </form>
-
-        <div className="member-form__actions">
-          <Button
-            variant="solid"
-            disabled={skillsBusy || !skillsDirty}
-            onClick={() => void saveSkills()}
-          >
-            {skillsStatus.kind === "saving" ? memberCopy.common.saving : memberCopy.common.save}
-          </Button>
-          {skillsDirty ? (
-            <Button
-              variant="ghost"
-              onClick={() => {
-                setSelectedSkillIds(profile.skills.map((skill) => skill.id));
-                setSkillsStatus({ kind: "idle" });
-              }}
-            >
-              {memberCopy.common.cancel}
-            </Button>
-          ) : null}
-        </div>
-        {/* 技能区共用一条状态行：新建与保存的结果不会同时有效，各占一行会让区块高度来回变。 */}
-        <StatusLine status={createStatus.kind === "idle" ? skillsStatus : createStatus} />
-      </div>
-    </>
+    </MemberSection>
   );
 }
 
@@ -374,14 +337,26 @@ function describeFailure(
   }
   // 服务端逐字段错误优先（例如昵称含控制字符），否则用服务端 message，最后才兜底。
   const fieldErrors = json.error?.fieldErrors as Record<string, string[]> | undefined;
-  const firstField = fieldErrors ? Object.values(fieldErrors)[0]?.[0] : undefined;
-  return { kind: "error", message: firstField ?? json.error?.message ?? fallbackLabel };
+  const firstEntry = fieldErrors
+    ? Object.entries(fieldErrors).find(([, messages]) => messages?.length)
+    : undefined;
+  const rawField = firstEntry?.[0];
+  const field: ProfileField | undefined =
+    rawField === "nickname" || rawField === "studentId" || rawField === "className"
+      ? rawField
+      : undefined;
+  return {
+    kind: "error",
+    message: firstEntry?.[1]?.[0] ?? json.error?.message ?? fallbackLabel,
+    field,
+  };
 }
 
-function StatusLine({ status }: { status: Status }) {
+function StatusLine({ status, id }: { status: Status; id?: string }) {
   if (status.kind === "idle" || !status.message) return null;
   return (
     <p
+      id={id}
       className={`member-form__status ${status.kind === "error" || status.kind === "conflict" ? "member-form__status--error" : ""}`}
       role={status.kind === "error" || status.kind === "conflict" ? "alert" : "status"}
       aria-live="polite"

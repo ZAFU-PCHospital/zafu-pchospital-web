@@ -444,7 +444,9 @@ export class AuthService {
     }
     return {
       userId,
-      displayName: user.displayName,
+      // 有效成员优先展示档案昵称，保证侧栏账号区与成员页 hero 是同一个名字；
+      // 未设置昵称或非成员账号回退到账号 displayName（建档时与实名一致）。
+      displayName: (activeMember ? user.memberProfile?.nickname?.trim() : null) || user.displayName,
       roles,
       permissions: permissionsForRoles(roles),
       memberProfileId: user.memberProfile?.id ?? null,

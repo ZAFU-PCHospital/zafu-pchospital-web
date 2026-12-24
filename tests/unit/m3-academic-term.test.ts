@@ -10,11 +10,7 @@ import {
 } from "../../src/lib/academic-term";
 import { ApiErrorCode } from "../../src/lib/api/errors";
 import { Permission } from "../../src/types/contracts";
-import {
-  MEMBER_NICKNAME_MAX_LENGTH,
-  MEMBER_RECENT_REPAIR_LIMIT,
-  MEMBER_SKILL_LIMIT,
-} from "../../src/types/contracts";
+import { MEMBER_NICKNAME_MAX_LENGTH, MEMBER_RECENT_REPAIR_LIMIT } from "../../src/types/contracts";
 
 // ---------------------------------------------------------------------------
 // 学年口径（固定 9/1 → 次年 9/1，不再读环境变量）
@@ -197,10 +193,6 @@ test("M3 稳定错误码已进入公共错误码集合", () => {
     "MEMBER_PROFILE_FORBIDDEN",
     "MEMBER_PROFILE_VERSION_CONFLICT",
     "MEMBER_PROFILE_INVALID_NICKNAME",
-    "SKILL_NOT_FOUND",
-    "SKILL_INACTIVE",
-    "SKILL_LIMIT_EXCEEDED",
-    "SKILL_SELECTION_INVALID",
   ]) {
     assert.equal(ApiErrorCode.includes(code as (typeof ApiErrorCode)[number]), true, code);
   }
@@ -211,14 +203,12 @@ test("M3 权限已进入公共 Permission 集合", () => {
     "member.profile.read_self",
     "member.profile.update_self",
     "member.profile.read_internal",
-    "member.skill.assign_self",
   ]) {
     assert.equal(Permission.includes(permission as (typeof Permission)[number]), true, permission);
   }
 });
 
 test("M3 数量边界常量固定为契约值", () => {
-  assert.equal(MEMBER_SKILL_LIMIT, 12);
   assert.equal(MEMBER_NICKNAME_MAX_LENGTH, 64);
   assert.equal(MEMBER_RECENT_REPAIR_LIMIT, 5);
 });

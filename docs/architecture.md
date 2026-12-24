@@ -110,7 +110,6 @@
 │   │   ├── repairs/           # 维修草稿、审核、查询
 │   │   ├── member-dashboard/  # 工作台聚合
 │   │   ├── member-profile/    # 个人主页
-│   │   ├── skills/            # 技能标签（读取 + 成员自建，issue #68）
 │   │   ├── repair-activities/ # 活动、公开报名、接待台（签到 / 落单 / 撤回）
 │   │   └── community/         # 收藏、审核通知（评论已退役）
 │   ├── types/                 # 公共 Enum / API / Service Contract 唯一事实来源

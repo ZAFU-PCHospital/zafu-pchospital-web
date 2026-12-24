@@ -6,7 +6,7 @@ import { AppError } from "@/lib/api/errors";
  * 与 `features/repairs/repair-http.ts` 同一思路：把「请求里来的都是 `unknown`」这件事
  * 收敛到一层显式白名单里，**不在 Route Handler 里 parseInt / Boolean(...)**。
  * 单独一份而不是复用 `repair-http.ts`：那个文件的解析器都带维修领域语义
- * （`repairListInput`、`draftInput`），塞进技能 / 审计 / 设置的白名单会互相牵扯。
+ * （`repairListInput`、`draftInput`），塞进审计 / 设置的白名单会互相牵扯。
  */
 
 /** 查询参数：空串按「未提供」处理，避免界面清空输入框后送出 `?status=`。 */

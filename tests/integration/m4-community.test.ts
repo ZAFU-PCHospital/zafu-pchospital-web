@@ -77,7 +77,6 @@ async function prepareFixtures(): Promise<void> {
   await db.repairRecord.deleteMany({
     where: { memberProfile: { realName: { startsWith: "M4 " } } },
   });
-  await db.userSkill.deleteMany({ where: { memberProfile: { realName: { startsWith: "M4 " } } } });
   await db.auditLog.deleteMany({
     where: { action: { startsWith: "repair.comment." } },
   });
@@ -162,6 +161,8 @@ async function createMember(label: string, nickname?: string) {
       nickname,
       qq: `7${serial}`,
       phone: `138${serial}`,
+      studentId: `M4-${serial}`,
+      className: "M4 测试班",
       idempotencyKey: randomUUID(),
     },
     adminActor,

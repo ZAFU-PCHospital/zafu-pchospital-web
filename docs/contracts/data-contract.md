@@ -142,13 +142,14 @@ verify_failed / verify_blocked`、`email.reset.authorization.issued / consumed`�
 - 面试状态与账号发放状态使用两个独立字段。
 - `account_provisions` 同时约束幂等键以及 `(source_type, source_id)` 唯一。
 - Review、Redemption、Provision、AuditLog 不提供业务删除入口。
-- 招募与邀请码注册都要求学号 / 班级**必填**（issue #147）：学号是保留前导零的自由字符串，
-  trim 后 1–32 字符，不要求纯数字、不建唯一索引、不进入 `user_identities`；
-  提交报名 / 邀请码注册不按学号去重，首次面试通过另按上述规则检查有效成员；
-  班级 trim 后 1–80 字符。`join_applications` 的两列为可空列 —— 迁移前的历史报名没有
-  该信息，保持 `NULL`、不批量回填；新提交由应用层保证必填。
-- 面试通过发放把报名上的有效学号 / 班级带入成员档案；历史 `NULL` / 空白值转为
-  「不更新该字段」，不会清空档案里已有的有效值。`MemberProfile` 的历史可空性不变。
+- 招募、邀请码注册、管理端创建成员与自动发放新建成员档案都要求学号 / 班级**必填**
+  （issue #147 + 全链路收口）：学号是保留前导零的自由字符串，trim 后 1–32 字符，
+  不要求纯数字、不建唯一索引、不进入 `user_identities`；提交报名 / 邀请码注册不按学号去重，
+  首次面试通过另按上述规则检查有效成员；班级 trim 后 1–80 字符。`join_applications`
+  的两列为可空列 —— 迁移前的历史报名没有该信息，保持 `NULL`、不批量回填；新提交由应用层保证必填。
+- 面试通过发放把报名上的有效学号 / 班级带入成员档案；复用已有档案时历史 `NULL` / 空白值转为
+  「不更新该字段」，不会清空档案里已有的有效值。**新建档案**缺少学号或班级时拒绝发放并整笔回滚，
+  不产生空白新档案；历史空白成员可后续由本人或管理员补填。`MemberProfile` 的历史可空性不变。
 
 ## 邀请码不变量
 
@@ -279,26 +280,23 @@ Repository / Service 的默认读取必须加 `deletedAt: null`。身份采用�
 - 撤回排队只恢复 REGISTERED、清空 checkedInAt 与 `checkInOrder`，保留核对后的类型；公开查询、
   后台与 board 读取同一报名行，后续 serve 用该类型映射维修草稿分类。
 
-## M3 技能标签契约
+## M3 技能标签（已下线并删表）
 
-- `skills` 用稳定 `code` 幂等 Seed，初始 8 项：`WINDOWS`、`HARDWARE`、`NETWORK`、`LINUX`、
-  `LAPTOP_DISASSEMBLY`、`SYSTEM_INSTALLATION`、`DRIVER`、`STORAGE`。停用用 `is_active = false`，
-  不物理删除，历史引用保留。
-- `user_skills` 是 `member_profiles` 与 `skills` 的多对多关联，**不使用** `users` 作主体 ——
-  成员身份的唯一载体是 `member_profiles`，QQ 绝不出现在关联键上。
-- `user_skills` 唯一约束为 `(member_profile_id, skill_id)`，**取消选择走 `deleted_at` 软删除**，
-  不物理删除行；重新选择恢复同一行，保证历史可追溯且不产生重复记录。
-- 成员选择的技能上限为 12（`MEMBER_SKILL_LIMIT`），服务端为权威校验点。
-- 已停用技能不能新增关联，但既有保留不被静默删除。
-- 成员可自建标签（issue #68，业务确认无需审核），但只能提供名称（≤ 80 字符）：
-  库里已有同名启用标签时**复用该行**，已停用则拒绝（`SKILL_INACTIVE`）——
-  停用状态不能靠重新输入同一个名字复活；`code` / 描述 / 排序仍由系统或管理员决定。
+技能标签功能已下线：成员与后台界面、技能相关 API / Service / 权限 / 错误码、测试与
+契约文档均已移除，Seed 不再写入技能。历史 `skills` / `user_skills` 表在部署前导出归档后，
+由前向 Migration `20261224082000_drop_skill_tables` 删除；历史审计记录保留，仅用于展示旧日志。
 
 ## M3 成员资料契约
 
 - 昵称 `nickname` 由成员自助维护，长度上限 64（`MEMBER_NICKNAME_MAX_LENGTH`），
   拒绝换行与控制字符；留空表示回退展示实名。
-- `member_profiles.version` 是资料与技能共用的乐观锁：昵称更新与技能保存都必须提交当前版本，
+- 学号 `studentId` 与班级 `className` 可由成员自助维护（`PATCH /member/profile`）与管理员编辑：
+  沿用 issue #147 的统一约束（trim 后 1–32 / 1–80 字符、保留前导零、不做唯一性校验），
+  可填写 / 修改但不可清空（`null`、空串、纯空白、非字符串或超长返回 400 `VALIDATION_FAILED`）；
+  历史空白成员未提交该字段时保持原值（`NULL`），可补填；补填后同样不可清空。
+- 实名、QQ、加入时间、角色与成员状态仍由管理员或登录身份维护：QQ 存于
+  `user_identities`（登录身份），修改 QQ 不属于资料编辑。
+- `member_profiles.version` 是资料更新的乐观锁：昵称、学号、班级更新都必须提交当前版本，
   成功后版本递增；过期版本返回 `MEMBER_PROFILE_VERSION_CONFLICT`。
 - 资料的字段可见性由 `ProfileVisibilityPolicy` 裁剪，分三档：
 
@@ -310,7 +308,8 @@ Repository / Service 的默认读取必须加 `deletedAt: null`。身份采用�
 
   因此 QQ、学号、班级只存在于受保护的单成员详情，绝不进入列表、统计或公开数据。
 
-- 学生身份标识（学号、班级）当前由管理员维护，M3 不提供自助修改入口。
+- 成员端可编辑白名单 `editableFields` 为 `nickname` / `studentId` / `className`；
+  实名、QQ 等身份字段不在自助修改范围内，继续由管理员或登录身份维护。
 
 ## M4 收藏与审核通知契约（评论已退役，issue #198）
 
@@ -323,11 +322,6 @@ Repository / Service 的默认读取必须加 `deletedAt: null`。身份采用�
 
 ## M6 批次 2 管理端契约
 
-- **技能标签库**（`skills`，M3 已建表，M6 批次 2 才开放写能力）：与故障分类同一策略 ——
-  只停用 / 启用，**不做物理删除**。标签被 `user_skills` 引用，删行会让历史成员标签无声消失；
-  停用后成员侧 `GET /api/v1/skills` 不再返回它，已有的关联仍然回显。
-  `code` 是小写输入也统一大写的稳定机器码，创建后不可修改；重复 code 返回 409
-  `SKILL_CODE_CONFLICT`（在入口查重，不让唯一键冲突冒泡成 500）。
 - **原评论管理**：已随全部维修评论统一退役；保留历史评论与 `repair.comment.*` 审计的可读解释，不再授予评论权限或提供管理能力。
 - **邀请码列表**：`status` 筛选的是**生效状态**（`NOT_STARTED` / `ACTIVE` / `REVOKED` /
   `EXPIRED` / `EXHAUSTED`），不是库里的存储状态 —— 除 `REVOKED` 外，其余四态在库里都是

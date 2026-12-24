@@ -343,10 +343,8 @@ PR 中记录影响范围。不强制单独评审；但若影响其他模块，�
 ```text
 GET   /api/v1/member/dashboard                     # 工作台聚合视图
 GET   /api/v1/member/profile                       # 自我可见资料 + 摘要 + 最近记录
-PATCH /api/v1/member/profile                       # 更新昵称（乐观锁）
-PUT   /api/v1/member/profile/skills                # 覆盖式保存技能集合（乐观锁）
+PATCH /api/v1/member/profile                       # 更新昵称 / 学号 / 班级（乐观锁）
 GET   /api/v1/members/:memberProfileId/profile     # 他人内部主页（字段已裁剪）
-GET   /api/v1/skills                               # 启用中的技能标签（供选择器使用）
 ```
 
 所有端点为 `runtime = "nodejs"` + `dynamic = "force-dynamic"`，响应头固定
@@ -354,18 +352,25 @@ GET   /api/v1/skills                               # 启用中的技能标签（
 
 写入约束：
 
-- `PATCH /member/profile` 的请求体只接受 `nickname` 与 `version`；出现其他字段
-  （如 `realName`、`studentId`、`className`）返回 `VALIDATION_FAILED` 400，
+- `PATCH /member/profile` 的请求体只接受 `nickname`、`studentId`、`className` 与 `version`；
+  至少提交一个资料字段，全部缺省返回 `VALIDATION_FAILED` 400。出现其他字段
+  （如 `realName`、`qq`、`department`、`status`）返回 `VALIDATION_FAILED` 400，
   而不是静默忽略，避免客户端误以为越权字段已被写入。
-- `PUT /member/profile/skills` 接受**完整期望集合** `skillIds` + `profileVersion`，
-  天然幂等：取消选择走 `UserSkill` 软删除，重新选择恢复同一行；
-  数量上限与未知技能分别返回 `SKILL_LIMIT_EXCEEDED` 400 / `SKILL_NOT_FOUND` 404。
+- 成员自助可改字段为昵称、学号、班级（`MemberSelfProfile.editableFields` 为
+  `["nickname", "studentId", "className"]`）；实名、QQ、加入时间、角色与
+  成员状态保持只读，仍由管理员或登录身份维护（QQ 存于 `user_identities`，改 QQ 不属于
+  资料编辑）。学号 / 班级沿用 issue #147 的统一约束（trim 后 1–32 / 1–80 字符、保留前导零、
+  不做唯一性校验）；二者为必填身份字段，可填写 / 修改但**不可清空**：省略表示不改，
+  提交 `null`、空串、纯空白、非字符串或超长返回 `VALIDATION_FAILED` 400，`fieldErrors`
+  带对应字段。历史空白成员仍可只改其他字段（省略学号 / 班级即保持原值），补填后同样不可清空。
+- 一次 `PATCH` 可同时更新多个字段，共享同一个乐观锁 `version`；审计
+  `MEMBER_PROFILE_UPDATED` 只记录本次提交字段的规范化前后值。
 - 版本过期统一返回 `MEMBER_PROFILE_VERSION_CONFLICT` 409，客户端应提示刷新而非重试。
 - 写接口全部执行 `assertSameOrigin()`（Cookie 认证的 CSRF 防护）。
 
 可见性边界：
 
-- `GET /member/dashboard` 与 `GET /skills` 的响应**不含** QQ、学号、班级与 `userId`；
+- `GET /member/dashboard` 的响应**不含** QQ、学号、班级与 `userId`；
 - QQ 只出现在 `GET /member/profile`（自我）与 `GET /members/:id/profile`（内部）两处，
   页面必须标注「内部可见」；
 - 他人主页对不存在、已软删除、非有效成员与无权访问统一返回 `MEMBER_PROFILE_NOT_FOUND` 404，
@@ -431,11 +436,10 @@ DELETE     /api/v1/admin/comments/:id
 
 | 端点                                                     | 权限                      | 说明                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | -------------------------------------------------------- | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/v1/admin/members`                              | `member:manage`           | 成员列表：`page`/`pageSize`/`query`/`status`/`role`/`sort`；QQ 与手机号**只返回脱敏值**；含 `skills`（技能标签，非敏感）、`joinedAt` 与 `approvedRepairMinutes`（同口径维修总时长）；`sort` 白名单：`realName`/`nickname`/`studentId`/`className`/`status`/`joinedAt` —— 聚合列与关联列不可排序；`filter` 白名单：`status`(eq/neq)、`department`(eq/neq)、`realName`/`nickname`/`studentId`/`className`(contains)、`joinedAt`(gte/lte)                                                                           |
+| `GET /api/v1/admin/members`                              | `member:manage`           | 成员列表：`page`/`pageSize`/`query`/`status`/`role`/`sort`；QQ 与手机号**只返回脱敏值**；含 `joinedAt` 与 `approvedRepairMinutes`（同口径维修总时长）；`sort` 白名单：`realName`/`nickname`/`studentId`/`className`/`status`/`joinedAt` —— 聚合列与关联列不可排序；`filter` 白名单：`status`(eq/neq)、`department`(eq/neq)、`realName`/`nickname`/`studentId`/`className`(contains)、`joinedAt`(gte/lte)                                                                                                         |
 | `GET /api/v1/admin/members/:id`                          | `member:manage`           | 成员详情：唯一返回 QQ / 手机号明文的端点，**每次读取写审计** `member.detail.viewed`                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `PATCH /api/v1/admin/members/:id`                        | `member:manage`           | 编辑实名 / 学号 / 班级 / 昵称；乐观锁 `version`，冲突 409 `MEMBER_PROFILE_VERSION_CONFLICT`；**响应带新的 `version`**（就地编辑要能连续提交同一行）                                                                                                                                                                                                                                                                                                                                                              |
 | `PUT /api/v1/admin/members/:id/roles`                    | `member:manage`           | 角色**全量集合** `{roles:[...]}`；撤销最后一个在册管理员 409 `MEMBER_LAST_ADMIN`                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `PUT /api/v1/admin/members/:id/skills`                   | `member:manage`           | `{skillIds, profileVersion}`，与成员自助同一实现（上限 12）                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `POST /api/v1/admin/members/batch`                       | `member:manage`           | `{memberIds, enabled}`，单次上限 50；**允许部分成功**，`failed` 带稳定错误码                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `POST /api/v1/admin/members/move`                        | `member:manage`           | `{memberIds: string[], beforeId: string \| null}`：把这几行（1–50，保持内部先后）整体拖到 `beforeId` 之前（`null` = 末尾）；整份重排写成稠密 `sortOrder`，落点没变则幂等（`moved: false`）且不写审计；任一位成员不存在 404 `RESOURCE_NOT_FOUND`                                                                                                                                                                                                                                                                  |
 | `GET /api/v1/admin/members/:id/stats`                    | `analytics:read_internal` | M5 个人统计口径的管理端入口；**已禁用成员的历史统计也可查**                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -487,9 +491,6 @@ DELETE     /api/v1/admin/comments/:id
 - 成员列表带 `approvedRepairMinutes`：与 `approvedRepairCount` 完全同口径
   （`APPROVED AND deletedAt IS NULL`）的时长合计，一次 `groupBy` 同时取 `_count` 与 `_sum`，
   界面在同一格里显示「N 次 / X 小时」。时长为空的记录被 `_sum` 忽略，不会算成 0 分钟以外的值。
-- 成员列表带 `skills`（`{id,name,isActive}[]`，按标签库 `sortOrder` 排序）：
-  界面要在表格里直接显示「这个人会什么」，不必为此打开详情。技能标签**不是敏感信息**，
-  与 QQ / 手机号（仍然只在详情接口给明文，且读取写审计）区分开。
 - 成员列表的顺序是**管理员拖出来的顺序**（`member_profiles.sort_order`，第九轮验收）：
   默认值由迁移按「加入时间倒序」逐行回填，所以升级后看到的位置与升级前完全一致；
   新建成员的 `sort_order` 默认 0，与队首并列时用 `created_at desc` 兜底 ——
@@ -503,6 +504,12 @@ DELETE     /api/v1/admin/comments/:id
   `ACCOUNT_IDENTITY_CONFLICT`，不会复用既有档案。原先会走 `ensureMemberProfile` 的更新分支，
   把那位成员的 `realName` / `studentId` / `className` 覆盖掉，而 `setInitialPassword` 因为已有
   密码不再发放初始密码 —— 管理员看到「创建成功」，实际改的是别人的资料（实测踩到）。
+- `POST /api/v1/admin/members` 要求 `studentId` 与 `className` **必填**，沿用同一份约束
+  （trim 后 1–32 / 1–80 字符、保留前导零）；缺失、空串、纯空白、非字符串或超长返回
+  400 `VALIDATION_FAILED`（`fieldErrors.studentId` / `className`），Service 直接调用同样校验；
+  幂等重放核对 `realName` / QQ / 手机号 / 学号 / 班级一致。
+  `PATCH /api/v1/admin/members/:id` 的 `studentId` / `className` 省略表示不改，提供时必须是
+  合法的非空字符串（不可清空）。
 
 新增权限码：`data:export`（仅 `ADMIN`，导出等于把站内数据带出系统）。
 
@@ -523,12 +530,6 @@ DELETE     /api/v1/admin/comments/:id
 
 | 端点                                                                    | 权限                     | 说明                                                                                                    |
 | ----------------------------------------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------- |
-| `GET /api/v1/admin/skills`                                              | `skill:manage`           | 技能标签列表：**含已停用**，并带当前生效的成员关联计数 `usedByMemberCount`                              |
-| `POST /api/v1/admin/skills`                                             | `skill:manage`           | 新增：`{code,name,description?,sortOrder?}`；重复 code 409 `SKILL_CODE_CONFLICT`                        |
-| `PATCH /api/v1/admin/skills/:id`                                        | `skill:manage`           | 修改 `name` / `description` / `sortOrder`；`code` 不可改                                                |
-| `POST /api/v1/admin/skills/:id/deactivate`（或 `activate`）             | `skill:manage`           | 停用 / 重新启用。**不提供删除**：标签被 `user_skills` 引用                                              |
-| `POST /api/v1/admin/skills/:id/reorder`                                 | `skill:manage`           | 上移 / 下移一格：`{direction:"UP"\|"DOWN"}`；已在首末位时**幂等成功**，不报错、不写审计                 |
-| `POST /api/v1/admin/skills/:id/move`                                    | `skill:manage`           | 拖动排序：`{beforeId: string\|null}`（`null` = 拖到末尾）；落点没变时幂等成功                           |
 | `POST /api/v1/admin/repair-categories/:id/reorder`                      | `repair:category:manage` | 同上，上移 / 下移一格                                                                                   |
 | `POST /api/v1/admin/repair-categories/:id/move`                         | `repair:category:manage` | 同上，拖动排序（`{beforeId}`）                                                                          |
 | `GET /api/v1/admin/comments`                                            | —（已退役）              | 认证 / 账号访问检查后统一 404 `RESOURCE_NOT_FOUND`，不查询评论。                                        |
@@ -549,7 +550,7 @@ DELETE     /api/v1/admin/comments/:id
 - **审计只读**：`/admin/audit-logs` 只有 `GET`，没有 `PATCH` / `DELETE`。
   **查看审计不写审计** —— 摘要写入时已脱敏，读取不产生新的 PII 暴露，
   而「读一次写一行」会让审计表自我增殖。
-- **技能标签不删除**：与故障分类同一策略，只停用 / 启用。
+- **故障分类不删除**：只停用 / 启用，历史记录仍引用原分类。
 - **评论管理**已统一退役；历史评论审计保留可读展示，旧接口按上节返回 404。
 - **邀请码**：`status` 是生效状态（派生值），筛选下推到 SQL；完整明文邀请码只在
   `POST` 的响应里出现一次。
@@ -557,18 +558,16 @@ DELETE     /api/v1/admin/comments/:id
   因此使用独立审计动作 `join.applications.exported`；两条导出都走 `data:export`，
   都把实际生效的筛选条件与行数写进审计 `after`；超限返回 409 `EXPORT_ROW_LIMIT_EXCEEDED`。
 - **日期区间**按 `Asia/Shanghai` 自然日解释，结束日包含全天。
-- **排序**（技能标签 / 故障分类）有两个入口，语义相同、结果等价：`reorder` 挪一格，
+- **排序**（故障分类）有两个入口，语义相同、结果等价：`reorder` 挪一格，
   `move` 一次拖到位（拖动会跨越任意格数，用 `reorder` 模拟要发 N 次请求、写 N 条审计）。
   两者都写**稠密序号** `0..n-1`（历史数据里的重复序号或 `10/20/30` 间隙会被压平），
-  都在首末位 / 落点未变时幂等成功，审计动作分别是 `skill.reordered` / `skill.moved`
-  与 `repair.category.reordered` / `repair.category.moved`。
+  都在首末位 / 落点未变时幂等成功，审计动作分别是 `repair.category.reordered` / `repair.category.moved`。
   落点用 `beforeId`（放到谁的前面）而不是序号：序号是系统的内部表示，
   让界面传序号等于把「插一个中间项要改后面所有数字」推给调用方。
 
-当前权限码：`skill:manage`、`settings:manage`（均只授予 `ADMIN`）。
+当前权限码：`settings:manage`（只授予 `ADMIN`）。
 
-新增错误码：`SKILL_CODE_CONFLICT`(409)、`AUDIT_FILTER_INVALID`(400)、
-`PUBLIC_SETTINGS_INVALID`(400)。
+新增错误码：`AUDIT_FILTER_INVALID`(400)、`PUBLIC_SETTINGS_INVALID`(400)。
 
 同一变更内修正的既有路径：
 
@@ -603,25 +602,6 @@ DELETE     /api/v1/admin/comments/:id
 新增错误码：`ACTIVITY_CONSENT_REQUIRED`(400)。
 
 ## 成员侧与维修收尾（issue #68）
-
-### 成员自建技能标签
-
-`POST /api/v1/skills`（原先只有 `GET`）：成员在个人资料编辑器里输入一个库里没有的名字即可
-新建并立即选中它，业务确认**无需审核** —— 标签库不可能预先覆盖所有人的技能。鉴权要求
-`member.skill.assign_self`（成员默认持有），并执行 `assertSameOrigin()`。
-
-- 请求体只接受 `{ name }`：描述、排序、`code` 仍由管理员或系统决定。名称上限与 M6 管理端
-  同一条规则（`SKILL_NAME_MAX_LENGTH` = 80，列宽 `VarChar(80)`）；空白或超限 400
-  `VALIDATION_FAILED`（带 `fieldErrors.name`）。
-- **同名即复用**：已有同名且启用中的标签直接返回该行 —— 不新建、不写审计，
-  重复提交因此天然幂等，也不会攒出一堆同名标签。
-- 同名但**已停用**返回 409 `SKILL_INACTIVE`：停用是管理员的决定，成员不能靠重新输入
-  同一个名字把它复活。
-- `code` 由 `stableCodeFromName` 生成；名称不同却折叠出同一 code（如 `A/B` 与 `A B`）
-  返回 409 `SKILL_CODE_CONFLICT`，不悄悄返回另一个名字的标签；并发撞唯一键时回查同名行复用。
-- 标签库是**全体成员共享**的资源，因此按账号限流 **10 次 / 分钟**（键 `skill:create:<userId>`）。
-- 新建**只写标签库、不自动保存关联**：关联仍由「保存」按钮走带乐观锁的
-  `PUT /member/profile/skills`，两个动作不合并，避免一次点击里连做两次带版本号的写。
 
 ### 活动报名选填机型
 
@@ -760,7 +740,7 @@ DELETE     /api/v1/admin/comments/:id
   - 管理端改报名（`updateRegistration`）**仍用 `activityEndExclusive(activityAt)`**（活动日次日
     00:00 上海），与成员端接待窗口一致，不随 `endsAt` 提前关闭。
 
-新增错误码：无（`SKILL_INACTIVE` 与 `SKILL_CODE_CONFLICT` 已分别在 M3、M6 批次 2 登记）。
+新增错误码：无。
 
 ### 活动地点与结束时间（issue #362）
 
@@ -796,8 +776,8 @@ DELETE     /api/v1/admin/comments/:id
 
 ### 管理端成员详情按需读取
 
-- 成员表格悬停不预取详情、统计或技能；显式打开详情才沿用原加载入口（issue #209）。
-- `GET /api/v1/admin/members/:id` 的资料、维修统计、联系方式和技能读取与
+- 成员表格悬停不预取详情或统计；显式打开详情才沿用原加载入口（issue #209）。
+- `GET /api/v1/admin/members/:id` 的资料、维修统计和联系方式读取与
   `member.detail.viewed` 审计共用同一事务客户端，不在已占用事务连接时从全局池额外取连接。
   审计失败整笔回滚，不返回敏感详情；原权限、响应字段和脱敏规则不变。
 
@@ -1177,6 +1157,24 @@ DELETE     /api/v1/admin/comments/:id
 - 面试通过发放时，报名上的有效值带入成员档案；历史 `NULL` / 空白值**不更新**该字段，
   不会清空档案里已有的有效值。
 
+### 学号 / 班级全链路必填与不可清空
+
+在 issue #147 的基础上，新建成员账号的所有入口统一要求学号与班级必填，编辑接口不允许清空：
+
+- 管理端 `POST /api/v1/admin/members`（`CreateMemberInput`）要求 `studentId` / `className`
+  必填（见上节 M6 成员创建约束）；
+- 自动发放新建成员档案（`ensureMemberProfile` 创建分支）必须带非空学号 / 班级：历史空值报名
+  若对应全新账号，首次审核 / 发放返回 400 `VALIDATION_FAILED`；首次审核在事务内整笔回滚
+  （审核记录、用户、档案、发放任务都不落库），历史已通过任务的发放 / 重试失败沿用既有失败记录
+  （`AccountProvision.status=FAILED` / `provisionStatus=FAILED`）并写入失败审计；复用已有成员
+  档案保留原逻辑，历史空白报名只跳过该字段、不清空已有值；
+- `PATCH /api/v1/admin/members/:id` 与 `PATCH /api/v1/member/profile` 的 `studentId` /
+  `className` 省略表示不改，提交 `null`、空串、纯空白、非字符串或超长返回
+  400 `VALIDATION_FAILED`；历史空白成员可不提交这两个字段修改其他资料，补填时须为非空值；
+- 公开报名与邀请码注册的必填约束不变；无新增端点、权限码、错误码或 Migration；
+  `member_profiles.student_id` / `class_name` 仍保持可空列，兼容存量历史数据（存量空白可由
+  本人或管理员补填，不批量回填）。
+
 不新增端点、权限码、错误码或数据库索引；`join_applications` 新增的两列可空，见
 数据契约的对应条目。
 
@@ -1353,7 +1351,7 @@ API / 两个步骤页的自环，不做二次 decode，非法值回退角色默�
 ## 统一表格查询（issue #214）
 
 本节覆盖管理端 members、repairs、join-applications、invite-codes、audit-logs；原权限及 Service 二次校验不变。
-字段白名单与不支持原因见 [生成的能力清单](../table-capabilities.md)。分类/技能保留业务拖动序，活动/内嵌任务表保持专用交互。
+字段白名单与不支持原因见 [生成的能力清单](../table-capabilities.md)。分类保留业务拖动序，活动/内嵌任务表保持专用交互。
 
 - 列表接受 `sort=field:asc,other:desc`（最多 3 项）、重复 `filter=field:op:value`（最多 5 条、AND）、可选 `groupBy=field`。字段/方向/运算符/值非法返回 400 `VALIDATION_FAILED`；参数化查询，不透传任意 SQL 列名。
 - 默认排序维持原规则，显式排序最终补 `id desc`；可空字段沿用 GreatSQL 原生排序。分页默认 20、上限 100。日期按上海自然日解释并含结束日；维修 DATE 列按日历日处理。
@@ -1377,7 +1375,7 @@ API / 两个步骤页的自环，不做二次 decode，非法值回退角色默�
 没有显式排序时沿用管理员持久化的拖动顺序与稳定 ID 兜底。导出筛选后全部匹配成员，
 不限于已加载页或已勾选项；并发修改时不承诺与先前列表冻结在同一快照。
 
-列顺序：姓名、昵称、部门、技能标签（完整名单）、学号、班级、角色、状态、加入时间、
+列顺序：姓名、昵称、部门、学号、班级、角色、状态、加入时间、
 已通过维修次数、维修总时长（分钟）、QQ 号（脱敏）、手机号（脱敏）、成员档案 ID。
 维修统计复用列表的有效参与记录口径；加入日期按上海日期输出，空值为空字符串。
 QQ / 手机号沿用列表脱敏结果，不导出邮箱、凭据或内部账号 ID。完整联系方式的读取仍由

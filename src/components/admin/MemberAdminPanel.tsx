@@ -36,7 +36,7 @@ import { Button } from "@/components/ui/Button";
 import { ActionMenu } from "@/components/ui/ActionMenu";
 import { Card } from "@/components/ui/Card";
 import { adminCopy, adminShared, memberRoleLabels, memberStatusLabels } from "@/config/admin";
-import { adminFetch } from "@/features/admin/admin-client";
+import { adminFetch, firstFieldError } from "@/features/admin/admin-client";
 import type { MemberBatchToggleResult, MemberListEntry, MemberUpdateView } from "@/types/contracts";
 
 type Filters = { query: string; status: string; role: string };
@@ -109,7 +109,7 @@ export function MemberAdminPanel() {
       if (!busy && !list.refreshing) setSelected(ids);
     },
   });
-  /* 拖动排序：六点手柄是整张表里唯一可拖的元素（`useRowDragSort`，与技能 / 分类同一套）。
+  /* 拖动排序：六点手柄是整张表里唯一可拖的元素（`useRowDragSort`，与故障分类同一套）。
      把 `selected` 传进去 —— 勾选多行时拖动其中任意一行，整块一起移动
      （落点解析会跳过被移动的那几行，见 `movingRowIds`）。 */
   const sort = useRowDragSort(
@@ -151,13 +151,27 @@ export function MemberAdminPanel() {
     const current = items.find((item) => item.id === memberId);
     // 找不到说明列表刚被换过（筛选 / 重取）：不猜版本号，让用户重来。
     if (!current) throw new Error("这条成员不在当前列表里，请刷新后重试");
+    const patch: MemberEditableFields = {};
+    // 历史空白成员保持空白不算修改；已填写的学号 / 班级清空由服务端拒绝。
+    if (fields.studentId !== undefined) {
+      if (fields.studentId.trim() !== "" || Boolean(current.studentId?.trim())) {
+        patch.studentId = fields.studentId;
+      }
+    }
+    if (fields.className !== undefined) {
+      if (fields.className.trim() !== "" || Boolean(current.className?.trim())) {
+        patch.className = fields.className;
+      }
+    }
+    if (Object.keys(patch).length === 0) return;
     const result = await adminFetch<MemberUpdateView>(`/api/v1/admin/members/${memberId}`, {
       method: "PATCH",
-      body: { ...fields, version: current.version },
+      body: { ...patch, version: current.version },
     });
     if (!result.ok) {
-      setToast({ text: result.message, tone: "neutral" });
-      throw new Error(result.message);
+      const message = firstFieldError(result.fieldErrors) ?? result.message;
+      setToast({ text: message, tone: "neutral" });
+      throw new Error(message);
     }
     list.patch(memberId, result.data);
   }

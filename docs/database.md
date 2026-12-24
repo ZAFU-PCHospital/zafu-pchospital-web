@@ -110,10 +110,8 @@ Route、调用方、Contract、测试与文档；不能留下字段、Enum、错
 - JoinApplication 以服务端招募批次 + 规范化 QQ / 手机号去重，不先创建 User。
 - AuthSession 只存令牌摘要；LoginThrottle 只存 QQ + IP 摘要，登录失败窗口由数据库共享。
 - 改密、密码重置和成员禁用必须在事务内撤销相关有效 Session。
-- 成员资料更新与技能保存各自在 Serializable 事务内「读写版本 + 递增版本 + 写审计」，
+- 成员资料更新在 Serializable 事务内「读写版本 + 递增版本 + 写审计」，
   乐观锁失败重试至多 3 次；审计与业务行同事务提交或一同回滚。
-- `user_skills` 的取消选择只写 `deleted_at`，不删行；恢复时清空 `deleted_at`。
-  唯一约束 `(member_profile_id, skill_id)` 保证并发下不会产生重复关联。
 - 通知删除、收藏取消写 `deleted_at`，默认查询排除已删除行；评论已统一退役，历史删除标记保留。
 - `repair_favorites` 再次收藏恢复同一行并刷新 `created_at` / `updated_at`；
   唯一约束 `(member_profile_id, repair_record_id)` 保证并发下不会产生重复关联。
@@ -131,7 +129,11 @@ Route、调用方、Contract、测试与文档；不能留下字段、Enum、错
   验证失败计数用独立提交的事务写入，不随调用方事务回滚。
 
 M3 引入 `skills` 与 `user_skills` 两张表（Migration `20260917100000_p2_m3_member_dashboard`）。
-两者都不含 QQ 或任何联系方式，成员侧的引用键始终是 `member_profiles.id`。
+技能标签功能已下线，两张表在部署前导出归档到 `/opt/zafu-pchospital-backups/` 后，由前向
+Migration `20261224082000_drop_skill_tables` 删除；历史审计记录保留，不再存在技能相关业务表。
+该迁移含 `DROP`，部署时需 `--allow-risky-migration`（部署脚本 P4 仍会先做整库备份）；
+DROP 不可逆，代码回退到阶段一 `df749cf` 不依赖这两张表，回退到更早版本需按原 Migration
+重建表或还原备份。
 
 M4 引入 `repair_comments`、`comment_mentions`、`repair_favorites`、`notifications`
 （Migration `20260918120000_p2_m4_community`）。四张表均为 InnoDB、`utf8mb4_unicode_ci`，
@@ -147,7 +149,7 @@ M6 批次 2 引入 `public_content_settings`
 issue #330 的迁移 `20261102000000_public_ranking_real_name_default` 把列默认值改为
 `REAL_NAME`，并把仍为旧默认 `NICKNAME` 的现有行升级为 `REAL_NAME`（`HIDDEN` 不覆盖）；
 后台仍保留实名 / 昵称 / 隐藏开关。
-M6 批次 2 的其余能力（技能标签库 CRUD、原评论管理、邀请码列表、审计查询、报名导出）
+M6 批次 2 的其余能力（原评论管理、邀请码列表、审计查询、报名导出）
 全部建立在既有表上，没有新增表或列。
 
 活动模块引入 `repair_activities` / `repair_activity_registrations` /

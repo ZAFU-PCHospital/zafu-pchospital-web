@@ -14,16 +14,19 @@ import {
 } from "@/features/auth/account-recovery";
 import { memberRepository } from "@/features/members/member-repository";
 import { parseMemberDepartment } from "@/features/members/member-department";
-import { saveMemberSkills } from "@/features/member-profile/member-profile-service";
 import { claimHistoryForNewMember } from "@/features/repairs/repair-history-import-service";
-import { skillRepository } from "@/features/skills/skill-repository";
-import { toSkillView } from "@/features/skills/skill-service";
 import { AppError } from "@/lib/api/errors";
 import { appendAuditLog } from "@/lib/audit/audit-service";
 import { requirePermission } from "@/lib/auth/permissions";
 import { getDb } from "@/lib/db/client";
 import { inSerializableTransaction } from "@/lib/db/transaction";
-import { initialPasswordFromQq, normalizePhone, normalizeQq } from "@/lib/security/normalization";
+import {
+  initialPasswordFromQq,
+  normalizeClassName,
+  normalizePhone,
+  normalizeQq,
+  normalizeStudentId,
+} from "@/lib/security/normalization";
 import { hashGeneratedPassword, verifyPassword } from "@/lib/security/secrets";
 import {
   generateTemporaryPassword,
@@ -50,8 +53,6 @@ import {
   type RoleCode,
   type SetMemberRolesInput,
   type UpdateMemberInput,
-  type UpdateMemberSkillsInput,
-  type UpdateMemberSkillsResult,
 } from "@/types/contracts";
 
 /**
@@ -73,6 +74,8 @@ export class MemberService implements MemberServiceContract {
     ) {
       throw new AppError("VALIDATION_FAILED", "成员姓名或幂等键无效");
     }
+    const studentId = normalizeStudentId(input.studentId);
+    const className = normalizeClassName(input.className);
     const replay = await getDb().accountProvision.findUnique({
       where: { idempotencyKey: input.idempotencyKey },
     });
@@ -92,7 +95,13 @@ export class MemberService implements MemberServiceContract {
           identity.type === "PHONE" &&
           identity.identifierNormalized === normalizePhone(input.phone),
       );
-      if (!sameQq || !samePhone || profile.realName !== input.realName.trim()) {
+      if (
+        !sameQq ||
+        !samePhone ||
+        profile.realName !== input.realName.trim() ||
+        profile.studentId !== studentId ||
+        profile.className !== className
+      ) {
         throw new AppError("IDEMPOTENCY_CONFLICT", "幂等键已用于另一项成员创建请求");
       }
       return { member: await this.getView(replay.memberProfileId) };
@@ -125,8 +134,8 @@ export class MemberService implements MemberServiceContract {
       const memberProfileId = await ensureMemberProfile(tx, {
         userId,
         realName: input.realName.trim(),
-        studentId: clean(input.studentId),
-        className: clean(input.className),
+        studentId,
+        className,
         department,
       });
       if (input.nickname !== undefined)
@@ -216,7 +225,6 @@ export class MemberService implements MemberServiceContract {
       const entry = await memberRepository.findById(memberId, tx);
       if (!entry) throw new AppError("RESOURCE_NOT_FOUND", "成员不存在");
       const contacts = await memberRepository.findSensitiveContacts(memberId, tx);
-      const skillRows = await skillRepository.listMemberSkills(memberId, tx);
       await appendAuditLog(tx, {
         actor,
         actorType: "USER",
@@ -228,7 +236,7 @@ export class MemberService implements MemberServiceContract {
         // 明文不进审计：redaction 会把 qq / phone 自动脱敏（见 lib/audit/redaction.ts）。
         after: { qq: contacts.qq, phone: contacts.phone },
       });
-      return { ...entry, ...contacts, skills: skillRows.map(toSkillView) };
+      return { ...entry, ...contacts };
     });
   }
 
@@ -255,14 +263,11 @@ export class MemberService implements MemberServiceContract {
       throw new AppError("VALIDATION_FAILED", "姓名长度必须为 2–64 个字符", {
         fieldErrors: { realName: ["姓名长度必须为 2–64 个字符"] },
       });
-    if (input.studentId !== undefined && (input.studentId?.trim() ?? "").length > 32)
-      throw new AppError("VALIDATION_FAILED", "学号不能超过 32 个字符", {
-        fieldErrors: { studentId: ["学号不能超过 32 个字符"] },
-      });
-    if (input.className !== undefined && (input.className?.trim() ?? "").length > 80)
-      throw new AppError("VALIDATION_FAILED", "班级不能超过 80 个字符", {
-        fieldErrors: { className: ["班级不能超过 80 个字符"] },
-      });
+    // 学号 / 班级不可清空：省略表示不改；传入空值、非字符串或超长一律按字段错误拒绝。
+    const studentId =
+      input.studentId === undefined ? undefined : normalizeStudentId(input.studentId);
+    const className =
+      input.className === undefined ? undefined : normalizeClassName(input.className);
     if (
       input.nickname !== undefined &&
       (input.nickname?.trim() ?? "").length > MEMBER_NICKNAME_MAX_LENGTH
@@ -285,8 +290,8 @@ export class MemberService implements MemberServiceContract {
         data: {
           realName,
           department,
-          studentId: input.studentId === undefined ? undefined : input.studentId?.trim() || null,
-          className: input.className === undefined ? undefined : input.className?.trim() || null,
+          studentId,
+          className,
           nickname: input.nickname === undefined ? undefined : input.nickname?.trim() || null,
           version: { increment: 1 },
         },
@@ -311,8 +316,8 @@ export class MemberService implements MemberServiceContract {
         after: {
           realName: realName ?? before.realName,
           department: department ?? before.department,
-          studentId: input.studentId === undefined ? before.studentId : input.studentId,
-          className: input.className === undefined ? before.className : input.className,
+          studentId: studentId === undefined ? before.studentId : studentId,
+          className: className === undefined ? before.className : className,
           nickname: input.nickname === undefined ? before.nickname : input.nickname,
         },
       });
@@ -542,7 +547,7 @@ export class MemberService implements MemberServiceContract {
    *
    * 三条实现约定：
    * 1. **一次拖动写一次库**：拖动可能跨越几十行，用「上移一格」接口模拟要发 N 次请求、
-   *    写 N 条审计（与 `skillAdminService.move` 同一套 `movedIds` 算法）。
+   *    写 N 条审计（同一套 `movedRowIds` 算法）。
    * 2. **写成稠密序号 `0..n-1`**：历史数据里可能有重复序号（新建成员默认 `sortOrder = 0`），
    *    只交换两行的序号在重复值下会「看起来没反应」。整份重排一次就自愈。
    * 3. **落在原位幂等成功**：不写库、不写审计 —— 用户松手在原来的位置不该收到一条错误。
@@ -678,20 +683,6 @@ export class MemberService implements MemberServiceContract {
       select: { id: true },
     });
     if (!profile) throw new AppError("RESOURCE_NOT_FOUND", "成员不存在");
-  }
-
-  /**
-   * M6 管理员为成员设置技能标签。
-   *
-   * 复用 `saveMemberSkills`（与成员自助完全同一份实现），只把「目标是谁」与权限换成管理端版本。
-   */
-  async setSkills(
-    memberId: string,
-    input: UpdateMemberSkillsInput,
-    actor: AuthorizedActor,
-  ): Promise<UpdateMemberSkillsResult> {
-    await this.assertManageable(memberId, actor);
-    return saveMemberSkills({ id: memberId }, input, actor, "MEMBER_SKILLS_UPDATED");
   }
 
   private async getView(memberId: string): Promise<MemberUpdateView> {

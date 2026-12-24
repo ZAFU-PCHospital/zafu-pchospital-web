@@ -13,7 +13,6 @@ import { MemberIdentityFields } from "@/components/member/MemberIdentityFields";
 import { MemberMetrics } from "@/components/member/MemberMetrics";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { TagPicker } from "@/components/ui/TagPicker";
 import { adminCopy, adminShared, memberRoleLabels, memberStatusLabels } from "@/config/admin";
 import { memberDepartmentOptions } from "@/config/member-department";
 import { adminFetch, firstFieldError } from "@/features/admin/admin-client";
@@ -25,16 +24,13 @@ import type {
   MemberView,
   MemberUpdateView,
   RoleCode,
-  SkillView,
-  UpdateMemberSkillsResult,
 } from "@/types/contracts";
 
 /**
- * 成员详情窗口（M6 §63「编辑成员 / 重置密码 / 设置角色 / 设置技能标签 / 查看成员统计」）。
+ * 成员详情窗口（M6 §63「编辑成员 / 重置密码 / 设置角色 / 查看成员统计」）。
  *
  * 这里把管理端成员操作集中在一个窗口里，因为它们共享同一份「当前成员 + 版本号」状态：
- * 编辑与技能都用乐观锁（`version` / `profileVersion`），成功后合并返回的新版本或重新拉取，
- * 保证下一次提交使用最新版本。
+ * 编辑走乐观锁（`version`），成功后合并返回的新版本或重新拉取，保证下一次提交使用最新版本。
  *
  * 窗口本身由 `AdminModal` 提供：详情有两三屏高，早先内联在表格下方时用户根本看不到。
  */
@@ -51,7 +47,6 @@ export function MemberDetailPanel({
 }) {
   const copy = adminCopy.members;
   const [detail, setDetail] = useState<MemberDetail | null>(null);
-  const [skills, setSkills] = useState<SkillView[]>([]);
   const [stats, setStats] = useState<MemberAnalytics | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const [problem, setProblem] = useState("");
@@ -77,9 +72,8 @@ export function MemberDetailPanel({
     // （用户看到的「明显在加载」有一半来自这里 —— 每次写操作后窗口内容都会闪一下）。
     setState((current) => (current === "ready" ? "ready" : "loading"));
     setProblem("");
-    const [detailResult, skillsResult, statsResult] = await Promise.all([
+    const [detailResult, statsResult] = await Promise.all([
       adminFetch<MemberDetail>(`/api/v1/admin/members/${memberId}`),
-      adminFetch<SkillView[]>("/api/v1/skills"),
       adminFetch<MemberAnalytics>(`/api/v1/admin/members/${memberId}/stats`),
     ]);
     if (!detailResult.ok) {
@@ -88,7 +82,6 @@ export function MemberDetailPanel({
       return;
     }
     setDetail(detailResult.data);
-    setSkills(skillsResult.ok ? skillsResult.data : []);
     setStats(statsResult.ok ? statsResult.data : null);
     setState("ready");
   }, [memberId]);
@@ -169,8 +162,7 @@ export function MemberDetailPanel({
               <div className="admin-modal__facts">
                 {/* 联系方式用 `MemberIdentityFields`（`<dl>` 只读字段表）而不是 Readout：
                 Readout 是首页那种等宽大写读数面板，不适合放联系方式；
-                而这个组件正是 M3 用来展示「管理员维护、成员不可自助修改」字段的既有原语，
-                还能带上「仅内部可见」的可见性标记。 */}
+                而这个组件是既有的 `<dl>` 只读字段表原语，还能带上「仅内部可见」的可见性标记。 */}
                 <MemberIdentityFields
                   fields={[
                     { label: "QQ", value: detail.qq, visibilityTag: "仅内部可见" },
@@ -194,7 +186,6 @@ export function MemberDetailPanel({
 
               <EditMemberForm detail={detail} onSave={mutate} />
               <RolesForm detail={detail} onSave={mutate} />
-              <SkillsForm detail={detail} skills={skills} onSave={mutate} />
 
               <div className="signup__actions">
                 <Button onClick={() => setStage("email")}>{accountEmailCopy.adminTitle}</Button>
@@ -315,13 +306,16 @@ function EditMemberForm({ detail, onSave }: { detail: MemberDetail; onSave: Muta
     event.preventDefault();
     setBusy(true);
     const data = Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>;
+    // 学号 / 班级不可清空：只在确实改动时提交；历史空白成员保持空白不算修改。
+    const studentIdChanged = (data.studentId ?? "").trim() !== (detail.studentId ?? "").trim();
+    const classNameChanged = (data.className ?? "").trim() !== (detail.className ?? "").trim();
     await onSave(async () => {
       const result = await adminFetch<MemberUpdateView>(`/api/v1/admin/members/${detail.id}`, {
         method: "PATCH",
         body: {
           realName: data.realName ?? "",
-          studentId: data.studentId ?? "",
-          className: data.className ?? "",
+          ...(studentIdChanged ? { studentId: data.studentId ?? "" } : {}),
+          ...(classNameChanged ? { className: data.className ?? "" } : {}),
           nickname: data.nickname ?? "",
           department: data.department,
           version: detail.version,
@@ -370,6 +364,7 @@ function EditMemberForm({ detail, onSave }: { detail: MemberDetail; onSave: Muta
           <input
             className="field__input"
             name="studentId"
+            required={Boolean(detail.studentId?.trim())}
             maxLength={32}
             defaultValue={detail.studentId ?? ""}
           />
@@ -379,6 +374,7 @@ function EditMemberForm({ detail, onSave }: { detail: MemberDetail; onSave: Muta
           <input
             className="field__input"
             name="className"
+            required={Boolean(detail.className?.trim())}
             maxLength={80}
             defaultValue={detail.className ?? ""}
           />
@@ -440,68 +436,6 @@ function RolesForm({ detail, onSave }: { detail: MemberDetail; onSave: Mutate })
       <p className="admin-note">{copy.hint}</p>
       <div className="signup__actions">
         <Button type="submit" disabled={busy}>
-          {busy ? adminShared.submitting : copy.submit}
-        </Button>
-      </div>
-    </form>
-  );
-}
-
-function SkillsForm({
-  detail,
-  skills,
-  onSave,
-}: {
-  detail: MemberDetail;
-  skills: SkillView[];
-  onSave: Mutate;
-}) {
-  const copy = adminCopy.members.skills;
-  const [busy, setBusy] = useState(false);
-  /** 技能选择使用受控状态，只提交当前选择。 */
-  const [selectedIds, setSelectedIds] = useState<string[]>(() =>
-    detail.skills.map((skill) => skill.id),
-  );
-
-  // 详情重新加载（保存后）会带回新的 `version` 与技能集合，选择状态必须跟着走，
-  // 否则第二次提交会拿旧集合去撞乐观锁。
-  useEffect(() => {
-    setSelectedIds(detail.skills.map((skill) => skill.id));
-  }, [detail]);
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setBusy(true);
-    await onSave(async () => {
-      const result = await adminFetch<UpdateMemberSkillsResult>(
-        `/api/v1/admin/members/${detail.id}/skills`,
-        { method: "PUT", body: { skillIds: selectedIds, profileVersion: detail.version } },
-      );
-      return result.ok
-        ? { ok: true }
-        : { ok: false, message: firstFieldError(result.fieldErrors) ?? result.message };
-    }, copy.saved);
-    setBusy(false);
-  }
-
-  return (
-    <form method="post" className="admin-form" onSubmit={submit} aria-label={copy.title}>
-      <h4 className="admin-panel__title">{copy.title}</h4>
-      <TagPicker
-        options={skills}
-        selectedIds={selectedIds}
-        onChange={setSelectedIds}
-        disabled={busy}
-        labels={{
-          empty: copy.empty,
-          remaining: copy.remaining,
-          remove: copy.remove,
-          inactive: copy.inactive,
-          limitReached: copy.limitReached,
-        }}
-      />
-      <div className="signup__actions">
-        <Button type="submit" variant="solid" disabled={busy}>
           {busy ? adminShared.submitting : copy.submit}
         </Button>
       </div>

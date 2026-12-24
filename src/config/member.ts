@@ -168,6 +168,11 @@ export const memberCopy = {
       MEMBER: "成员",
       ADMIN: "管理员",
     } as Record<string, string>,
+    /** 成员档案状态的中文展示（接口返回 ACTIVE / REVOKED） */
+    statusLabels: {
+      ACTIVE: "在册",
+      REVOKED: "已禁用",
+    } as Record<string, string>,
     internalOnly: "内部可见",
   },
 
@@ -189,10 +194,6 @@ export const memberCopy = {
     label: "Member Workspace",
     welcome: "欢迎回来",
     joinedAtLabel: "加入时间",
-    skillsLabel: "技能标签",
-    skillsTag: "Skills",
-    skillsEditLink: "编辑技能标签",
-    noSkills: "尚未选择技能标签",
     settingsAction: "编辑个人资料",
 
     /** 时段问候（客户端按本地时间计算，避免服务端 / 客户端时区不一致）。 */
@@ -228,6 +229,8 @@ export const memberCopy = {
     metricMonth: "本月已通过",
     metricDuration: "累计维修时长",
     unitCount: "次",
+    unitHour: "小时",
+    unitMinute: "分钟",
     /** 统计口径说明：让「已通过」的口径对用户可见 */
     metricsFootnote: "仅统计审核已通过的维修记录",
 
@@ -257,7 +260,7 @@ export const memberCopy = {
     quickCases: "案例库",
     quickCasesDesc: "典型案例与疑难案例",
     quickProfile: "编辑个人资料",
-    quickProfileDesc: "昵称与技能标签",
+    quickProfileDesc: "昵称、学号与班级",
 
     recentTitle: "最近已通过维修",
     recentTag: "Recent Approved",
@@ -286,53 +289,35 @@ export const memberCopy = {
     label: "Member Profile",
     identityTitle: "成员身份",
     identityTag: "Identity",
-    skillsTitle: "技能标签",
-    skillsTag: "Skills",
-    skillsLead: "最多选择 {limit} 项",
-    skillsEmpty: "尚未选择任何技能标签",
-    skillsUnavailable: "技能列表加载失败",
-    skillsLimitReached: "最多只能选择 {limit} 项技能",
-    skillInactiveSelected: "已停用",
-    /** 标签选择器的剩余额度与单标签移除按钮文案（空态复用上面的 `skillsEmpty`）。 */
-    skillsRemaining: "还可以添加 {count} 个",
-    skillsRemove: "移除标签 {name}",
-
-    /** 标签库里没有想要的标签时，成员可以自己新建（无需审核）。 */
-    skillCreateLabel: "新建标签",
-    skillCreatePlaceholder: "输入名称，如：拆机清灰",
-    skillCreateHint: "标签库没有的可以直接新建，它会进入公共标签库，其他成员也能选用",
-    skillCreateAction: "新建",
-    skillCreateBusy: "新建中…",
-    skillCreated: "已新增「{name}」，点「保存」后关联到你的资料",
-    skillCreateFailed: "标签新建失败，请稍后重试",
     metricsTitle: "维修概览",
     metricsTag: "Repair Metrics",
     recentTitle: "最近已通过维修",
     recentTag: "Recent Approved",
 
-    /** M5：分类分布与月度趋势。图表必须带可读的文字/表格替代，不能只靠图形 */
+    /** M5：分类分布（环形饼图 + 文字图例）与 12 个月趋势（折线图）；不引入图表库 */
     distributionTitle: "故障分类分布",
     distributionTag: "Categories",
     distributionEmpty: "暂无已通过的维修记录，因此没有分类分布",
+    distributionAriaLabel: "故障分类分布环形饼图，按数量占比切分，具体数值见下方图例",
+    distributionDetails: "查看分类明细表",
     distributionTableCaption: "按故障分类统计的已通过维修数量与时长",
     distributionUnitCount: "次",
-    distributionUnitDuration: "时长",
-    /** 统计表格的列头 */
+    /** 分类明细表的列头 */
     columnCategory: "分类",
     columnCount: "数量",
     columnDuration: "时长",
-    columnMonth: "月份",
+    columnPercent: "占比",
     columnTotal: "合计",
     trendTitle: "最近 12 个月维修趋势",
     trendTag: "Trend",
     trendEmpty: "最近 12 个月暂无已通过的维修记录",
-    trendTableCaption: "最近 12 个月按月的已通过维修数量与时长",
-    trendMonth: "月份",
-    trendUnavailable: "统计加载失败",
-    trendTotalLabel: "合计",
+    trendAriaLabel: "最近 12 个月维修趋势折线图",
+    trendMetricLabel: "趋势指标",
+    trendMetricCount: "次数",
+    trendMetricDuration: "时长",
 
     /** 只读字段：明确标注不可自助修改，且不渲染成输入框 */
-    readonlyNote: "以下信息由管理员维护，暂不支持自助修改",
+    readonlyNote: "以下身份信息由管理员维护，暂不支持自助修改；学号、班级与昵称可在下方修改",
     fieldRealName: "实名",
     fieldStudentId: "学号",
     fieldClassName: "班级",
@@ -342,6 +327,16 @@ export const memberCopy = {
     fieldStatus: "成员状态",
     notProvided: "未填写",
 
+    basicInfoTitle: "基本资料",
+    basicInfoTag: "Basic Info",
+    editAction: "编辑资料",
+    saveChanges: "保存修改",
+    studentIdHint: "用于成员建档，保留前导零；最多 {max} 个字符，必填",
+    studentIdPlaceholder: "例如：2023012345",
+    classNameHint: "最多 {max} 个字符，必填",
+    classNamePlaceholder: "例如：计算机 233",
+    studentIdRequired: "学号不能为空",
+    classNameRequired: "班级不能为空",
     nicknameLabel: "昵称",
     nicknameHint: "留空则展示实名。最多 {max} 个字符，不支持换行与控制字符",
     nicknamePlaceholder: "例如：小林",
@@ -351,7 +346,6 @@ export const memberCopy = {
     saveFailed: "保存失败，请稍后重试",
     invalidNickname: "昵称格式不正确",
     saved: "已保存",
-    skillsSaved: "技能标签已更新",
   },
 
   internal: {
@@ -359,9 +353,6 @@ export const memberCopy = {
     label: "Member Profile",
     identityTitle: "成员身份",
     identityTag: "Identity",
-    skillsTitle: "技能标签",
-    skillsTag: "Skills",
-    noSkills: "该成员尚未选择技能标签",
     metricsTitle: "维修概览",
     metricsTag: "Repair Metrics",
     recentTitle: "最近已通过维修",
@@ -375,6 +366,9 @@ export const memberCopy = {
 
 /** 通知列表标记已读 / 全部已读 / 删除成功后派发；成员端页面据此刷新自身状态 */
 export const MEMBER_NOTIFICATIONS_CHANGED_EVENT = "member:notifications-changed";
+
+/** 成员资料保存成功后派发；侧栏账号菜单据此刷新展示名（昵称可能变化） */
+export const MEMBER_PROFILE_UPDATED_EVENT = "member:profile-updated";
 
 /** 把整数分钟格式化为「x 小时 y 分钟」。底层仍存整数分钟，这里只做展示。 */
 export function formatDurationMinutes(minutes: number): string {

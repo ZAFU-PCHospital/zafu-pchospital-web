@@ -140,30 +140,22 @@ export function MemberInternalProfile({ memberProfileId }: MemberInternalProfile
         </MemberSection>
       </section>
 
-      <section aria-labelledby="member-internal-skills-title">
-        <MemberSection id="member-internal-skills-title" title={copy.skillsTitle} tag={copy.skillsTag}>
-          {profile.skills.length ? (
-            <ul className="member-skills">
-              {profile.skills.map((skill) => (
-                <li className="member-tag" key={skill.id}>
-                  {skill.name}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="member-section__note">{copy.noSkills}</p>
-          )}
-        </MemberSection>
-      </section>
-
       <section aria-labelledby="member-internal-metrics-title">
-        <MemberSection id="member-internal-metrics-title" title={copy.metricsTitle} tag={copy.metricsTag}>
+        <MemberSection
+          id="member-internal-metrics-title"
+          title={copy.metricsTitle}
+          tag={copy.metricsTag}
+        >
           <MemberMetrics summary={repairSummary} />
         </MemberSection>
       </section>
 
       <section aria-labelledby="member-internal-recent-title">
-        <MemberSection id="member-internal-recent-title" title={copy.recentTitle} tag={copy.recentTag}>
+        <MemberSection
+          id="member-internal-recent-title"
+          title={copy.recentTitle}
+          tag={copy.recentTag}
+        >
           <MemberRecentRepairs items={recentRepairs} emptyLabel={copy.recentEmpty} />
         </MemberSection>
       </section>
