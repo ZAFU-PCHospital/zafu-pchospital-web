@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/Button";
-import { memberCopy } from "@/config/member";
+import { MEMBER_PROFILE_UPDATED_EVENT, memberCopy } from "@/config/member";
 import { CLASS_NAME_MAX_LENGTH, STUDENT_ID_MAX_LENGTH } from "@/lib/security/normalization";
 import { MEMBER_NICKNAME_MAX_LENGTH, type MemberSelfProfile } from "@/types/contracts";
 
@@ -25,7 +25,13 @@ export type MemberProfileEditorProps = {
   onProfileChange: (profile: MemberSelfProfile) => void;
 };
 
-type Status = { kind: "idle" | "saving" | "saved" | "error" | "conflict"; message?: string };
+type ProfileField = "nickname" | "studentId" | "className";
+type Status = {
+  kind: "idle" | "saving" | "saved" | "error" | "conflict";
+  message?: string;
+  /** 出错的字段（服务端 fieldErrors 或前端校验），用于字段级 aria-invalid / 错误关联 */
+  field?: ProfileField;
+};
 
 export function MemberProfileEditor({ profile, onProfileChange }: MemberProfileEditorProps) {
   const copy = memberCopy.profile;
@@ -52,15 +58,15 @@ export function MemberProfileEditor({ profile, onProfileChange }: MemberProfileE
   const saveProfile = useCallback(async () => {
     const trimmedNickname = nickname.trim();
     if (trimmedNickname.length > MEMBER_NICKNAME_MAX_LENGTH) {
-      setProfileStatus({ kind: "error", message: copy.invalidNickname });
+      setProfileStatus({ kind: "error", message: copy.invalidNickname, field: "nickname" });
       return;
     }
     if (studentIdDirty && studentId.trim() === "") {
-      setProfileStatus({ kind: "error", message: copy.studentIdRequired });
+      setProfileStatus({ kind: "error", message: copy.studentIdRequired, field: "studentId" });
       return;
     }
     if (classNameDirty && className.trim() === "") {
-      setProfileStatus({ kind: "error", message: copy.classNameRequired });
+      setProfileStatus({ kind: "error", message: copy.classNameRequired, field: "className" });
       return;
     }
 
@@ -93,6 +99,7 @@ export function MemberProfileEditor({ profile, onProfileChange }: MemberProfileE
       setVersion(json.data.version);
       onProfileChange(next);
       setProfileStatus({ kind: "saved", message: copy.saved });
+      window.dispatchEvent(new Event(MEMBER_PROFILE_UPDATED_EVENT));
     } catch {
       setProfileStatus({ kind: "error", message: copy.saveFailed });
     }
@@ -116,10 +123,10 @@ export function MemberProfileEditor({ profile, onProfileChange }: MemberProfileE
   const studentIdHint = copy.studentIdHint.replace("{max}", String(STUDENT_ID_MAX_LENGTH));
   const classNameHint = copy.classNameHint.replace("{max}", String(CLASS_NAME_MAX_LENGTH));
   const nicknameHint = copy.nicknameHint.replace("{max}", String(MEMBER_NICKNAME_MAX_LENGTH));
-  const studentIdInvalid =
-    profileStatus.kind === "error" && profileStatus.message === copy.studentIdRequired;
-  const classNameInvalid =
-    profileStatus.kind === "error" && profileStatus.message === copy.classNameRequired;
+  const invalidField = profileStatus.kind === "error" ? profileStatus.field : undefined;
+  const studentIdInvalid = invalidField === "studentId";
+  const classNameInvalid = invalidField === "className";
+  const nicknameInvalid = invalidField === "nickname";
 
   return (
     <div className="member-section">
@@ -181,7 +188,10 @@ export function MemberProfileEditor({ profile, onProfileChange }: MemberProfileE
           <span className="field__label">{copy.nicknameLabel}</span>
           <input
             className="field__input"
+            id="member-nickname"
             value={nickname}
+            aria-invalid={nicknameInvalid || undefined}
+            aria-describedby={`member-nickname-hint${nicknameInvalid ? " member-profile-status" : ""}`}
             maxLength={MEMBER_NICKNAME_MAX_LENGTH}
             placeholder={copy.nicknamePlaceholder}
             onChange={(event) => {
@@ -189,7 +199,9 @@ export function MemberProfileEditor({ profile, onProfileChange }: MemberProfileE
               setProfileStatus({ kind: "idle" });
             }}
           />
-          <span className="member-section__note">{nicknameHint}</span>
+          <span className="member-section__note" id="member-nickname-hint">
+            {nicknameHint}
+          </span>
         </label>
         <div className="member-form__actions">
           <Button
@@ -232,8 +244,19 @@ function describeFailure(
   }
   // 服务端逐字段错误优先（例如昵称含控制字符），否则用服务端 message，最后才兜底。
   const fieldErrors = json.error?.fieldErrors as Record<string, string[]> | undefined;
-  const firstField = fieldErrors ? Object.values(fieldErrors)[0]?.[0] : undefined;
-  return { kind: "error", message: firstField ?? json.error?.message ?? fallbackLabel };
+  const firstEntry = fieldErrors
+    ? Object.entries(fieldErrors).find(([, messages]) => messages?.length)
+    : undefined;
+  const rawField = firstEntry?.[0];
+  const field: ProfileField | undefined =
+    rawField === "nickname" || rawField === "studentId" || rawField === "className"
+      ? rawField
+      : undefined;
+  return {
+    kind: "error",
+    message: firstEntry?.[1]?.[0] ?? json.error?.message ?? fallbackLabel,
+    field,
+  };
 }
 
 function StatusLine({ status, id }: { status: Status; id?: string }) {

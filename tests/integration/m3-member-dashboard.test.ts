@@ -326,6 +326,34 @@ dbTest("M3 昵称非法输入被拒绝且不落库", async () => {
   assert.equal(after.profile.version, current.profile.version);
 });
 
+dbTest("M3 昵称成为统一展示名：侧栏 /me 与个人资料页一致", async () => {
+  const created = await createMember("统一展示名");
+  const actor = memberActor(created.member.userId, "req_m3_display_name");
+  const token = await createSessionToken(created.member.userId);
+  const before = await memberProfileService.getSelf(actor);
+  await memberProfileService.updateProfile(
+    { nickname: "  小林  ", version: before.profile.version },
+    actor,
+  );
+  const { GET: meGET } = await import("../../src/app/api/v1/me/route");
+  const named = await callRoute(meGET, "http://localhost/api/v1/me", {
+    headers: { cookie: `pc_hospital_session=${token}` },
+  });
+  assert.equal(named.status, 200, JSON.stringify(named.json));
+  assert.equal((named.json.data as { displayName: string | null }).displayName, "小林");
+
+  // 清空昵称后回退账号展示名（建档时与实名一致）
+  const current = await memberProfileService.getSelf(actor);
+  await memberProfileService.updateProfile(
+    { nickname: null, version: current.profile.version },
+    actor,
+  );
+  const fallback = await callRoute(meGET, "http://localhost/api/v1/me", {
+    headers: { cookie: `pc_hospital_session=${token}` },
+  });
+  assert.equal((fallback.json.data as { displayName: string | null }).displayName, "M3 统一展示名");
+});
+
 dbTest("M3 学号与班级可自助更新且不可清空，随版本写审计", async () => {
   const created = await createMember("学号班级");
   // 模拟历史空白成员：学号 / 班级为空，仍可自助补填

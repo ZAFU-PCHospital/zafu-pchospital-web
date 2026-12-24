@@ -16,9 +16,10 @@ export default async function MemberProfilePage() {
     <Section variant="page-head" className="member-workspace" labelledBy="member-profile-title">
       <MemberProfileView
         initialDisplayName={principal.displayName ?? memberCopy.common.fallbackName}
-      />
-      {/* M5：分类分布与 12 个月趋势，与工作台摘要共用同一统计口径 */}
-      <MemberAnalytics />
+      >
+        {/* M5：分类分布与 12 个月趋势，与工作台摘要共用同一统计口径 */}
+        <MemberAnalytics />
+      </MemberProfileView>
     </Section>
   );
 }
