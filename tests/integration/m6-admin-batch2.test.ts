@@ -818,6 +818,8 @@ async function createMember(label: string) {
       realName: `M6-B ${label}`,
       qq: `8${serial}`.slice(0, 11),
       phone: `139${serial}`.slice(0, 11),
+      studentId: `M6B-${serial}`,
+      className: "M6-B 测试班",
       idempotencyKey: randomUUID(),
     },
     ADMIN_ACTOR,

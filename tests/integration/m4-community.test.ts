@@ -162,6 +162,8 @@ async function createMember(label: string, nickname?: string) {
       nickname,
       qq: `7${serial}`,
       phone: `138${serial}`,
+      studentId: `M4-${serial}`,
+      className: "M4 测试班",
       idempotencyKey: randomUUID(),
     },
     adminActor,

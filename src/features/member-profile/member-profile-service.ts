@@ -120,18 +120,8 @@ export const memberProfileService = {
     const current = await memberProfileRepository.findActiveByUserId(actor.userId);
     const nextNickname =
       nickname.kind === "UNCHANGED" ? undefined : nickname.kind === "CLEAR" ? null : nickname.value;
-    const nextStudentId =
-      studentId.kind === "UNCHANGED"
-        ? undefined
-        : studentId.kind === "CLEAR"
-          ? null
-          : studentId.value;
-    const nextClassName =
-      className.kind === "UNCHANGED"
-        ? undefined
-        : className.kind === "CLEAR"
-          ? null
-          : className.value;
+    const nextStudentId = studentId.kind === "UNCHANGED" ? undefined : studentId.value;
+    const nextClassName = className.kind === "UNCHANGED" ? undefined : className.value;
 
     // 仅记录本次实际提交的字段，避免未改动字段污染审计摘要。
     const before: Record<string, string | null> = {};

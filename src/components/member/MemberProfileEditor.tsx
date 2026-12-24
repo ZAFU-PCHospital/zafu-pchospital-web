@@ -95,22 +95,24 @@ export function MemberProfileEditor({
       setProfileStatus({ kind: "error", message: copy.invalidNickname });
       return;
     }
+    if (studentIdDirty && studentId.trim() === "") {
+      setProfileStatus({ kind: "error", message: copy.studentIdRequired });
+      return;
+    }
+    if (classNameDirty && className.trim() === "") {
+      setProfileStatus({ kind: "error", message: copy.classNameRequired });
+      return;
+    }
 
     const payload: {
       nickname?: string | null;
-      studentId?: string | null;
-      className?: string | null;
+      studentId?: string;
+      className?: string;
       version: number;
     } = { version };
     if (nicknameDirty) payload.nickname = trimmedNickname === "" ? null : trimmedNickname;
-    if (studentIdDirty) {
-      const trimmed = studentId.trim();
-      payload.studentId = trimmed === "" ? null : trimmed;
-    }
-    if (classNameDirty) {
-      const trimmed = className.trim();
-      payload.className = trimmed === "" ? null : trimmed;
-    }
+    if (studentIdDirty) payload.studentId = studentId.trim();
+    if (classNameDirty) payload.className = className.trim();
 
     setProfileStatus({ kind: "saving" });
     try {
@@ -138,10 +140,12 @@ export function MemberProfileEditor({
   }, [
     className,
     classNameDirty,
+    copy.classNameRequired,
     copy.conflict,
     copy.invalidNickname,
     copy.saveFailed,
     copy.saved,
+    copy.studentIdRequired,
     nickname,
     nicknameDirty,
     onProfileChange,
@@ -246,6 +250,10 @@ export function MemberProfileEditor({
   const classNameHint = copy.classNameHint.replace("{max}", String(CLASS_NAME_MAX_LENGTH));
   const nicknameHint = copy.nicknameHint.replace("{max}", String(MEMBER_NICKNAME_MAX_LENGTH));
   const skillsLead = copy.skillsLead.replace("{limit}", String(MEMBER_SKILL_LIMIT));
+  const studentIdInvalid =
+    profileStatus.kind === "error" && profileStatus.message === copy.studentIdRequired;
+  const classNameInvalid =
+    profileStatus.kind === "error" && profileStatus.message === copy.classNameRequired;
   /** 保存关联或新建标签期间，技能区的选择器/输入行一起禁用——两件事写的是同一批数据。 */
   const skillsBusy = skillsStatus.kind === "saving" || createStatus.kind === "saving";
 
@@ -270,7 +278,11 @@ export function MemberProfileEditor({
             <span className="field__label">{copy.fieldStudentId}</span>
             <input
               className="field__input"
+              id="member-student-id"
               value={studentId}
+              aria-required="true"
+              aria-invalid={studentIdInvalid || undefined}
+              aria-describedby={`member-student-id-hint${studentIdInvalid ? " member-profile-status" : ""}`}
               maxLength={STUDENT_ID_MAX_LENGTH}
               placeholder={copy.studentIdPlaceholder}
               onChange={(event) => {
@@ -278,13 +290,19 @@ export function MemberProfileEditor({
                 setProfileStatus({ kind: "idle" });
               }}
             />
-            <span className="member-section__note">{studentIdHint}</span>
+            <span className="member-section__note" id="member-student-id-hint">
+              {studentIdHint}
+            </span>
           </label>
           <label className="field">
             <span className="field__label">{copy.fieldClassName}</span>
             <input
               className="field__input"
+              id="member-class-name"
               value={className}
+              aria-required="true"
+              aria-invalid={classNameInvalid || undefined}
+              aria-describedby={`member-class-name-hint${classNameInvalid ? " member-profile-status" : ""}`}
               maxLength={CLASS_NAME_MAX_LENGTH}
               placeholder={copy.classNamePlaceholder}
               onChange={(event) => {
@@ -292,7 +310,9 @@ export function MemberProfileEditor({
                 setProfileStatus({ kind: "idle" });
               }}
             />
-            <span className="member-section__note">{classNameHint}</span>
+            <span className="member-section__note" id="member-class-name-hint">
+              {classNameHint}
+            </span>
           </label>
           <label className="field">
             <span className="field__label">{copy.nicknameLabel}</span>
@@ -331,7 +351,7 @@ export function MemberProfileEditor({
               </Button>
             ) : null}
           </div>
-          <StatusLine status={profileStatus} />
+          <StatusLine status={profileStatus} id="member-profile-status" />
         </form>
       </div>
 
@@ -439,10 +459,11 @@ function describeFailure(
   return { kind: "error", message: firstField ?? json.error?.message ?? fallbackLabel };
 }
 
-function StatusLine({ status }: { status: Status }) {
+function StatusLine({ status, id }: { status: Status; id?: string }) {
   if (status.kind === "idle" || !status.message) return null;
   return (
     <p
+      id={id}
       className={`member-form__status ${status.kind === "error" || status.kind === "conflict" ? "member-form__status--error" : ""}`}
       role={status.kind === "error" || status.kind === "conflict" ? "alert" : "status"}
       aria-live="polite"

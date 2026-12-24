@@ -314,13 +314,16 @@ function EditMemberForm({ detail, onSave }: { detail: MemberDetail; onSave: Muta
     event.preventDefault();
     setBusy(true);
     const data = Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>;
+    // 学号 / 班级不可清空：只在确实改动时提交；历史空白成员保持空白不算修改。
+    const studentIdChanged = (data.studentId ?? "").trim() !== (detail.studentId ?? "").trim();
+    const classNameChanged = (data.className ?? "").trim() !== (detail.className ?? "").trim();
     await onSave(async () => {
       const result = await adminFetch<MemberUpdateView>(`/api/v1/admin/members/${detail.id}`, {
         method: "PATCH",
         body: {
           realName: data.realName ?? "",
-          studentId: data.studentId ?? "",
-          className: data.className ?? "",
+          ...(studentIdChanged ? { studentId: data.studentId ?? "" } : {}),
+          ...(classNameChanged ? { className: data.className ?? "" } : {}),
           nickname: data.nickname ?? "",
           department: data.department,
           version: detail.version,
@@ -369,6 +372,7 @@ function EditMemberForm({ detail, onSave }: { detail: MemberDetail; onSave: Muta
           <input
             className="field__input"
             name="studentId"
+            required={Boolean(detail.studentId?.trim())}
             maxLength={32}
             defaultValue={detail.studentId ?? ""}
           />
@@ -378,6 +382,7 @@ function EditMemberForm({ detail, onSave }: { detail: MemberDetail; onSave: Muta
           <input
             className="field__input"
             name="className"
+            required={Boolean(detail.className?.trim())}
             maxLength={80}
             defaultValue={detail.className ?? ""}
           />

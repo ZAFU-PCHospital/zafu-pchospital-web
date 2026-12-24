@@ -142,13 +142,14 @@ verify_failed / verify_blocked`、`email.reset.authorization.issued / consumed`�
 - 面试状态与账号发放状态使用两个独立字段。
 - `account_provisions` 同时约束幂等键以及 `(source_type, source_id)` 唯一。
 - Review、Redemption、Provision、AuditLog 不提供业务删除入口。
-- 招募与邀请码注册都要求学号 / 班级**必填**（issue #147）：学号是保留前导零的自由字符串，
-  trim 后 1–32 字符，不要求纯数字、不建唯一索引、不进入 `user_identities`；
-  提交报名 / 邀请码注册不按学号去重，首次面试通过另按上述规则检查有效成员；
-  班级 trim 后 1–80 字符。`join_applications` 的两列为可空列 —— 迁移前的历史报名没有
-  该信息，保持 `NULL`、不批量回填；新提交由应用层保证必填。
-- 面试通过发放把报名上的有效学号 / 班级带入成员档案；历史 `NULL` / 空白值转为
-  「不更新该字段」，不会清空档案里已有的有效值。`MemberProfile` 的历史可空性不变。
+- 招募、邀请码注册、管理端创建成员与自动发放新建成员档案都要求学号 / 班级**必填**
+  （issue #147 + 全链路收口）：学号是保留前导零的自由字符串，trim 后 1–32 字符，
+  不要求纯数字、不建唯一索引、不进入 `user_identities`；提交报名 / 邀请码注册不按学号去重，
+  首次面试通过另按上述规则检查有效成员；班级 trim 后 1–80 字符。`join_applications`
+  的两列为可空列 —— 迁移前的历史报名没有该信息，保持 `NULL`、不批量回填；新提交由应用层保证必填。
+- 面试通过发放把报名上的有效学号 / 班级带入成员档案；复用已有档案时历史 `NULL` / 空白值转为
+  「不更新该字段」，不会清空档案里已有的有效值。**新建档案**缺少学号或班级时拒绝发放并整笔回滚，
+  不产生空白新档案；历史空白成员可后续由本人或管理员补填。`MemberProfile` 的历史可空性不变。
 
 ## 邀请码不变量
 
@@ -298,9 +299,10 @@ Repository / Service 的默认读取必须加 `deletedAt: null`。身份采用�
 
 - 昵称 `nickname` 由成员自助维护，长度上限 64（`MEMBER_NICKNAME_MAX_LENGTH`），
   拒绝换行与控制字符；留空表示回退展示实名。
-- 学号 `studentId` 与班级 `className` 可由成员自助维护（`PATCH /member/profile`）：
-  非空时沿用 issue #147 的统一约束（trim 后 1–32 / 1–80 字符、保留前导零、
-  不做唯一性校验），`null` 或纯空白清空为 `NULL`；历史未填写保持 `NULL`。
+- 学号 `studentId` 与班级 `className` 可由成员自助维护（`PATCH /member/profile`）与管理员编辑：
+  沿用 issue #147 的统一约束（trim 后 1–32 / 1–80 字符、保留前导零、不做唯一性校验），
+  可填写 / 修改但不可清空（`null`、空串、纯空白、非字符串或超长返回 400 `VALIDATION_FAILED`）；
+  历史空白成员未提交该字段时保持原值（`NULL`），可补填；补填后同样不可清空。
 - 实名、QQ、加入时间、角色与成员状态仍由管理员或登录身份维护：QQ 存于
   `user_identities`（登录身份），修改 QQ 不属于资料编辑。
 - `member_profiles.version` 是资料与技能共用的乐观锁：昵称、学号、班级更新与技能保存

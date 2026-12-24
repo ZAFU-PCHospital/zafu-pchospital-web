@@ -23,7 +23,13 @@ import { appendAuditLog } from "@/lib/audit/audit-service";
 import { requirePermission } from "@/lib/auth/permissions";
 import { getDb } from "@/lib/db/client";
 import { inSerializableTransaction } from "@/lib/db/transaction";
-import { initialPasswordFromQq, normalizePhone, normalizeQq } from "@/lib/security/normalization";
+import {
+  initialPasswordFromQq,
+  normalizeClassName,
+  normalizePhone,
+  normalizeQq,
+  normalizeStudentId,
+} from "@/lib/security/normalization";
 import { hashGeneratedPassword, verifyPassword } from "@/lib/security/secrets";
 import {
   generateTemporaryPassword,
@@ -73,6 +79,8 @@ export class MemberService implements MemberServiceContract {
     ) {
       throw new AppError("VALIDATION_FAILED", "成员姓名或幂等键无效");
     }
+    const studentId = normalizeStudentId(input.studentId);
+    const className = normalizeClassName(input.className);
     const replay = await getDb().accountProvision.findUnique({
       where: { idempotencyKey: input.idempotencyKey },
     });
@@ -92,7 +100,13 @@ export class MemberService implements MemberServiceContract {
           identity.type === "PHONE" &&
           identity.identifierNormalized === normalizePhone(input.phone),
       );
-      if (!sameQq || !samePhone || profile.realName !== input.realName.trim()) {
+      if (
+        !sameQq ||
+        !samePhone ||
+        profile.realName !== input.realName.trim() ||
+        profile.studentId !== studentId ||
+        profile.className !== className
+      ) {
         throw new AppError("IDEMPOTENCY_CONFLICT", "幂等键已用于另一项成员创建请求");
       }
       return { member: await this.getView(replay.memberProfileId) };
@@ -125,8 +139,8 @@ export class MemberService implements MemberServiceContract {
       const memberProfileId = await ensureMemberProfile(tx, {
         userId,
         realName: input.realName.trim(),
-        studentId: clean(input.studentId),
-        className: clean(input.className),
+        studentId,
+        className,
         department,
       });
       if (input.nickname !== undefined)
@@ -255,14 +269,11 @@ export class MemberService implements MemberServiceContract {
       throw new AppError("VALIDATION_FAILED", "姓名长度必须为 2–64 个字符", {
         fieldErrors: { realName: ["姓名长度必须为 2–64 个字符"] },
       });
-    if (input.studentId !== undefined && (input.studentId?.trim() ?? "").length > 32)
-      throw new AppError("VALIDATION_FAILED", "学号不能超过 32 个字符", {
-        fieldErrors: { studentId: ["学号不能超过 32 个字符"] },
-      });
-    if (input.className !== undefined && (input.className?.trim() ?? "").length > 80)
-      throw new AppError("VALIDATION_FAILED", "班级不能超过 80 个字符", {
-        fieldErrors: { className: ["班级不能超过 80 个字符"] },
-      });
+    // 学号 / 班级不可清空：省略表示不改；传入空值、非字符串或超长一律按字段错误拒绝。
+    const studentId =
+      input.studentId === undefined ? undefined : normalizeStudentId(input.studentId);
+    const className =
+      input.className === undefined ? undefined : normalizeClassName(input.className);
     if (
       input.nickname !== undefined &&
       (input.nickname?.trim() ?? "").length > MEMBER_NICKNAME_MAX_LENGTH
@@ -285,8 +296,8 @@ export class MemberService implements MemberServiceContract {
         data: {
           realName,
           department,
-          studentId: input.studentId === undefined ? undefined : input.studentId?.trim() || null,
-          className: input.className === undefined ? undefined : input.className?.trim() || null,
+          studentId,
+          className,
           nickname: input.nickname === undefined ? undefined : input.nickname?.trim() || null,
           version: { increment: 1 },
         },
@@ -311,8 +322,8 @@ export class MemberService implements MemberServiceContract {
         after: {
           realName: realName ?? before.realName,
           department: department ?? before.department,
-          studentId: input.studentId === undefined ? before.studentId : input.studentId,
-          className: input.className === undefined ? before.className : input.className,
+          studentId: studentId === undefined ? before.studentId : studentId,
+          className: className === undefined ? before.className : className,
           nickname: input.nickname === undefined ? before.nickname : input.nickname,
         },
       });

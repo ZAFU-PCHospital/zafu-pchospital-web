@@ -298,6 +298,8 @@ dbTest("重复 QQ / 手机号不再「创建成功」：拒绝并保住原成员
           realName: "M6 重复号 二号",
           qq: before.qq!,
           phone: before.phone!,
+          studentId: "M6-DUP-2099",
+          className: "M6 测试班",
           idempotencyKey: randomUUID(),
         },
         ADMIN_ACTOR,
@@ -308,6 +310,147 @@ dbTest("重复 QQ / 手机号不再「创建成功」：拒绝并保住原成员
   const after = await memberService.getDetail(created.member.id, ADMIN_ACTOR);
   assert.equal(after.realName, before.realName, "原成员的姓名不能被覆盖");
   assert.equal(after.studentId, before.studentId, "原成员的学号不能被覆盖");
+});
+
+dbTest("管理端创建成员学号 / 班级必填且保留前导零，幂等重放核对学号", async () => {
+  const cookie = await sessionCookie(ADMIN_USER_ID);
+  const { POST } = await import("../../src/app/api/v1/admin/members/route");
+  const stamp = String(Date.now()).slice(-8);
+  const base = {
+    realName: "M6 学号必填",
+    qq: `6${stamp}`.slice(0, 11),
+    phone: `135${stamp}`,
+  };
+  const invalidCases: { label: string; body: Record<string, unknown>; field: string }[] = [
+    { label: "缺学号", body: { ...base, className: "M6 班" }, field: "studentId" },
+    { label: "学号空串", body: { ...base, studentId: "", className: "M6 班" }, field: "studentId" },
+    {
+      label: "学号纯空白",
+      body: { ...base, studentId: "   ", className: "M6 班" },
+      field: "studentId",
+    },
+    {
+      label: "学号非字符串",
+      body: { ...base, studentId: 20230001, className: "M6 班" },
+      field: "studentId",
+    },
+    {
+      label: "学号超长",
+      body: { ...base, studentId: "x".repeat(33), className: "M6 班" },
+      field: "studentId",
+    },
+    { label: "缺班级", body: { ...base, studentId: "M6-001" }, field: "className" },
+    {
+      label: "班级纯空白",
+      body: { ...base, studentId: "M6-001", className: "   " },
+      field: "className",
+    },
+    {
+      label: "班级超长",
+      body: { ...base, studentId: "M6-001", className: "x".repeat(81) },
+      field: "className",
+    },
+  ];
+  for (const item of invalidCases) {
+    const result = await callRoute(POST, "http://localhost/api/v1/admin/members", {
+      method: "POST",
+      headers: { cookie },
+      body: { ...item.body, idempotencyKey: randomUUID() },
+    });
+    assert.equal(result.status, 400, `${item.label}: ${JSON.stringify(result.json)}`);
+    const error = result.json.error as { code: string; fieldErrors?: Record<string, string[]> };
+    assert.equal(error.code, "VALIDATION_FAILED");
+    assert.ok(error.fieldErrors?.[item.field]?.length, item.label);
+  }
+  // 直接调 Service 也不能绕过必填约束
+  for (const bad of [
+    { studentId: "", className: "M6 班" },
+    { studentId: "   ", className: "M6 班" },
+    { studentId: "M6-001", className: "" },
+    { studentId: "M6-001", className: "   " },
+  ]) {
+    await assert.rejects(
+      () => memberService.create({ ...base, ...bad, idempotencyKey: randomUUID() }, ADMIN_ACTOR),
+      (error: unknown) => error instanceof AppError && error.code === "VALIDATION_FAILED",
+    );
+  }
+  assert.equal(await getDb().memberProfile.count({ where: { realName: base.realName } }), 0);
+
+  // 正常创建：trim 后落库并保留前导零
+  const key = randomUUID();
+  const good = {
+    ...base,
+    studentId: " 0012345 ",
+    className: " M6 测试班 ",
+    idempotencyKey: key,
+  };
+  const created = await callRoute(POST, "http://localhost/api/v1/admin/members", {
+    method: "POST",
+    headers: { cookie },
+    body: good,
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.json));
+  const member = (created.json.data as { member: { studentId: string; className: string } }).member;
+  assert.equal(member.studentId, "0012345");
+  assert.equal(member.className, "M6 测试班");
+
+  // 同幂等键重放但学号不同：视为另一项创建请求
+  const conflict = await callRoute(POST, "http://localhost/api/v1/admin/members", {
+    method: "POST",
+    headers: { cookie },
+    body: { ...good, studentId: "0012346" },
+  });
+  assert.equal(conflict.status, 409, JSON.stringify(conflict.json));
+  const conflictError = conflict.json.error as { code: string };
+  assert.equal(conflictError.code, "IDEMPOTENCY_CONFLICT");
+});
+
+dbTest("管理端编辑成员：学号 / 班级不可清空，HTTP 层拒绝非法值且不落库", async () => {
+  const created = await createMember("HTTP 编辑");
+  const cookie = await sessionCookie(ADMIN_USER_ID);
+  const { PATCH } = await import("../../src/app/api/v1/admin/members/[id]/route");
+  const version = created.entry.version;
+  const url = `http://localhost/api/v1/admin/members/${created.member.id}`;
+  const invalidCases: { label: string; body: Record<string, unknown>; field: string }[] = [
+    { label: "学号空串", body: { studentId: "" }, field: "studentId" },
+    { label: "学号纯空白", body: { studentId: "   " }, field: "studentId" },
+    { label: "学号 null", body: { studentId: null }, field: "studentId" },
+    { label: "学号非字符串", body: { studentId: 20230001 }, field: "studentId" },
+    { label: "学号超长", body: { studentId: "x".repeat(33) }, field: "studentId" },
+    { label: "班级空串", body: { className: "" }, field: "className" },
+    { label: "班级纯空白", body: { className: "   " }, field: "className" },
+    { label: "班级 null", body: { className: null }, field: "className" },
+    { label: "班级非字符串", body: { className: ["M6"] }, field: "className" },
+    { label: "班级超长", body: { className: "x".repeat(81) }, field: "className" },
+  ];
+  for (const item of invalidCases) {
+    const result = await callRoute(PATCH, url, {
+      method: "PATCH",
+      headers: { cookie },
+      params: { id: created.member.id },
+      body: { ...item.body, version },
+    });
+    assert.equal(result.status, 400, `${item.label}: ${JSON.stringify(result.json)}`);
+    const error = result.json.error as { code: string; fieldErrors?: Record<string, string[]> };
+    assert.equal(error.code, "VALIDATION_FAILED");
+    assert.ok(error.fieldErrors?.[item.field]?.length, item.label);
+  }
+  const afterRejects = await memberService.getDetail(created.member.id, ADMIN_ACTOR);
+  assert.equal(afterRejects.studentId, created.entry.studentId);
+  assert.equal(afterRejects.className, created.entry.className);
+  assert.equal(afterRejects.version, version);
+
+  const updated = await callRoute(PATCH, url, {
+    method: "PATCH",
+    headers: { cookie },
+    params: { id: created.member.id },
+    body: { studentId: " NEW-001 ", className: " 新班级 ", version },
+  });
+  assert.equal(updated.status, 200, JSON.stringify(updated.json));
+  const data = updated.json.data as { studentId: string; className: string; version: number };
+  assert.equal(data.studentId, "NEW-001");
+  assert.equal(data.className, "新班级");
+  assert.equal(data.version, version + 1);
 });
 
 dbTest("回归：没有成员档案的纯管理员也能列出维修记录", async () => {

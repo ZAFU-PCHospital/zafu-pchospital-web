@@ -13,7 +13,7 @@ import {
   STUDENT_ID_LENGTH_MESSAGE,
 } from "../../src/lib/security/normalization";
 
-test("成员自助资料接口接受昵称、学号、班级与版本，保留 null 清空语义", () => {
+test("成员自助资料接口接受昵称、学号、班级与版本，拒绝用 null 清空学号/班级", () => {
   assert.deepEqual(
     updateProfileInput({
       version: 3,
@@ -23,11 +23,15 @@ test("成员自助资料接口接受昵称、学号、班级与版本，保留 n
     }),
     { version: 3, nickname: "小林", studentId: "20230001", className: "计算机 233" },
   );
-  assert.deepEqual(updateProfileInput({ version: 2, studentId: null, className: "" }), {
-    version: 2,
-    studentId: null,
-    className: "",
-  });
+  for (const field of ["studentId", "className"]) {
+    assert.throws(
+      () => updateProfileInput({ version: 2, [field]: null }),
+      (error: unknown) =>
+        error instanceof AppError &&
+        error.code === "VALIDATION_FAILED" &&
+        Boolean(error.fieldErrors?.[field]),
+    );
+  }
   // 缺席字段不补默认值，由 Service 视为「不变」。
   assert.deepEqual(updateProfileInput({ version: 1, nickname: null }), {
     version: 1,
@@ -63,15 +67,30 @@ test("成员自助资料接口仍拒绝受控字段与非法类型", () => {
   );
 });
 
-test("学号与班级规范化区分不变、清空与赋值，并沿用统一长度约束", () => {
+test("学号与班级规范化只有不变与赋值，空值与超长被拒", () => {
   assert.deepEqual(normalizeStudentIdUpdate(undefined), { kind: "UNCHANGED" });
-  assert.deepEqual(normalizeStudentIdUpdate(null), { kind: "CLEAR" });
-  assert.deepEqual(normalizeStudentIdUpdate("   "), { kind: "CLEAR" });
   assert.deepEqual(normalizeStudentIdUpdate(" 0012345 "), { kind: "SET", value: "0012345" });
   assert.deepEqual(normalizeClassNameUpdate(" 计算机 233 "), {
     kind: "SET",
     value: "计算机 233",
   });
+
+  for (const value of [null, "", "   "]) {
+    assert.throws(
+      () => normalizeStudentIdUpdate(value),
+      (error: unknown) =>
+        error instanceof AppError &&
+        error.code === "VALIDATION_FAILED" &&
+        Boolean(error.fieldErrors?.studentId),
+    );
+    assert.throws(
+      () => normalizeClassNameUpdate(value),
+      (error: unknown) =>
+        error instanceof AppError &&
+        error.code === "VALIDATION_FAILED" &&
+        Boolean(error.fieldErrors?.className),
+    );
+  }
 
   assert.throws(
     () => normalizeStudentIdUpdate("x".repeat(33)),

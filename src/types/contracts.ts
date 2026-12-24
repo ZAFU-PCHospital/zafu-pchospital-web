@@ -418,8 +418,8 @@ export type CreateMemberInput = {
   realName: string;
   qq: string;
   phone: string;
-  studentId?: string;
-  className?: string;
+  studentId: string;
+  className: string;
   nickname?: string;
   department?: MemberDepartment;
   idempotencyKey: string;
@@ -575,8 +575,10 @@ export type MemberDetail = MemberListEntry & {
 export type UpdateMemberInput = {
   department?: MemberDepartment;
   realName?: string;
-  studentId?: string | null;
-  className?: string | null;
+  /** 省略表示不改；提供时必须是非空字符串（学号不可清空）。 */
+  studentId?: string;
+  /** 省略表示不改；提供时必须是非空字符串（班级不可清空）。 */
+  className?: string;
   nickname?: string | null;
   /** 乐观锁：必须回传列表/详情里拿到的版本号。 */
   version: number;
@@ -1323,8 +1325,10 @@ export type MemberInternalProfileView = {
 
 export type UpdateMemberProfileInput = {
   nickname?: string | null;
-  studentId?: string | null;
-  className?: string | null;
+  /** 省略表示不改；提供时必须是非空字符串（学号不可清空）。 */
+  studentId?: string;
+  /** 省略表示不改；提供时必须是非空字符串（班级不可清空）。 */
+  className?: string;
   version: number;
 };
 
