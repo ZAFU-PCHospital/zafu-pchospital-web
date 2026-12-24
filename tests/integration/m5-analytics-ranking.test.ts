@@ -349,11 +349,13 @@ async function cleanupFixtures(): Promise<void> {
       },
     });
     await db.repairRecord.deleteMany({ where: { memberProfileId: inProfiles } });
+    await db.userSkill.deleteMany({ where: { memberProfileId: inProfiles } });
     await db.userRole.deleteMany({ where: { userId: inUsers } });
     await db.authSession.deleteMany({ where: { userId: inUsers } });
     await db.passwordCredential.deleteMany({ where: { userId: inUsers } });
     await db.memberProfile.deleteMany({ where: { id: inProfiles } });
     await db.userIdentity.deleteMany({ where: { userId: inUsers } });
+    await db.skill.updateMany({ where: { createdBy: inUsers }, data: { createdBy: null } });
     await db.user.deleteMany({ where: { id: inUsers } });
   }
 

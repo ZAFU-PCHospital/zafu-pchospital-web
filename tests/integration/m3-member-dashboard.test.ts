@@ -93,6 +93,7 @@ async function prepareFixtures(): Promise<void> {
   await db.repairRecord.deleteMany({
     where: { memberProfile: { realName: { startsWith: "M3 " } } },
   });
+  await db.userSkill.deleteMany({ where: { memberProfile: { realName: { startsWith: "M3 " } } } });
   await db.auditLog.deleteMany({ where: { targetType: "MemberProfile" } });
 
   // 2) 重建本文件依赖的 fixture（先查后建，upsert 在本机会误走 create 分支）。

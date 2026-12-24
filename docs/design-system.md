@@ -634,7 +634,6 @@ round 端点）。后台需要新图标时按同样规则补 `Icon.tsx` 的 `sha
 | `.admin-listend`          | 列表末尾：「已加载 N / 共 M 条」+ 兜底的「加载更多」                           |
 | `.admin-table__grow`      | 标在内容列上：该列吸收富余宽度，其余列按内容收窄                               |
 | `.admin-checkrow`         | 「复选框 + 文字」横排一行（`.repair-filters__checks` 的通用别名）              |
-| `.tagpicker*`             | 标签选择器（参考 B 站投稿页）：已选标签盒 + 候选行 + 剩余额度                  |
 | `.admin-comment__body`    | 评论管理列表里的正文块：`-webkit-line-clamp: 4` 截断，不把表格行撑成十几行高   |
 | `.admin-comments*`        | 记录窗口里的评论列表：作者 + 时间 + 正文 + 删除，回复缩进一层                  |
 | `.admin-json`             | 审计变更摘要：JSON 原样展示（`--surface-2` 底 + 细描边），不做代码高亮         |
@@ -646,7 +645,7 @@ round 端点）。后台需要新图标时按同样规则补 `Icon.tsx` 的 `sha
 | `.admin-membercell`       | 首列内容容器：行首控件 + 姓名 + 昵称 + 「查看」共用同一格，长姓名截断          |
 | `.admin-rowhead`          | 首列行首控件的容器：六点手柄 + 序号 / 复选框                                   |
 | `.admin-cell__main`       | 单元格里的主值：`--ink` + 650 字重（姓名、计数）                               |
-| `.admin-cell__muted`      | 单元格里的弱化值：`--ink-3`（计数为 0、`未登记`、`+N`）                        |
+| `.admin-cell__muted`      | 单元格里的弱化值：`--ink-3`（计数为 0）                                        |
 | `.admin-cell__aside`      | 单元格里跟在主值后面的同行说明（昵称、维修时长），比主值弱一档                 |
 | `.admin-rowgrip`          | 行首六点手柄：默认隐藏、与复选框同步出现；拖动 = 调整这一行的位置（可键盘 ↑↓） |
 | `.admin-rownum`           | 序号 / 复选框共用的盒子：两者同尺寸，用 `opacity` 互换                         |

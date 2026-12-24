@@ -79,9 +79,12 @@ async function resetDatabase(): Promise<void> {
   await db.joinApplicationReview.deleteMany();
   await db.joinApplication.deleteMany();
   await db.passwordCredential.deleteMany();
+  // skills / user_skills 表在阶段一仍保留：清旧残留避免阻塞档案/用户删除（删表后一并移除）。
+  await db.userSkill.deleteMany();
   await db.userRole.deleteMany();
   await db.memberProfile.deleteMany();
   await db.userIdentity.deleteMany();
+  await db.skill.updateMany({ where: { createdBy: { not: null } }, data: { createdBy: null } });
   await db.user.deleteMany();
 }
 
