@@ -95,39 +95,42 @@ export function MemberProfileView({ initialDisplayName, children }: MemberProfil
   ];
 
   return (
-    <div className="member-workspace__content">
-      <header className="member-hero">
-        <div className="member-hero__identity">
-          <MemberAvatar
-            displayName={profile.displayName || initialDisplayName}
-            avatarUrl={profile.avatarUrl}
-            size="lg"
-          />
-          <div className="member-hero__text">
-            <h1 className="member-hero__name" id="member-profile-title">
-              {profile.displayName || initialDisplayName}
-            </h1>
-            <p className="member-hero__meta">
-              <span>{copy.title}</span>
-              {roleLabels(profile.roles) ? <span>· {roleLabels(profile.roles)}</span> : null}
-            </p>
+    <div className="member-workspace__content member-profile-content">
+      <div className="member-profile-overview">
+        <header className="member-hero">
+          <div className="member-hero__identity">
+            <MemberAvatar
+              displayName={profile.displayName || initialDisplayName}
+              avatarUrl={profile.avatarUrl}
+              size="lg"
+            />
+            <div className="member-hero__text">
+              <h1 className="member-hero__name" id="member-profile-title">
+                {profile.displayName || initialDisplayName}
+              </h1>
+              <p className="member-hero__meta">
+                <span>{copy.title}</span>
+                {roleLabels(profile.roles) ? <span>· {roleLabels(profile.roles)}</span> : null}
+              </p>
+            </div>
           </div>
-        </div>
-        <div className="member-hero__actions">
-          <Button href="/member">返回工作台</Button>
-        </div>
-      </header>
+          <div className="member-hero__actions">
+            <Button href="/member">返回工作台</Button>
+          </div>
+        </header>
 
-      <section aria-labelledby="member-identity-title">
-        <MemberSection
-          id="member-identity-title"
-          title={copy.identityTitle}
-          tag={copy.identityTag}
-          note={copy.readonlyNote}
-        >
-          <MemberIdentityFields fields={identityFields} />
-        </MemberSection>
-      </section>
+        <section aria-labelledby="member-identity-title">
+          <MemberSection
+            id="member-identity-title"
+            title={copy.identityTitle}
+            tag={copy.identityTag}
+            note={copy.readonlyNote}
+            className="member-profile-identity"
+          >
+            <MemberIdentityFields fields={identityFields} />
+          </MemberSection>
+        </section>
+      </div>
 
       <section aria-labelledby="member-basic-title">
         <MemberProfileEditor profile={profile} onProfileChange={applyProfile} />
@@ -138,6 +141,7 @@ export function MemberProfileView({ initialDisplayName, children }: MemberProfil
           id="member-profile-metrics-title"
           title={copy.metricsTitle}
           tag={copy.metricsTag}
+          className="member-profile-metrics"
         >
           <MemberMetrics summary={repairSummary} />
         </MemberSection>
