@@ -38,6 +38,8 @@ export async function GET(request: Request) {
           isDifficult: filter.isDifficult,
           isTypical: filter.isTypical,
           query: filter.query,
+          // 自选列：逗号分隔或重复参数都接受；白名单校验在服务层。
+          fields: params.getAll("fields"),
         },
         raw as Format,
         actor,

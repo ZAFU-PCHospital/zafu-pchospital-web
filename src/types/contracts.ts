@@ -90,18 +90,27 @@ export type ExportFormat = ValueOf<typeof ExportFormat>;
  * 静默截断会让管理员以为拿到了全量数据。
  */
 export const EXPORT_MAX_ROWS = { CSV: 20000, XLSX: 5000 } as const;
+
+/** 活动出勤统计单次最多选择的场次：POST 请求体、服务层与界面共用同一上限。 */
+export const ATTENDANCE_EXPORT_MAX_ACTIVITIES = 200;
 /** 批量操作单次上限。逐条调用既有 Service，因此上限也是事务次数的上限。 */
 export const ADMIN_BATCH_LIMIT = 50;
 
 /** `GET /api/v1/admin/repairs/export` 的入参：与列表完全相同的筛选，去掉分页。 */
-export type RepairExportInput = Omit<RepairListInput, "page" | "pageSize">;
+export type RepairExportInput = Omit<RepairListInput, "page" | "pageSize"> & {
+  /** 自选导出列（白名单键）；缺省保持原 12 列。顺序由服务端预设决定，与传入顺序无关。 */
+  fields?: string[];
+};
 
 /** 导出行。列顺序即表头顺序，CSV 与 XLSX 共用。 */
 export type RepairExportRow = {
   repairDate: string;
   memberName: string;
+  /** 昵称可选列：真实姓名为默认口径，昵称独立成列、缺省不导出。 */
+  memberNickname: string;
   /** 参与成员：全部参与者、「、」连接；创建人也在列（便于单列回答「谁做过这条」）。 */
   participantNames: string;
+  participantNicknames: string;
   ownerName: string;
   ownerPhone: string;
   categoryName: string;
@@ -112,6 +121,94 @@ export type RepairExportRow = {
   /** 记录 ID 与照片 URL，按需求「图片不嵌入 Excel，只输出链接或记录 ID」。 */
   repairRecordId: string;
   photoUrls: string;
+};
+
+/** 维修明细导出列白名单。预设顺序：昵称列紧随对应姓名列。 */
+export const RepairExportField = [
+  "repairDate",
+  "memberName",
+  "memberNickname",
+  "participantNames",
+  "participantNicknames",
+  "ownerName",
+  "ownerPhone",
+  "categoryName",
+  "result",
+  "durationMinutes",
+  "status",
+  "createdAt",
+  "repairRecordId",
+  "photoUrls",
+] as const;
+export type RepairExportField = ValueOf<typeof RepairExportField>;
+
+/** 成员维修统计：维度字段白名单。 */
+export const MemberRepairStatsDimension = [
+  "realName",
+  "nickname",
+  "studentId",
+  "className",
+  "department",
+  "memberId",
+] as const;
+export type MemberRepairStatsDimension = ValueOf<typeof MemberRepairStatsDimension>;
+
+/** 成员维修统计：统计指标白名单。 */
+export const MemberRepairStatsMetric = ["repairCount", "repairMinutes", "attendanceCount"] as const;
+export type MemberRepairStatsMetric = ValueOf<typeof MemberRepairStatsMetric>;
+
+export type MemberRepairStatsExportInput = {
+  /** 上海自然日 `YYYY-MM-DD`，按 `repairDate` 过滤；缺省不过滤。 */
+  repairDateFrom?: string;
+  repairDateTo?: string;
+  /** 维度 + 指标混合白名单；缺省全部 9 列。 */
+  fields?: string[];
+};
+
+/** 成员维修统计导出行。维度在前、指标在后，全部字符串化以共用 CSV / XLSX 列模型。 */
+export type MemberRepairStatsExportRow = {
+  realName: string;
+  nickname: string;
+  studentId: string;
+  className: string;
+  department: string;
+  memberId: string;
+  repairCount: string;
+  repairMinutes: string;
+  attendanceCount: string;
+};
+
+/** 活动出勤导出 Sheet1（按成员）字段白名单。 */
+export const AttendanceSheet1Field = [
+  "memberName",
+  "memberNickname",
+  "memberId",
+  "attendanceCount",
+  "activityIds",
+] as const;
+export type AttendanceSheet1Field = ValueOf<typeof AttendanceSheet1Field>;
+
+/** 活动出勤导出 Sheet2（按活动）字段白名单。 */
+export const AttendanceSheet2Field = [
+  "activityId",
+  "activityTitle",
+  "activityAt",
+  "attendanceCount",
+  "attendanceMemberIds",
+  "attendanceMemberNames",
+  "attendanceMemberNicknames",
+] as const;
+export type AttendanceSheet2Field = ValueOf<typeof AttendanceSheet2Field>;
+
+export type AttendanceExportInput = {
+  activityIds: string[];
+  sheet1Fields?: string[];
+  sheet2Fields?: string[];
+};
+
+export type AttendanceExportResult = RepairExportResult & {
+  sheet1RowCount: number;
+  sheet2RowCount: number;
 };
 
 export type RepairExportResult = {
@@ -1394,6 +1491,24 @@ export interface RepairExportServiceContract {
     format: ExportFormat,
     actor: AuthorizedActor,
   ): Promise<RepairExportResult>;
+}
+
+/** 成员维修统计导出（issue #443 / 自选统计指标）。 */
+export interface MemberRepairStatsExportServiceContract {
+  export(
+    input: MemberRepairStatsExportInput,
+    format: ExportFormat,
+    actor: AuthorizedActor,
+  ): Promise<RepairExportResult>;
+}
+
+/** 活动出勤统计导出（issue #441，仅 XLSX 双 Sheet）。 */
+export interface RepairActivityAttendanceExportServiceContract {
+  export(
+    input: AttendanceExportInput,
+    format: ExportFormat,
+    actor: AuthorizedActor,
+  ): Promise<AttendanceExportResult>;
 }
 
 export interface RankingServiceContract {

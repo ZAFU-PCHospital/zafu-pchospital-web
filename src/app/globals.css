@@ -6518,6 +6518,189 @@ html[data-theme="black-yellow"] {
     gap: var(--s-3);
   }
 
+  /* ------------------------------------------------ 数据导出（三类自选字段） */
+  /* 类型页签不复用 .admin-query__tabs：那条容器在窄屏被隐藏，而导出页没有下拉替代入口。 */
+  .export-type-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  /* 复选网格：auto-fit 让列数随可用宽度变化，窄屏自然折行，不写死断点。 */
+  .export-checks {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem), 1fr));
+    gap: var(--s-2) var(--s-4);
+  }
+  .export-checks label {
+    display: flex;
+    align-items: center;
+    gap: var(--s-3);
+    min-height: 32px;
+    font-size: 0.9375rem;
+    color: var(--ink-2);
+  }
+  .export-group-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--s-3);
+  }
+  .export-group-head__actions {
+    margin-left: auto;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-2);
+  }
+  .export-group-head__actions .btn {
+    min-height: 32px;
+    padding-inline: var(--s-2);
+    font-size: var(--t-xs);
+  }
+  .export-count {
+    font-size: var(--t-xs);
+    color: var(--ink-3);
+    font-variant-numeric: tabular-nums;
+  }
+  .export-subgroup {
+    display: grid;
+    gap: var(--s-3);
+    padding-top: var(--s-3);
+    border-top: 1px dashed var(--line);
+  }
+  .export-subgroup__label {
+    font-size: var(--t-xs);
+    font-weight: 700;
+    color: var(--ink-3);
+  }
+  /* 列顺序预览：勾选即所见，虚线框表示「这是文件的样子」而非可编辑区。 */
+  .export-preview {
+    display: grid;
+    gap: var(--s-2);
+    padding: var(--s-3);
+    border: 1px dashed var(--line);
+    border-radius: var(--r-mid);
+    background: var(--surface-2);
+  }
+  .export-preview__label {
+    font-size: var(--t-micro);
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: var(--ink-4);
+  }
+  .export-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-2);
+  }
+  .export-chip {
+    padding: 2px 8px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-base);
+    background: var(--surface-1);
+    font-size: var(--t-xs);
+    color: var(--ink-2);
+  }
+  .export-chip--opt {
+    border-style: dashed;
+    border-color: var(--accent);
+    color: var(--accent-deep);
+  }
+  .export-chip--metric {
+    border-color: var(--accent);
+    background: var(--accent-wash);
+    color: var(--accent-deep);
+  }
+  .export-chips__empty {
+    font-size: var(--t-xs);
+    color: var(--accent);
+  }
+  /* 活动多选列表：区内滚动，页面不跳；滚动条沿用后台令牌。 */
+  .export-acts {
+    max-height: 320px;
+    overflow-y: auto;
+    border: 1px solid var(--line);
+    border-radius: var(--r-mid);
+    background: var(--surface-1);
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) var(--surface-2);
+  }
+  .export-act {
+    display: flex;
+    align-items: center;
+    gap: var(--s-3);
+    padding: var(--s-3) var(--s-4);
+    border-bottom: 1px solid var(--line-soft);
+  }
+  .export-act:last-child {
+    border-bottom: 0;
+  }
+  .export-act:hover {
+    background: var(--surface-2);
+  }
+  .export-act__main {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+    gap: 2px;
+  }
+  .export-act__title {
+    overflow: hidden;
+    font-size: var(--t-sm);
+    font-weight: 650;
+    color: var(--ink);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .export-act__meta {
+    font-size: var(--t-xs);
+    color: var(--ink-3);
+    font-variant-numeric: tabular-nums;
+  }
+  .export-act__side {
+    display: flex;
+    align-items: center;
+    gap: var(--s-3);
+  }
+  .export-act__att {
+    font-size: var(--t-xs);
+    color: var(--ink-3);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .export-act-empty {
+    display: grid;
+    gap: var(--s-2);
+    justify-items: center;
+    padding: var(--s-5);
+    font-size: var(--t-sm);
+    color: var(--ink-3);
+  }
+  .export-sheet {
+    display: grid;
+    gap: var(--s-3);
+    padding: var(--s-4);
+    border: 1px solid var(--line-soft);
+    border-radius: var(--r-mid);
+  }
+  .export-sheet__sub {
+    margin: 0;
+    font-size: var(--t-xs);
+    color: var(--ink-4);
+  }
+  .export-format-fixed {
+    display: inline-flex;
+    align-items: center;
+    justify-self: start;
+    min-height: 46px;
+    padding-inline: var(--s-4);
+    border: 1px solid var(--line);
+    border-radius: var(--r-base);
+    background: var(--surface-2);
+    font-size: var(--t-sm);
+    font-weight: 650;
+    color: var(--ink-2);
+  }
+
   /* -------------------------------------------------------- 详情窗口 */
   .admin-modal {
     position: fixed;

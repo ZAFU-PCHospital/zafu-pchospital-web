@@ -415,3 +415,38 @@ Repository / Service 的默认读取必须加 `deletedAt: null`。身份采用�
 不进入文件；明文读取仍限原详情 / reveal 路径。成功导出必写 `member.exported` 审计，
 不保存搜索词和筛选值，超限拒绝而非截断。列及 HTTP 语义见
 [API 契约](api-v1.md#成员管理导出issue-232)。
+
+## 数据导出重构（issue #441 / #442 / #443）
+
+`/admin/export` 统一为三类导出：维修记录明细、成员维修统计、活动出勤统计。
+无 Schema / Migration，无新增权限码（沿用 `data:export`），复用既有列模型、
+CSV / XLSX 写入器与导出并发名额闸门。
+
+- **真实姓名口径（#442）**：维修明细的「维修成员」「参与成员」与活动出勤的姓名列
+  一律 `realName`，不再用昵称兜底；昵称独立为可选列（明细 `memberNickname` /
+  `participantNicknames`，出勤 Sheet1 `memberNickname`、Sheet2 昵称列表）。维修明细
+  缺省仍为原 12 列（不导出昵称列），统计与出勤缺省导出各自全部列（含昵称列）。
+  昵称空值在所有导出中统一以 `-` 占位（包括按「、」连接的多值昵称列表），
+  保证与相邻 ID / 姓名列逐位对应。
+- **自选字段**：三类导出都接受白名单字段参数（明细 `fields`、统计 `fields`、
+  出勤 `sheet1Fields` / `sheet2Fields`），逗号分隔或重复参数均可；未知键 400
+  `VALIDATION_FAILED`；列顺序永远由服务端预设决定（明细昵称列紧随对应姓名列，
+  统计维度在前指标在后），与传入顺序无关；缺省保持各自默认列（明细 12 列、统计 9 列、
+  出勤两 Sheet 全列）。界面默认全选，至少 1 个字段（出勤另需至少 1 场活动、每 Sheet 至少 1 字段）。
+- **成员维修统计（#443）**：维度 `realName / nickname / studentId / className /
+department / memberId`，指标 `repairCount / repairMinutes / attendanceCount`。
+  聚合谓词与排行榜同源：参与关系按 `repair_record_participants`（含创建人），有效记录
+  谓词复用 `approvedRepairSql`，时间按 `repairDate` 的上海自然日区间过滤；活动出勤
+  次数统计未删除活动且 `activityAt` 落在区间内的出勤记录。成员范围比排行榜宽（全部
+  未删除档案，含非 `ACTIVE`），无记录计 0；界面人数走同谓词的
+  `GET /api/v1/admin/members/repair-stats`；默认排序参与维修次数降序、真实姓名升序。
+  审计 `member.repair_stats_exported`。
+- **活动出勤统计（#441）**：仅 XLSX 双 Sheet。Sheet1 按成员（只含有出勤记录者，
+  出勤次数降序、真实姓名升序），Sheet2 按活动（含全部已选活动，0 人出勤也列出，
+  活动时间升序）；出勤口径为 `repair_activity_attendances`（成员签到），已软删除的
+  成员档案不计入（与成员统计、活动列表出勤人数同口径）。活动不限状态、未删除即可选，
+  单次最多选择 200 场（超过 400 `VALIDATION_FAILED`），经 POST JSON 请求体传参；
+  两个 Sheet 各自按 XLSX 5000 行校验，超限 409 拒绝而非截断。
+  审计 `repair_activity.attendance_exported`。
+- 维修明细审计 `repair.exported` 的 `after` 增加 `fields`（实际输出列键列表）。
+  维修列表页快捷导出（不传 `fields`）保持原 12 列，仅姓名口径改为真实姓名。
