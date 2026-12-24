@@ -77,7 +77,6 @@ async function prepareFixtures(): Promise<void> {
   await db.repairRecord.deleteMany({
     where: { memberProfile: { realName: { startsWith: "M4 " } } },
   });
-  await db.userSkill.deleteMany({ where: { memberProfile: { realName: { startsWith: "M4 " } } } });
   await db.auditLog.deleteMany({
     where: { action: { startsWith: "repair.comment." } },
   });

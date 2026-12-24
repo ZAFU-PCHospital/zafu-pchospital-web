@@ -109,7 +109,6 @@ async function prepareFixtures(): Promise<void> {
   // 参与行先于记录删除：本文件的记录走 `repairService` 创建，带参与行。
   await db.repairRecordParticipant.deleteMany({ where: { record: records } });
   await db.repairRecord.deleteMany({ where: records });
-  await db.userSkill.deleteMany({ where: { memberProfileId: { in: profileIds } } });
   await db.accountProvision.deleteMany({
     where: { OR: [{ userId: { in: userIds } }, { memberProfileId: { in: profileIds } }] },
   });
@@ -120,12 +119,9 @@ async function prepareFixtures(): Promise<void> {
     where: { application: { realName: { startsWith: "M6-B " } } },
   });
   await db.joinApplication.deleteMany({ where: { realName: { startsWith: "M6-B " } } });
-  // 技能 / 分类的 `created_by` 也是指向 User 的 Restrict 外键，
+  // 分类的 `created_by` 是指向 User 的 Restrict 外键，
   // 必须在 `user.deleteMany()` **之前**清掉，否则报
   // `Foreign key constraint violated on the fields: (created_by)`。
-  await db.skill.deleteMany({
-    where: { OR: [{ code: { startsWith: "M6B_" } }, { createdBy: { in: userIds } }] },
-  });
   await db.repairCategory.deleteMany({
     where: { OR: [{ code: CATEGORY_CODE }, { createdBy: { in: userIds } }] },
   });

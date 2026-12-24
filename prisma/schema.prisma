@@ -31,7 +31,6 @@ model User {
   repairPhotos       RepairPhoto[]           @relation("RepairPhotoUploader")
   repairTimeline     RepairTimelineEvent[]
   repairCategories   RepairCategory[]        @relation("RepairCategoryCreator")
-  skillsCreated      Skill[]                 @relation("SkillCreator")
   toolCategoriesCreated ToolCategory[]      @relation("ToolCategoryCreator")
   toolSitesCreated   ToolSite[]              @relation("ToolSiteCreator")
   publicSettings     PublicContentSetting[]  @relation("PublicContentSettingUpdater")
@@ -172,7 +171,6 @@ model MemberProfile {
   provisions    AccountProvision[]
   repairRecords     RepairRecord[]
   repairParticipations RepairRecordParticipant[]
-  userSkills        UserSkill[]
   repairComments    RepairComment[]
   commentMentions   CommentMention[]
   repairFavorites   RepairFavorite[]
@@ -339,43 +337,6 @@ model RepairCategory {
 
   @@index([isActive, sortOrder], map: "repair_categories_active_sort_idx")
   @@map("repair_categories")
-}
-
-/// M3 技能标签。成员只能关联 isActive = true 且未软删除的标签。
-model Skill {
-  id          String      @id @db.Char(36)
-  code        String      @unique(map: "skills_code_uq") @db.VarChar(64)
-  name        String      @db.VarChar(80)
-  description String?     @db.VarChar(500)
-  sortOrder   Int         @default(0) @map("sort_order")
-  isActive    Boolean     @default(true) @map("is_active")
-  createdBy   String?     @map("created_by") @db.Char(36)
-  createdAt   DateTime    @map("created_at") @db.DateTime(3)
-  updatedAt   DateTime    @updatedAt @map("updated_at") @db.DateTime(3)
-  deletedAt   DateTime?   @map("deleted_at") @db.DateTime(3)
-  creator     User?       @relation("SkillCreator", fields: [createdBy], references: [id], onDelete: Restrict)
-  userSkills  UserSkill[]
-
-  @@index([isActive, deletedAt, sortOrder, name], map: "skills_active_deleted_sort_name_idx")
-  @@map("skills")
-}
-
-/// M3 成员技能关联。沿用需求文档命名，但外键指向 MemberProfile，
-/// 不保存 QQ、手机号、姓名或冗余 userId；取消选择走软删除，再次选择复用同一行。
-model UserSkill {
-  id              String        @id @db.Char(36)
-  memberProfileId String        @map("member_profile_id") @db.Char(36)
-  skillId         String        @map("skill_id") @db.Char(36)
-  createdAt       DateTime      @map("created_at") @db.DateTime(3)
-  updatedAt       DateTime      @updatedAt @map("updated_at") @db.DateTime(3)
-  deletedAt       DateTime?     @map("deleted_at") @db.DateTime(3)
-  memberProfile   MemberProfile @relation(fields: [memberProfileId], references: [id], onDelete: Restrict)
-  skill           Skill         @relation(fields: [skillId], references: [id], onDelete: Restrict)
-
-  @@unique([memberProfileId, skillId], map: "user_skills_member_skill_uq")
-  @@index([memberProfileId, deletedAt], map: "user_skills_member_deleted_idx")
-  @@index([skillId, deletedAt], map: "user_skills_skill_deleted_idx")
-  @@map("user_skills")
 }
 
 model RepairRecord {
@@ -927,7 +888,7 @@ model BotOperation {
 
 /// 工具导航分类（公开 `/docs` 页的分组）。
 ///
-/// 与故障分类、技能标签同构：**只停用不物理删除**，`deletedAt` 保留给历史审计追溯。
+/// 与故障分类同构：**只停用不物理删除**，`deletedAt` 保留给历史审计追溯。
 /// `code` 是稳定机器码（博客 / 外链 / 迁移脚本按它检索），改名不影响它。
 model ToolCategory {
   id          String     @id @db.Char(36)
