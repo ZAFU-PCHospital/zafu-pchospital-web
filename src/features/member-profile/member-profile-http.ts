@@ -40,8 +40,9 @@ export function updateProfileInput(body: Record<string, unknown>): UpdateMemberP
   for (const field of ["studentId", "className"] as const) {
     if (!Object.prototype.hasOwnProperty.call(body, field)) continue;
     const value = body[field];
-    if (value !== null && typeof value !== "string") {
-      const message = `${field === "studentId" ? "学号" : "班级"}必须是字符串或 null`;
+    // 学号 / 班级不可清空：缺席 = 不改；出现时必须是字符串（空串交给 Service 拒绝）。
+    if (typeof value !== "string") {
+      const message = `${field === "studentId" ? "学号" : "班级"}必须是字符串`;
       throw new AppError("VALIDATION_FAILED", message, {
         fieldErrors: { [field]: [message] },
       });

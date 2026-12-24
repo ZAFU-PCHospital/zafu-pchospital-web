@@ -55,13 +55,15 @@ function invalidNickname(message: string): AppError {
 }
 
 /**
- * 学号 / 班级的自助更新规范化：与昵称一样区分「不变 / 清空 / 赋值」。
+ * 学号 / 班级的自助更新规范化：与昵称一样区分「不变 / 赋值」，但不允许清空。
  *
- * 成员档案里的学号与班级可空（历史数据或未填写），因此留空 / `null` 表示清空；
- * 非空值复用 issue #147 的 `trimRequiredTextField`（trim 后 1–32 / 1–80 字符、保留前导零）。
+ * 成员档案里的学号与班级可为历史空白（未填写），历史空白成员未提交该字段时保持原值；
+ * 一旦提交就必须复用 issue #147 的 `trimRequiredTextField`（trim 后 1–32 / 1–80 字符、保留前导零）。
  */
-export function normalizeStudentIdUpdate(input: unknown): FieldNormalization {
-  return normalizeOptionalField(input, {
+export type RequiredFieldNormalization = { kind: "UNCHANGED" } | { kind: "SET"; value: string };
+
+export function normalizeStudentIdUpdate(input: unknown): RequiredFieldNormalization {
+  return normalizeRequiredOptionalField(input, {
     field: "studentId",
     label: "学号",
     maxLength: STUDENT_ID_MAX_LENGTH,
@@ -69,8 +71,8 @@ export function normalizeStudentIdUpdate(input: unknown): FieldNormalization {
   });
 }
 
-export function normalizeClassNameUpdate(input: unknown): FieldNormalization {
-  return normalizeOptionalField(input, {
+export function normalizeClassNameUpdate(input: unknown): RequiredFieldNormalization {
+  return normalizeRequiredOptionalField(input, {
     field: "className",
     label: "班级",
     maxLength: CLASS_NAME_MAX_LENGTH,
@@ -78,7 +80,7 @@ export function normalizeClassNameUpdate(input: unknown): FieldNormalization {
   });
 }
 
-function normalizeOptionalField(
+function normalizeRequiredOptionalField(
   input: unknown,
   config: {
     field: "studentId" | "className";
@@ -86,16 +88,14 @@ function normalizeOptionalField(
     maxLength: number;
     lengthMessage: string;
   },
-): FieldNormalization {
+): RequiredFieldNormalization {
   if (input === undefined) return { kind: "UNCHANGED" };
-  if (input === null) return { kind: "CLEAR" };
   if (typeof input !== "string") {
-    const message = `${config.label}必须是字符串或 null`;
+    const message = `${config.label}必须是字符串`;
     throw new AppError("VALIDATION_FAILED", message, {
       fieldErrors: { [config.field]: [message] },
     });
   }
-  if (input.trim() === "") return { kind: "CLEAR" };
   const normalized = trimRequiredTextField(input, config.maxLength);
   if (normalized === null) {
     throw new AppError("VALIDATION_FAILED", config.lengthMessage, {

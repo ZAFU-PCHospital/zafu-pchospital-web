@@ -1284,6 +1284,8 @@ dbTest("I158 历史无邮箱详情 / 重复回执与审核建档保持可用，�
     realName: `${NAME_PREFIX}历史通知邮箱`,
     qq: "801580001",
     phone: "13901580001",
+    studentId: "I158-0001",
+    className: "计科 158",
   });
   assert.equal(old.email, null);
   assert.equal((await joinApplicationService.get(old.id, ADMIN_ACTOR)).email, null);
@@ -1413,6 +1415,8 @@ dbTest("N158 入队与建档幂等；失败不入队；历史无邮箱 / 已成�
     realName: `${NAME_PREFIX}无邮箱通知`,
     qq: "81580001",
     phone: "13915800001",
+    studentId: "N158-0001",
+    className: "计科 158",
   });
   await reviewPassed(historical.id, "n158-old");
   assert.equal((await joinApplicationService.get(historical.id, ADMIN_ACTOR)).notification, null);
@@ -1432,6 +1436,8 @@ dbTest("N158 入队与建档幂等；失败不入队；历史无邮箱 / 已成�
     realName: `${NAME_PREFIX}并发入队`,
     qq: "81580003",
     phone: "13915800003",
+    studentId: "N158-0003",
+    className: "计科 158",
   });
   await getDb().joinApplication.update({
     where: { id: concurrent.id },

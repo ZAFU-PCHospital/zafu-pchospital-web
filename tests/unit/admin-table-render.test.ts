@@ -367,7 +367,7 @@ test("就地编辑：只有标量列被包成可编辑按钮，复合列不碰",
   );
 });
 
-test("就地编辑：空值单元格同样可编辑（提交空串由服务端归一成 null）", async () => {
+test("就地编辑：空值单元格同样可编辑（用于补填，清空由服务端拒绝）", async () => {
   const modules = await load();
   const table = modules.admin.adminCopy.members.table;
   const html = render(modules, [member({ studentId: null, className: null })]);

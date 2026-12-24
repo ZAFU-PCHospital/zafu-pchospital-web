@@ -107,6 +107,8 @@ async function createMember(department?: MemberDepartment) {
     {
       ...contact,
       realName: `${prefix}成员${sequence}`,
+      studentId: `I171-${sequence}`,
+      className: "计科171",
       department,
       idempotencyKey: randomUUID(),
     },
@@ -266,6 +268,8 @@ dbTest(
       body: {
         ...identity(),
         realName: `${prefix}HTTP`,
+        studentId: `I171-HTTP-${sequence}`,
+        className: "计科171",
         department: "PUBLICITY",
         idempotencyKey: randomUUID(),
       },

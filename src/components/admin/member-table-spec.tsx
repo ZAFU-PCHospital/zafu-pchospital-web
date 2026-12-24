@@ -173,7 +173,7 @@ export const memberTableSpec: TableViewSpec<MemberListEntry, MemberTableContext>
       // 学号按「包含」筛（记得住前几位就够了），不做 `eq`：一个字打错就变成 0 条，
       // 而这种「什么都没有」最难判断是筛错了还是真没有。
       filter: { ops: ["contains"], input: { kind: "text" } },
-      // 标量列 ⇒ 可以就地编辑。空值也照改（提交空串服务端会归一成 null）。
+      // 标量列 ⇒ 可以就地编辑。历史空白值可点入补填；已填写值清空由服务端拒绝。
       editable: (member, context) => ({
         initial: member.studentId ?? "",
         rowLabel: member.realName,

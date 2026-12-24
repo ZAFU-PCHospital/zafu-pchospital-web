@@ -155,14 +155,56 @@ dbTest("旧版本号再提交必须冲突（乐观锁没有被返回值绕过）
   assert.equal(retried.className, "M8 重试成功");
 });
 
-dbTest("清空字段：提交空串归一成 null，不是空字符串", async () => {
+dbTest("学号 / 班级不可清空：空串、纯空白与 null 都被拒且不落库", async () => {
   const created = await createMember();
-  const cleared = await memberService.update(
+  for (const input of [
+    { studentId: "", version: created.version },
+    { studentId: "   ", version: created.version },
+    { className: "", version: created.version },
+    { className: "   ", version: created.version },
+    { studentId: null as unknown as string, version: created.version },
+    { className: null as unknown as string, version: created.version },
+  ]) {
+    await assert.rejects(
+      () => memberService.update(created.id, input, ADMIN_ACTOR),
+      (error: unknown) => error instanceof AppError && error.code === "VALIDATION_FAILED",
+    );
+  }
+  const updated = await memberService.update(
     created.id,
-    { studentId: "", className: "   ", version: created.version },
+    { studentId: "20260099", className: "M8 新班级", version: created.version },
     ADMIN_ACTOR,
   );
-  // 就地编辑把空单元格编辑成空值时走的就是这条路：界面上仍显示占位符 `—`。
-  assert.equal(cleared.studentId, null);
-  assert.equal(cleared.className, null);
+  assert.equal(updated.studentId, "20260099");
+  assert.equal(updated.className, "M8 新班级");
+});
+
+dbTest("历史空白成员仍可只改其他字段，补填后不可清空", async () => {
+  const created = await createMember();
+  await getDb().memberProfile.update({
+    where: { id: created.id },
+    data: { studentId: null, className: null },
+  });
+  const legacy = await getDb().memberProfile.findUniqueOrThrow({ where: { id: created.id } });
+  // 不提交学号 / 班级时可以只改其他字段，历史空白保持原样
+  const renamed = await memberService.update(
+    created.id,
+    { realName: "M8 就地编辑 改名", version: legacy.version },
+    ADMIN_ACTOR,
+  );
+  assert.equal(renamed.realName, "M8 就地编辑 改名");
+  assert.equal(renamed.studentId, null);
+  assert.equal(renamed.className, null);
+  // 补填后不可再清空
+  const filled = await memberService.update(
+    created.id,
+    { studentId: "20260100", className: "M8 补填班", version: renamed.version },
+    ADMIN_ACTOR,
+  );
+  assert.equal(filled.studentId, "20260100");
+  assert.equal(filled.className, "M8 补填班");
+  await assert.rejects(
+    () => memberService.update(created.id, { studentId: "", version: filled.version }, ADMIN_ACTOR),
+    (error: unknown) => error instanceof AppError && error.code === "VALIDATION_FAILED",
+  );
 });

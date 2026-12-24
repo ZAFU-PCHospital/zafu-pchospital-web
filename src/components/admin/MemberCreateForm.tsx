@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { adminCopy, adminShared } from "@/config/admin";
 import { memberDepartmentOptions } from "@/config/member-department";
 import { adminFetch, firstFieldError } from "@/features/admin/admin-client";
+import { CLASS_NAME_MAX_LENGTH, STUDENT_ID_MAX_LENGTH } from "@/lib/security/normalization";
 import type { MemberMutationResult } from "@/types/contracts";
 
 /** 成员创建表单，由 AdminModal 承载。 */
@@ -38,8 +39,8 @@ export function MemberCreateForm({
         realName: data.realName ?? "",
         qq: data.qq ?? "",
         phone: data.phone ?? "",
-        studentId: data.studentId || undefined,
-        className: data.className || undefined,
+        studentId: data.studentId ?? "",
+        className: data.className ?? "",
         nickname: data.nickname || undefined,
         department: data.department,
         idempotencyKey: idempotencyKey.current,
@@ -124,11 +125,21 @@ export function MemberCreateForm({
         </label>
         <label className="field">
           <span className="field__label">{copy.studentId}</span>
-          <input className="field__input" name="studentId" maxLength={32} />
+          <input
+            className="field__input"
+            name="studentId"
+            required
+            maxLength={STUDENT_ID_MAX_LENGTH}
+          />
         </label>
         <label className="field">
           <span className="field__label">{copy.className}</span>
-          <input className="field__input" name="className" maxLength={80} />
+          <input
+            className="field__input"
+            name="className"
+            required
+            maxLength={CLASS_NAME_MAX_LENGTH}
+          />
         </label>
         <label className="field">
           <span className="field__label">{copy.nickname}</span>

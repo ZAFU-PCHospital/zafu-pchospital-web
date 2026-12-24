@@ -361,9 +361,10 @@ GET   /api/v1/skills                               # 启用中的技能标签（
 - 成员自助可改字段为昵称、学号、班级（`MemberSelfProfile.editableFields` 为
   `["nickname", "studentId", "className", "skills"]`）；实名、QQ、加入时间、角色与
   成员状态保持只读，仍由管理员或登录身份维护（QQ 存于 `user_identities`，改 QQ 不属于
-  资料编辑）。学号 / 班级非空时沿用 issue #147 的统一约束（trim 后 1–32 / 1–80 字符、
-  保留前导零、不做唯一性校验），显式 `null` 或纯空白表示清空为 `NULL`；非字符串值返回
-  `VALIDATION_FAILED` 400，`fieldErrors` 带对应字段。
+  资料编辑）。学号 / 班级沿用 issue #147 的统一约束（trim 后 1–32 / 1–80 字符、保留前导零、
+  不做唯一性校验）；二者为必填身份字段，可填写 / 修改但**不可清空**：省略表示不改，
+  提交 `null`、空串、纯空白、非字符串或超长返回 `VALIDATION_FAILED` 400，`fieldErrors`
+  带对应字段。历史空白成员仍可只改其他字段（省略学号 / 班级即保持原值），补填后同样不可清空。
 - 一次 `PATCH` 可同时更新多个字段，共享同一个乐观锁 `version`；审计
   `MEMBER_PROFILE_UPDATED` 只记录本次提交字段的规范化前后值。
 - `PUT /member/profile/skills` 接受**完整期望集合** `skillIds` + `profileVersion`，
@@ -494,6 +495,12 @@ DELETE     /api/v1/admin/comments/:id
   `ACCOUNT_IDENTITY_CONFLICT`，不会复用既有档案。原先会走 `ensureMemberProfile` 的更新分支，
   把那位成员的 `realName` / `studentId` / `className` 覆盖掉，而 `setInitialPassword` 因为已有
   密码不再发放初始密码 —— 管理员看到「创建成功」，实际改的是别人的资料（实测踩到）。
+- `POST /api/v1/admin/members` 要求 `studentId` 与 `className` **必填**，沿用同一份约束
+  （trim 后 1–32 / 1–80 字符、保留前导零）；缺失、空串、纯空白、非字符串或超长返回
+  400 `VALIDATION_FAILED`（`fieldErrors.studentId` / `className`），Service 直接调用同样校验；
+  幂等重放核对 `realName` / QQ / 手机号 / 学号 / 班级一致。
+  `PATCH /api/v1/admin/members/:id` 的 `studentId` / `className` 省略表示不改，提供时必须是
+  合法的非空字符串（不可清空）。
 
 新增权限码：`data:export`（仅 `ADMIN`，导出等于把站内数据带出系统）。
 
@@ -1167,6 +1174,24 @@ DELETE     /api/v1/admin/comments/:id
   历史空值导出空字符串，XLSX 的学号为文本单元格（保住前导零）；
 - 面试通过发放时，报名上的有效值带入成员档案；历史 `NULL` / 空白值**不更新**该字段，
   不会清空档案里已有的有效值。
+
+### 学号 / 班级全链路必填与不可清空
+
+在 issue #147 的基础上，新建成员账号的所有入口统一要求学号与班级必填，编辑接口不允许清空：
+
+- 管理端 `POST /api/v1/admin/members`（`CreateMemberInput`）要求 `studentId` / `className`
+  必填（见上节 M6 成员创建约束）；
+- 自动发放新建成员档案（`ensureMemberProfile` 创建分支）必须带非空学号 / 班级：历史空值报名
+  若对应全新账号，首次审核 / 发放返回 400 `VALIDATION_FAILED`；首次审核在事务内整笔回滚
+  （审核记录、用户、档案、发放任务都不落库），历史已通过任务的发放 / 重试失败沿用既有失败记录
+  （`AccountProvision.status=FAILED` / `provisionStatus=FAILED`）并写入失败审计；复用已有成员
+  档案保留原逻辑，历史空白报名只跳过该字段、不清空已有值；
+- `PATCH /api/v1/admin/members/:id` 与 `PATCH /api/v1/member/profile` 的 `studentId` /
+  `className` 省略表示不改，提交 `null`、空串、纯空白、非字符串或超长返回
+  400 `VALIDATION_FAILED`；历史空白成员可不提交这两个字段修改其他资料，补填时须为非空值；
+- 公开报名与邀请码注册的必填约束不变；无新增端点、权限码、错误码或 Migration；
+  `member_profiles.student_id` / `class_name` 仍保持可空列，兼容存量历史数据（存量空白可由
+  本人或管理员补填，不批量回填）。
 
 不新增端点、权限码、错误码或数据库索引；`join_applications` 新增的两列可空，见
 数据契约的对应条目。

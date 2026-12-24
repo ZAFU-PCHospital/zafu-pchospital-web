@@ -141,6 +141,7 @@ async function member() {
       ...contact,
       realName: `${prefix}成员${sequence}`,
       studentId: `00176-${sequence}`,
+      className: "计科176",
       idempotencyKey: randomUUID(),
     },
     actor,
@@ -474,15 +475,43 @@ dbTest("只匹配有效成员与有效身份；历史空值不判重，学号保
   await getDb().memberProfile.update({ where: { id: existing.id }, data: { studentId: "000176" } });
   const different = await application({ studentId: "176" });
   await joinApplicationService.review(reviewInput(different.id), actor);
-  for (const blank of [null, "   "]) {
+  // 历史空学号 / 空班级报名若对应全新账号：拒绝发放并整笔回滚，不再新建空白档案
+  for (const blank of [
+    { studentId: null, className: "计科176" },
+    { studentId: "00176-blank", className: "   " },
+  ]) {
     const old = await application();
     await getDb().joinApplication.update({
       where: { id: old.id },
-      data: { studentId: blank, email: blank },
+      data: { ...blank, email: null },
     });
+    const before = await getDb().joinApplication.findUniqueOrThrow({ where: { id: old.id } });
+    await assert.rejects(
+      () => joinApplicationService.review(reviewInput(old.id), actor),
+      (error: unknown) =>
+        error instanceof AppError &&
+        error.code === "VALIDATION_FAILED" &&
+        Boolean(error.fieldErrors?.studentId || error.fieldErrors?.className),
+    );
+    const after = await getDb().joinApplication.findUniqueOrThrow({ where: { id: old.id } });
+    assert.equal(after.status, before.status, "审核失败后状态必须回滚");
+    assert.equal(after.provisionStatus, before.provisionStatus, "发放状态必须回滚");
     assert.equal(
-      (await joinApplicationService.review(reviewInput(old.id), actor)).provisionStatus,
-      "SUCCEEDED",
+      await getDb().joinApplicationReview.count({ where: { applicationId: old.id } }),
+      0,
+    );
+    assert.equal(
+      await getDb().accountProvision.count({
+        where: { sourceType: "JOIN_APPLICATION", sourceId: old.id },
+      }),
+      0,
+    );
+    assert.equal(
+      await getDb().userIdentity.count({
+        where: { type: "QQ", identifierNormalized: before.qqNormalized },
+      }),
+      0,
+      "整笔回滚不得留下新建账号",
     );
   }
 });

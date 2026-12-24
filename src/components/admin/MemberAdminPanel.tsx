@@ -36,7 +36,7 @@ import { Button } from "@/components/ui/Button";
 import { ActionMenu } from "@/components/ui/ActionMenu";
 import { Card } from "@/components/ui/Card";
 import { adminCopy, adminShared, memberRoleLabels, memberStatusLabels } from "@/config/admin";
-import { adminFetch } from "@/features/admin/admin-client";
+import { adminFetch, firstFieldError } from "@/features/admin/admin-client";
 import type { MemberBatchToggleResult, MemberListEntry, MemberUpdateView } from "@/types/contracts";
 
 type Filters = { query: string; status: string; role: string };
@@ -151,13 +151,27 @@ export function MemberAdminPanel() {
     const current = items.find((item) => item.id === memberId);
     // 找不到说明列表刚被换过（筛选 / 重取）：不猜版本号，让用户重来。
     if (!current) throw new Error("这条成员不在当前列表里，请刷新后重试");
+    const patch: MemberEditableFields = {};
+    // 历史空白成员保持空白不算修改；已填写的学号 / 班级清空由服务端拒绝。
+    if (fields.studentId !== undefined) {
+      if (fields.studentId.trim() !== "" || Boolean(current.studentId?.trim())) {
+        patch.studentId = fields.studentId;
+      }
+    }
+    if (fields.className !== undefined) {
+      if (fields.className.trim() !== "" || Boolean(current.className?.trim())) {
+        patch.className = fields.className;
+      }
+    }
+    if (Object.keys(patch).length === 0) return;
     const result = await adminFetch<MemberUpdateView>(`/api/v1/admin/members/${memberId}`, {
       method: "PATCH",
-      body: { ...fields, version: current.version },
+      body: { ...patch, version: current.version },
     });
     if (!result.ok) {
-      setToast({ text: result.message, tone: "neutral" });
-      throw new Error(result.message);
+      const message = firstFieldError(result.fieldErrors) ?? result.message;
+      setToast({ text: message, tone: "neutral" });
+      throw new Error(message);
     }
     list.patch(memberId, result.data);
   }

@@ -4,6 +4,7 @@ import { nullableText, requiredVersion } from "@/features/members/member-http";
 import { apiFailure, apiSuccess } from "@/lib/api/response";
 import { getRequestId } from "@/lib/api/request-id";
 import { assertSameOrigin, authenticateRequest } from "@/lib/auth/request";
+import { normalizeClassName, normalizeStudentId } from "@/lib/security/normalization";
 export const runtime = "nodejs";
 type Context = { params: Promise<{ id: string }> };
 
@@ -32,8 +33,9 @@ export async function PATCH(request: Request, { params }: Context) {
         (await params).id,
         {
           realName: nullableText(body.realName) ?? undefined,
-          studentId: nullableText(body.studentId),
-          className: nullableText(body.className),
+          // 学号 / 班级不可清空：省略 = 不改；一旦出现就必须是合法的非空字符串。
+          studentId: body.studentId === undefined ? undefined : normalizeStudentId(body.studentId),
+          className: body.className === undefined ? undefined : normalizeClassName(body.className),
           nickname: nullableText(body.nickname),
           department:
             body.department === undefined ? undefined : parseMemberDepartment(body.department),
