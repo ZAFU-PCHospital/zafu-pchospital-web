@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/Button";
 import { LoadFailure } from "@/components/ui/LoadFailure";
@@ -30,9 +30,11 @@ import type { MemberSelfProfile, MemberSelfProfileView } from "@/types/contracts
 
 export type MemberProfileViewProps = {
   initialDisplayName: string;
+  /** 统计区块等追加内容：只有资料就绪后才渲染，避免加载骨架与分析区错位抖动 */
+  children?: ReactNode;
 };
 
-export function MemberProfileView({ initialDisplayName }: MemberProfileViewProps) {
+export function MemberProfileView({ initialDisplayName, children }: MemberProfileViewProps) {
   const copy = memberCopy.profile;
   const [view, setView] = useState<MemberSelfProfileView | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
@@ -86,7 +88,10 @@ export function MemberProfileView({ initialDisplayName }: MemberProfileViewProps
     },
     { label: copy.fieldJoinedAt, value: joinedAtLabel(profile.joinedAt), muted: !profile.joinedAt },
     { label: copy.fieldRoles, value: roleLabels(profile.roles), muted: !profile.roles.length },
-    { label: copy.fieldStatus, value: profile.status },
+    {
+      label: copy.fieldStatus,
+      value: memberCopy.common.statusLabels[profile.status] ?? profile.status,
+    },
   ];
 
   return (
@@ -124,10 +129,7 @@ export function MemberProfileView({ initialDisplayName }: MemberProfileViewProps
         </MemberSection>
       </section>
 
-      <section aria-labelledby="member-profile-edit-title">
-        <h2 className="sr-only" id="member-profile-edit-title">
-          {copy.title}
-        </h2>
+      <section aria-labelledby="member-basic-title">
         <MemberProfileEditor profile={profile} onProfileChange={applyProfile} />
       </section>
 
@@ -150,6 +152,8 @@ export function MemberProfileView({ initialDisplayName }: MemberProfileViewProps
           <MemberRecentRepairs items={recentRepairs} moreHref="/member/repairs" />
         </MemberSection>
       </section>
+
+      {children}
     </div>
   );
 }

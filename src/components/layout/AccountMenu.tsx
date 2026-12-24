@@ -7,9 +7,14 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { accountMenuCopy } from "@/config/auth";
+import { MEMBER_PROFILE_UPDATED_EVENT } from "@/config/member";
 import { cn } from "@/lib/utils";
 import type { SessionPrincipal } from "@/types/contracts";
-import { getClientSession, sessionMutationFetch } from "@/lib/auth/client-session";
+import {
+  getClientSession,
+  invalidateClientSession,
+  sessionMutationFetch,
+} from "@/lib/auth/client-session";
 
 /**
  * AccountMenu —— 登录后账号菜单
@@ -86,6 +91,22 @@ export function AccountMenu({ variant = "hero", initialDisplayName, className }:
     return () => {
       cancelled = true;
     };
+  }, []);
+
+  // 资料页保存后昵称可能变化：失效会话快照并重新读取 /me，让侧栏展示名与页面同步。
+  useEffect(() => {
+    const onProfileUpdated = () => {
+      invalidateClientSession();
+      void getClientSession()
+        .then((result) => {
+          if (result.ok) setPrincipal(result.data);
+        })
+        .catch(() => {
+          // 刷新失败保留旧显示名，不打断当前页面。
+        });
+    };
+    window.addEventListener(MEMBER_PROFILE_UPDATED_EVENT, onProfileUpdated);
+    return () => window.removeEventListener(MEMBER_PROFILE_UPDATED_EVENT, onProfileUpdated);
   }, []);
 
   useEffect(() => {

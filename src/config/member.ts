@@ -168,6 +168,11 @@ export const memberCopy = {
       MEMBER: "成员",
       ADMIN: "管理员",
     } as Record<string, string>,
+    /** 成员档案状态的中文展示（接口返回 ACTIVE / REVOKED） */
+    statusLabels: {
+      ACTIVE: "在册",
+      REVOKED: "已禁用",
+    } as Record<string, string>,
     internalOnly: "内部可见",
   },
 
@@ -287,26 +292,27 @@ export const memberCopy = {
     recentTitle: "最近已通过维修",
     recentTag: "Recent Approved",
 
-    /** M5：分类分布与月度趋势。图表必须带可读的文字/表格替代，不能只靠图形 */
+    /** M5：分类分布（环形饼图 + 文字图例）与 12 个月趋势（折线图）；不引入图表库 */
     distributionTitle: "故障分类分布",
     distributionTag: "Categories",
     distributionEmpty: "暂无已通过的维修记录，因此没有分类分布",
+    distributionAriaLabel: "故障分类分布环形饼图，按数量占比切分，具体数值见下方图例",
+    distributionDetails: "查看分类明细表",
     distributionTableCaption: "按故障分类统计的已通过维修数量与时长",
     distributionUnitCount: "次",
-    distributionUnitDuration: "时长",
-    /** 统计表格的列头 */
+    /** 分类明细表的列头 */
     columnCategory: "分类",
     columnCount: "数量",
     columnDuration: "时长",
-    columnMonth: "月份",
+    columnPercent: "占比",
     columnTotal: "合计",
     trendTitle: "最近 12 个月维修趋势",
     trendTag: "Trend",
     trendEmpty: "最近 12 个月暂无已通过的维修记录",
-    trendTableCaption: "最近 12 个月按月的已通过维修数量与时长",
-    trendMonth: "月份",
-    trendUnavailable: "统计加载失败",
-    trendTotalLabel: "合计",
+    trendAriaLabel: "最近 12 个月维修趋势折线图",
+    trendMetricLabel: "趋势指标",
+    trendMetricCount: "次数",
+    trendMetricDuration: "时长",
 
     /** 只读字段：明确标注不可自助修改，且不渲染成输入框 */
     readonlyNote: "以下身份信息由管理员维护，暂不支持自助修改；学号、班级与昵称可在下方修改",
@@ -356,6 +362,9 @@ export const memberCopy = {
 
 /** 通知列表标记已读 / 全部已读 / 删除成功后派发；成员端页面据此刷新自身状态 */
 export const MEMBER_NOTIFICATIONS_CHANGED_EVENT = "member:notifications-changed";
+
+/** 成员资料保存成功后派发；侧栏账号菜单据此刷新展示名（昵称可能变化） */
+export const MEMBER_PROFILE_UPDATED_EVENT = "member:profile-updated";
 
 /** 把整数分钟格式化为「x 小时 y 分钟」。底层仍存整数分钟，这里只做展示。 */
 export function formatDurationMinutes(minutes: number): string {
