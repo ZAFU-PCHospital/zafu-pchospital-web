@@ -668,7 +668,7 @@ export const repairActivityStaffService = {
           },
           include: {
             repairRecord: {
-              select: { id: true, status: true, submittedAt: true, deletedAt: true },
+              select: { id: true, status: true, deletedAt: true },
             },
             servedBy: canAdmin ? { select: { realName: true } } : false,
           },

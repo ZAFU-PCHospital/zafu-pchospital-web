@@ -276,7 +276,7 @@ function editRecord(): RepairDetailView {
     content: null,
     result: "COMPLETED",
     remark: null,
-    status: "PENDING",
+    status: "REJECTED",
     version: 1,
     submittedAt: null,
     reviewedAt: null,

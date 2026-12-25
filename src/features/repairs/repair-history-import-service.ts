@@ -72,7 +72,7 @@ export async function applyHistoryImport(
         actor.userId,
         "SUBMITTED",
         {
-          from: "IMPORT",
+          from: null,
           to: "PENDING",
           source: "history_import",
           idempotencyKey: row.idempotencyKey,
@@ -263,7 +263,7 @@ export async function claimPendingHistoryForProfile(input: HistoryClaimInput): P
           recordId,
           input.actorUserId,
           "SUBMITTED",
-          { from: "IMPORT", to: "PENDING", source: "history_import_claim" },
+          { from: null, to: "PENDING", source: "history_import_claim" },
           submittedEventAt,
         );
         await timeline(

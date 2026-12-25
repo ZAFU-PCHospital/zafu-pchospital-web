@@ -3761,13 +3761,6 @@ html[data-theme="black-yellow"] {
   .member-workspace {
     padding-block: clamp(5.75rem, 10vh, 7rem) var(--s-8);
   }
-  /* 成员紧凑工作区：页头与内容使用成员间距，不继承官网首屏留白。 */
-  .member-compact-workspace.page-head {
-    padding-block: clamp(1.5rem, 3vw, 2.5rem) var(--s-8);
-  }
-  .member-compact-workspace .sec-title {
-    font-size: clamp(2rem, 3vw, 3rem);
-  }
   /* 维修子页的页头与正文分别成段，页头自身不再叠加底部间距。 */
   .repair-page .member-page-head {
     margin-bottom: 0;
@@ -4019,46 +4012,6 @@ html[data-theme="black-yellow"] {
       align-items: baseline;
       gap: var(--s-3);
     }
-  }
-
-  /* 待处理队列 */
-  .member-queue {
-    display: grid;
-    gap: var(--s-3);
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr));
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .member-queue__item {
-    display: grid;
-    gap: 0.4rem;
-    padding: var(--s-3) var(--s-4);
-    border: 1px solid var(--line);
-    border-left: 2px solid var(--line-strong);
-    border-radius: var(--r-base);
-    background: var(--surface-1);
-  }
-  .member-queue__label {
-    font-size: var(--t-xs);
-    font-weight: 600;
-    color: var(--ink-3);
-  }
-  .member-queue__count {
-    font-family: var(--font-latin);
-    font-size: 1.25rem;
-    font-weight: 800;
-    font-variant-numeric: tabular-nums;
-  }
-  /* 有积压时左边框用对应状态色；颜色不是唯一线索（数字 + 标签文案） */
-  .member-queue__item--active.member-queue__item--draft {
-    border-left-color: var(--status-neutral);
-  }
-  .member-queue__item--active.member-queue__item--pending {
-    border-left-color: var(--status-warning);
-  }
-  .member-queue__item--active.member-queue__item--rejected {
-    border-left-color: var(--status-danger);
   }
 
   /* 记录列表（最近已通过 / 最近操作共用） */

@@ -59,7 +59,7 @@ export function RepairAdminActions({
   const [photosReload, setPhotosReload] = useState(0);
   /** 参与维修人员的候选名单：取不到时只少一个「添加」入口，不影响其余动作。 */
   const [memberOptions, setMemberOptions] = useState<RepairMemberOption[]>([]);
-  /** 编辑字段与版本绑定同一快照；标记、审核或列表刷新不能替旧表单抬高版本。 */
+  /** 编辑字段与版本绑定同一快照；审核或列表刷新不能替旧表单抬高版本。 */
   const [editRecord, setEditRecord] = useState(record);
   /** 额外参与者（不含创建人）：提交时整体替换；创建人固定展示在第一位。 */
   const [extras, setExtras] = useState(() =>

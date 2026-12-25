@@ -233,7 +233,7 @@ export function formatBytes(bytes: number): string {
 }
 /**
  * 参与维修人员的展示名：全部参与者「、」连接；创建人恒在首位（服务端保证）。
- * 列表、详情、案例卡共用一处写法；参与行缺失（理论不可能）时回退创建人本人。
+ * 列表、详情共用一处写法；参与行缺失（理论不可能）时回退创建人本人。
  */
 export function formatRepairParticipants(record: {
   member: { id: string; name: string };

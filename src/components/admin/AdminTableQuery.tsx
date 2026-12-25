@@ -130,7 +130,7 @@ export function AdminTableQuery<F extends Record<string, string>>({
   const hasMeta = conditions.length > 0 || value.sort.length > 0 || Boolean(value.groupBy);
 
   const statusValue = statusTabs ? (value.fixed[statusTabs.key] ?? "") : "";
-  // 深链可能带回已退役的状态值（如草稿）：临时补出当前值，避免页签/窄屏选择器显示空白。
+  // 深链可能带回未知的状态值：临时补出当前值，避免页签/窄屏选择器显示空白。
   const legacyStatus =
     statusTabs && statusValue && !statusTabs.options.some((option) => option.value === statusValue)
       ? {

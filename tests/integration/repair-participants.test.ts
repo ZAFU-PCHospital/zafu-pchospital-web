@@ -689,7 +689,7 @@ dbTest("UUID 大小写混用在建档与两个编辑入口都只落一条参与�
   assert.equal((await participantRows(draft.id)).length, 2);
 });
 
-dbTest("另一端新增参与者后保存标记，旧表单版本必须冲突且不得删除新增成员", async () => {
+dbTest("另一端新增参与者后再次修改，旧表单版本必须冲突且不得删除新增成员", async () => {
   const creator = await createMember("并发甲");
   const extra = await createMember("并发乙");
   const draft = await createTestRepair({ idempotencyKey: randomUUID() }, creator.actor);

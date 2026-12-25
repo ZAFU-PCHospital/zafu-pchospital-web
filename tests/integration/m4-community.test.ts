@@ -21,6 +21,9 @@ const categoryId = "c4000000-0000-4000-8000-000000000003";
 
 async function prepareFixtures(): Promise<void> {
   const db = getDb();
+  await db.notification.deleteMany({
+    where: { recipient: { realName: { startsWith: "M4 " } } },
+  });
   await db.commentMention.deleteMany({
     where: { comment: { record: { memberProfile: { realName: { startsWith: "M4 " } } } } },
   });
@@ -39,6 +42,9 @@ async function prepareFixtures(): Promise<void> {
   });
   await db.repairPhoto.deleteMany({
     where: { record: { memberProfile: { realName: { startsWith: "M4 " } } } },
+  });
+  await db.repairFavorite.deleteMany({
+    where: { memberProfile: { realName: { startsWith: "M4 " } } },
   });
   await db.repairRecordParticipant.deleteMany({
     where: { record: { memberProfile: { realName: { startsWith: "M4 " } } } },

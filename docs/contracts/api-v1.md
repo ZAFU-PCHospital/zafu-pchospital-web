@@ -293,7 +293,6 @@ PR 中记录影响范围。不强制单独评审；但若影响其他模块，�
 
 - `GET /api/v1/admin/repairs`、`GET /api/v1/admin/repairs/:id`
 - `POST /api/v1/admin/repairs/:id/reviews`
-- `PATCH /api/v1/admin/repairs/:id/flags`
 - `POST /api/v1/admin/repair-categories`
 - `PATCH /api/v1/admin/repair-categories/:id`
 - `POST /api/v1/admin/repair-categories/:id/deactivate`
@@ -822,7 +821,7 @@ DELETE     /api/v1/admin/comments/:id
   明确提示签到成功与刷新失败，成功反馈使用不占布局的浮层。
 
 影响范围：成员看板 → check-in Route → Staff Service；原三参数 Service 调用
-（设备 / 草稿集成测试）与旧请求（看板集成测试）保持兼容。公开查询、后台报名、board 与 serve
+（设备 / 退回记录集成测试）与旧请求（看板集成测试）保持兼容。公开查询、后台报名、board 与 serve
 共用保存后的报名 issueType；不新增 Schema、Migration 或公共枚举。
 
 ### 接待台按需查看客户电话（issue #112）

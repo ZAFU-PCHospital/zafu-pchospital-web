@@ -17,7 +17,7 @@ import { repairService } from "../../src/features/repairs/repair-service";
 import { AppError, type ApiErrorCode } from "../../src/lib/api/errors";
 import { permissionsForRoles } from "../../src/lib/auth/permissions";
 import { disconnectDb, getDb } from "../../src/lib/db/client";
-import type { AuthorizedActor } from "../../src/types/contracts";
+import type { AuthorizedActor, MemberListEntry } from "../../src/types/contracts";
 import { TINY_PNG_BYTES } from "../support/image-fixtures";
 import { integrationTestsEnabled } from "./db-guard";
 import { callRoute, sessionCookie } from "./http-harness";
@@ -1015,4 +1015,64 @@ dbTest("管理端导出按状态筛选，成员侧可见自己的待审记录", 
   const memberPage = await repairQueryService.list({ page: 1, pageSize: 50, query }, created.owner);
   const memberIds = memberPage.items.map((item) => item.id);
   assert.ok(memberIds.includes(pending.id), "成员仍能看到自己的待审记录");
+});
+
+dbTest("成员列表支持状态与角色筛选、分页元数据正确", async () => {
+  const created = await createMember("分页");
+  await memberService.setRoles(created.member.id, { roles: ["MEMBER", "ADMIN"] }, ADMIN_ACTOR);
+
+  const byRole = await memberService.list(
+    { page: 1, pageSize: 20, role: "ADMIN", query: "M6 分页" },
+    ADMIN_ACTOR,
+  );
+  assert.equal(byRole.items.length, 1);
+  assert.equal(byRole.items[0]!.roles.includes("ADMIN"), true);
+  assert.equal(byRole.pagination.total, 1);
+
+  const byMember = await memberService.list(
+    { page: 1, pageSize: 20, role: "MEMBER", query: "M6 分页" },
+    ADMIN_ACTOR,
+  );
+  assert.equal(byMember.items.length, 1, "该成员同时持有两个角色，按 MEMBER 也应命中");
+
+  const empty = await memberService.list(
+    { page: 1, pageSize: 20, query: "不存在的成员名字" },
+    ADMIN_ACTOR,
+  );
+  assert.equal(empty.items.length, 0);
+  assert.equal(empty.pagination.total, 0);
+});
+
+dbTest("成员列表条目字段集稳定（QQ/手机号只出现脱敏形式）", async () => {
+  await createMember("字段集");
+  const page = await memberService.list({ page: 1, pageSize: 5, query: "M6 字段集" }, ADMIN_ACTOR);
+  const entry = page.items[0]!;
+  assert.deepEqual(
+    Object.keys(entry).sort(),
+    [
+      "approvedRepairCount",
+      "approvedRepairMinutes",
+      "className",
+      "department",
+      "emailMasked",
+      "emailVerified",
+      "id",
+      "joinedAt",
+      "nickname",
+      "phoneMasked",
+      "qqMasked",
+      "realName",
+      "roles",
+      "status",
+      "studentId",
+      "userId",
+      "userStatus",
+      "version",
+    ].sort(),
+  );
+  const typed: MemberListEntry = entry;
+  assert.equal(typed.status, "ACTIVE");
+  assert.equal(typed.approvedRepairCount, 0);
+  assert.equal(typed.approvedRepairMinutes, 0);
+  assert.equal(Object.hasOwn(entry, "qq"), false);
 });
