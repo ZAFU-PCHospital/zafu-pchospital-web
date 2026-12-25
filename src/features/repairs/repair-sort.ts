@@ -16,7 +16,7 @@ import type { SortRule } from "@/types/table";
  * 1. **关联列按「名字」排**，不按外键：`memberName` → `memberProfile.realName`、
  *    `categoryName` → `category.name`。按 UUID 排对使用者没有意义；
  * 2. **可空列**（`repairDate` / `durationMinutes` / `result` / `category`）在 MySQL 里
- *    `ASC` 会把 `NULL` 排在**最前**、`DESC` 排最后。草稿没有维修日期，所以升序时草稿在最上面
+ *    `ASC` 会把 `NULL` 排在**最前**、`DESC` 排最后。历史记录可能没有维修日期，升序时排在最上面
  *    —— 这是 MySQL 的既定语义，不额外改写（改成 `NULLS LAST` 需要 `ORDER BY IS NULL`，
  *    会让索引失效）；
  * 3. 列表与导出共用排序，未指定时保留原默认顺序。

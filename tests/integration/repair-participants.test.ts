@@ -13,10 +13,6 @@ import {
 import { repairReviewService } from "../../src/features/repairs/repair-review-service";
 import { repairService } from "../../src/features/repairs/repair-service";
 import { repairFieldLimits } from "../../src/config/repairs";
-import {
-  notificationService,
-  summarizeNotifications,
-} from "../../src/features/community/notification-service";
 import { AppError, type ApiErrorCode } from "../../src/lib/api/errors";
 import { permissionsForRoles } from "../../src/lib/auth/permissions";
 import { disconnectDb, getDb } from "../../src/lib/db/client";
@@ -110,6 +106,32 @@ async function categoryId(): Promise<string> {
   return (await getDb().repairCategory.findUniqueOrThrow({ where: { code: "SYSTEM" } })).id;
 }
 
+/** 测试夹具：创建一条完整记录并退回为 REJECTED，供成员/管理端编辑与提交用例复用。 */
+async function createTestRepair(
+  input: { idempotencyKey: string; participantIds?: string[] },
+  actor: AuthorizedActor,
+) {
+  const pending = await repairService.createSubmitted(
+    {
+      idempotencyKey: input.idempotencyKey,
+      participantIds: input.participantIds,
+      repairDate: new Date().toISOString().slice(0, 10),
+      durationMinutes: 30,
+      categoryId: await categoryId(),
+      deviceModel: "PART114 测试机型",
+      ownerName: `${PREFIX}机主`,
+      ownerPhone: "13800139114",
+      remark: "参与者集成测试",
+    },
+    actor,
+  );
+  return repairReviewService.review(
+    pending.id,
+    { decision: "REJECTED", note: "测试退回", idempotencyKey: randomUUID() },
+    adminActor,
+  );
+}
+
 /** 清理本文件产生的全部行（顺序由外键决定：参与者行必须先于记录与档案删除）。 */
 async function cleanupFixtures(): Promise<void> {
   const db = getDb();
@@ -197,7 +219,7 @@ after(async () => {
 dbTest("建档：创建人恒为第一行，额外成员按添加顺序落库", async () => {
   const creator = await createMember("创建甲");
   const extra = await createMember("参与乙");
-  const draft = await repairService.createDraft(
+  const draft = await createTestRepair(
     { idempotencyKey: randomUUID(), participantIds: [extra.profileId] },
     creator.actor,
   );
@@ -215,7 +237,7 @@ dbTest("建档：创建人恒为第一行，额外成员按添加顺序落库", 
 
 dbTest("建档不带参与者：仍落创建人一行（不变量：每条记录 ≥1 参与行）", async () => {
   const creator = await createMember("独做丙");
-  const draft = await repairService.createDraft({ idempotencyKey: randomUUID() }, creator.actor);
+  const draft = await createTestRepair({ idempotencyKey: randomUUID() }, creator.actor);
   assert.deepEqual(await participantRows(draft.id), [
     { memberProfileId: creator.profileId, sortOrder: 0 },
   ]);
@@ -227,7 +249,7 @@ dbTest("编辑：去重、剔除创建人本人、显式空数组清空、undefi
   const creator = await createMember("编辑甲");
   const b = await createMember("编辑乙");
   const c = await createMember("编辑丙");
-  const draft = await repairService.createDraft(
+  const draft = await createTestRepair(
     { idempotencyKey: randomUUID(), participantIds: [b.profileId] },
     creator.actor,
   );
@@ -294,13 +316,13 @@ dbTest("人数上限：建档、成员编辑与管理端编辑允许 8 名协作
 
   await expectCode(
     () =>
-      repairService.createDraft(
+      createTestRepair(
         { idempotencyKey: randomUUID(), participantIds: overflowIds },
         creator.actor,
       ),
     "VALIDATION_FAILED",
   );
-  const draft = await repairService.createDraft(
+  const draft = await createTestRepair(
     { idempotencyKey: randomUUID(), participantIds },
     creator.actor,
   );
@@ -365,7 +387,7 @@ dbTest("人数上限：建档、成员编辑与管理端编辑允许 8 名协作
 dbTest("校验：不存在的成员、软删除成员、超上限一律拒绝", async () => {
   const creator = await createMember("校验甲");
   const ghost = await createMember("校验乙");
-  const draft = await repairService.createDraft({ idempotencyKey: randomUUID() }, creator.actor);
+  const draft = await createTestRepair({ idempotencyKey: randomUUID() }, creator.actor);
 
   await expectCode(
     () =>
@@ -411,13 +433,12 @@ dbTest("校验：不存在的成员、软删除成员、超上限一律拒绝", 
 
 /* ------------------------------------------------------------ 审核通知与统计双计 */
 
-dbTest("审核通过：通知发给全部参与者（审核人除外），统计按参与关系双计", async () => {
-  const db = getDb();
+dbTest("审核通过：统计按参与关系双计", async () => {
   const creator = await createMember("通过甲");
   const extra = await createMember("通过乙");
   const category = await categoryId();
   // 审核人本人也是参与者：他应该被通知逻辑剔除。
-  const draft = await repairService.createDraft({ idempotencyKey: randomUUID() }, creator.actor);
+  const draft = await createTestRepair({ idempotencyKey: randomUUID() }, creator.actor);
   const filled = await repairService.update(
     draft.id,
     {
@@ -443,21 +464,6 @@ dbTest("审核通过：通知发给全部参与者（审核人除外），统计
     adminActor,
   );
   assert.equal(approved.status, "APPROVED");
-
-  // 通知：只发给创建人与额外成员；审核人（也是参与者）不给自己发。
-  const notifications = await db.notification.findMany({
-    where: { repairRecordId: draft.id },
-    select: { recipientMemberProfileId: true, type: true },
-  });
-  assert.deepEqual(
-    notifications.map((row) => row.recipientMemberProfileId).sort(),
-    [creator.profileId, extra.profileId].sort(),
-    "审核通知发给全部参与者，且剔除审核人本人",
-  );
-  assert.equal(
-    notifications.every((row) => row.type === "REPAIR_APPROVED"),
-    true,
-  );
 
   // 统计口径 1：成员列表计数（`approvedRepairStats` 走参与关系聚合）。
   const list = await memberRepository.list({ page: 1, pageSize: 10, query: extra.realName });
@@ -492,7 +498,7 @@ dbTest("管理端 PATCH：整体替换参与者并写审计前后值", async () 
   const creator = await createMember("管理甲");
   const b = await createMember("管理乙");
   const c = await createMember("管理丙");
-  const draft = await repairService.createDraft(
+  const draft = await createTestRepair(
     { idempotencyKey: randomUUID(), participantIds: [b.profileId] },
     creator.actor,
   );
@@ -529,13 +535,13 @@ dbTest("管理端 memberId 筛选：创建人之外的参与者也命中", async
   const creator = await createMember("筛选甲");
   const b = await createMember("筛选乙");
   const outsider = await createMember("筛选丙");
-  const draft = await repairService.createDraft(
+  const draft = await createTestRepair(
     { idempotencyKey: randomUUID(), participantIds: [b.profileId] },
     creator.actor,
   );
 
   const matched = await repairQueryService.list(
-    { page: 1, pageSize: 20, memberId: b.profileId, status: "DRAFT" },
+    { page: 1, pageSize: 20, memberId: b.profileId },
     adminActor,
   );
   assert.equal(
@@ -544,7 +550,7 @@ dbTest("管理端 memberId 筛选：创建人之外的参与者也命中", async
     "按「参与过」筛选：额外参与者也能查到",
   );
   const unmatched = await repairQueryService.list(
-    { page: 1, pageSize: 20, memberId: outsider.profileId, status: "DRAFT" },
+    { page: 1, pageSize: 20, memberId: outsider.profileId },
     adminActor,
   );
   assert.equal(
@@ -556,7 +562,7 @@ dbTest("管理端 memberId 筛选：创建人之外的参与者也命中", async
 dbTest("成员与管理端 HTTP PATCH 拒绝非字符串参与者，名单与版本均不变", async () => {
   const creator = await createMember("HTTP甲");
   const extra = await createMember("HTTP乙");
-  const draft = await repairService.createDraft(
+  const draft = await createTestRepair(
     { idempotencyKey: randomUUID(), participantIds: [extra.profileId] },
     creator.actor,
   );
@@ -592,7 +598,7 @@ dbTest("成员与管理端 HTTP PATCH 拒绝非字符串参与者，名单与版
 dbTest("保留软删除的历史参与者可正常编辑，移除后不得重新新增", async () => {
   const creator = await createMember("历史甲");
   const extra = await createMember("历史乙");
-  const draft = await repairService.createDraft(
+  const draft = await createTestRepair(
     { idempotencyKey: randomUUID(), participantIds: [extra.profileId] },
     creator.actor,
   );
@@ -658,7 +664,7 @@ dbTest("UUID 大小写混用在建档与两个编辑入口都只落一条参与�
     extra.profileId.toUpperCase(),
     extra.profileId,
   ];
-  const draft = await repairService.createDraft(
+  const draft = await createTestRepair(
     { idempotencyKey: randomUUID(), participantIds },
     creator.actor,
   );
@@ -683,18 +689,18 @@ dbTest("UUID 大小写混用在建档与两个编辑入口都只落一条参与�
   assert.equal((await participantRows(draft.id)).length, 2);
 });
 
-dbTest("另一端新增参与者后保存标记，旧表单版本必须冲突且不得删除新增成员", async () => {
+dbTest("另一端新增参与者后再次修改，旧表单版本必须冲突且不得删除新增成员", async () => {
   const creator = await createMember("并发甲");
   const extra = await createMember("并发乙");
-  const draft = await repairService.createDraft({ idempotencyKey: randomUUID() }, creator.actor);
-  await repairService.update(
+  const draft = await createTestRepair({ idempotencyKey: randomUUID() }, creator.actor);
+  const bumped = await repairService.update(
     draft.id,
     { version: draft.version, participantIds: [extra.profileId] },
     creator.actor,
   );
-  await repairAdminService.updateFlags(
+  await repairAdminService.updateRecord(
     draft.id,
-    { isTypical: true, isDifficult: false },
+    { version: bumped.version, durationMinutes: 45, reason: "并发修改" },
     adminActor,
   );
   await expectCode(
@@ -716,54 +722,3 @@ dbTest("另一端新增参与者后保存标记，旧表单版本必须冲突且
     [creator.profileId, extra.profileId],
   );
 });
-
-dbTest(
-  "退回通知保留事件，额外参与者的列表、已读响应与工作台摘要不返回不可见链接或正文",
-  async () => {
-    const creator = await createMember("退回甲");
-    const extra = await createMember("退回乙");
-    const draft = await repairService.createDraft(
-      { idempotencyKey: randomUUID(), participantIds: [extra.profileId] },
-      creator.actor,
-    );
-    const filled = await repairService.update(
-      draft.id,
-      {
-        version: draft.version,
-        repairDate: new Date().toISOString().slice(0, 10),
-        durationMinutes: 40,
-        categoryId: await categoryId(),
-        deviceModel: "PART114 退回机型",
-        ownerName: "测试机主",
-        ownerPhone: "13800139114",
-        remark: "不可见的退回备注",
-      },
-      creator.actor,
-    );
-    await repairService.submit(
-      draft.id,
-      { version: filled.version, idempotencyKey: randomUUID() },
-      creator.actor,
-    );
-    await repairReviewService.review(
-      draft.id,
-      { decision: "REJECTED", note: "补充信息", idempotencyKey: randomUUID() },
-      adminActor,
-    );
-    await expectCode(() => repairQueryService.getById(draft.id, extra.actor), "REPAIR_NOT_FOUND");
-    const extraList = await notificationService.list({ page: 1, pageSize: 20 }, extra.actor);
-    assert.equal(extraList.items.length, 1);
-    const notification = extraList.items[0];
-    assert.equal(notification.type, "REPAIR_REJECTED");
-    const marked = await notificationService.markRead(notification.id, extra.actor);
-    const summary = await summarizeNotifications(extra.profileId, extra.actor);
-    for (const view of [notification, marked, summary.latest[0]]) {
-      assert.equal(view.repairRecordId, null);
-      assert.equal(view.repairExcerpt, null);
-      assert.equal(view.commentId, null);
-    }
-    const ownerList = await notificationService.list({ page: 1, pageSize: 20 }, creator.actor);
-    assert.equal(ownerList.items[0].repairRecordId, draft.id);
-    assert.equal(ownerList.items[0].repairExcerpt, "不可见的退回备注");
-  },
-);

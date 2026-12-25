@@ -18,7 +18,6 @@ type RepairStatusValue = (typeof RepairStatus)[number];
  * 逼着人来决定它该用哪一档颜色；写成 `string` 键只会静默回落到中性档，编译期毫无提示。
  */
 const RECORD_STATUS_TAG_CLASS: Record<RepairStatusValue, string> = {
-  DRAFT: "repair-tag repair-tag--draft",
   PENDING: "repair-tag repair-tag--review",
   APPROVED: "repair-tag repair-tag--approved",
   REJECTED: "repair-tag repair-tag--rejected",

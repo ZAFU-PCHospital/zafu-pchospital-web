@@ -55,7 +55,7 @@
 │   │   ├── about/page.tsx     # /about
 │   │   ├── join/page.tsx      # /join
 │   │   ├── tools/page.tsx      # /tools
-│   │   ├── member/            # 登录后成员页（工作台 / 案例库 / 维修 / 活动 / 通知 / 个人主页）
+│   │   ├── member/            # 登录后成员页（工作台 / 维修 / 活动 / 排行榜 / 个人主页）
 │   │   ├── admin/             # 管理后台页面（含 loading.tsx 骨架）
 │   │   ├── not-found.tsx      # 404
 │   │   ├── error.tsx          # 路由级错误边界（正文替换，骨架保留）
@@ -75,9 +75,7 @@
 │   │   ├── join/              # /join 的登记表区块（客户端组件）
 │   │   ├── member/            # 成员工作台区块
 │   │   ├── repairs/           # 维修列表 / 详情 / 表单
-│   │   ├── repair-activities/ # 活动列表 / 详情 / 接待台看板
-│   │   ├── cases/             # 成员案例库（/member/cases，只读翻阅已通过记录）
-│   │   └── community/         # 审核通知、收藏、案例标记
+│   │   └── repair-activities/ # 活动列表 / 详情 / 接待台看板
 │   │
 │   ├── config/                # 站点配置与页面文案数据
 │   │   ├── site.ts            # 站点信息、外链、联系方式、文档仓库、二维码
@@ -89,9 +87,7 @@
 │   │   ├── join.ts            # /join 文案
 │   │   ├── member.ts          # 工作台与个人主页文案
 │   │   ├── repairs.ts         # 维修记录文案
-│   │   ├── repair-activities.ts # 活动文案、状态/故障类型标签、免责声明版本
-│   │   ├── cases.ts           # 案例库文案（筛选、空态、卡片字段）
-│   │   └── community.ts       # 审核通知 / 收藏文案
+│   │   └── repair-activities.ts # 活动文案、状态/故障类型标签、免责声明版本
 │   │
 │   ├── lib/                   # 无 UI 的纯逻辑
 │   │   ├── db/                # Prisma client、事务和隔离级别
@@ -107,11 +103,11 @@
 │   │   ├── email/             # 邮箱挑战 / 限流预算 / 找回授权 / 主动管理 / 门禁状态读取
 │   │   │                      #   （issue #146；门禁判定本身在 `lib/auth/account-access.ts`）
 │   │   ├── members/           # 成员直建、启停与密码重置
-│   │   ├── repairs/           # 维修草稿、审核、查询
+│   │   ├── repairs/           # 维修记录、审核、查询
 │   │   ├── member-dashboard/  # 工作台聚合
 │   │   ├── member-profile/    # 个人主页
 │   │   ├── repair-activities/ # 活动、公开报名、接待台（签到 / 落单 / 撤回）
-│   │   └── community/         # 收藏、审核通知（评论已退役）
+│   │   └── community/         # 旧评论退役入口（评论/通知/收藏已下线）
 │   ├── types/                 # 公共 Enum / API / Service Contract 唯一事实来源
 │   │
 │   └── data/
@@ -442,4 +438,4 @@ pnpm db:health           # GreatSQL / UTC / 字符集健康检查
 
 ## 评论退役（issue #198）
 
-所有维修评论、回复、@提及及后台评论管理统一下线。审核消息由 `community/notification-service.ts` 在原审核事务内创建；通知查询与操作只开放通过 / 退回类型。`community` 中的收藏、视图与解析继续复用；`repair_comments` / `comment_mentions` 及历史通知关系保留，接待草稿撤销沿用 #195 的外键清理。旧评论 API 只保留认证 / 同源 / 404 信封，不提供评论读取或写入。
+所有维修评论、回复、@提及及后台评论管理统一下线，旧评论 API 只保留认证 / 同源 / 404 信封，不提供评论读取或写入。收藏、站内通知、案例库与典型/疑难标记也已整体下线；`repair_comments` / `comment_mentions` 继续保留为历史兼容表，旧通知/收藏表在阶段一暂留、阶段二归档后删除。

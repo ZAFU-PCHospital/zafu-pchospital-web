@@ -24,11 +24,13 @@ import {
 import { approvedRepairSql } from "../../src/features/analytics/analytics-repository";
 import { approvedRepairWhere } from "../../src/features/repairs/repair-query-service";
 import {
+  settleCommunity,
   UNAVAILABLE_RANKING_PREVIEW,
   toRankingPreview,
 } from "../../src/features/member-dashboard/community-summary";
 import { UNCATEGORIZED_LABEL } from "../../src/types/contracts";
 import type { MemberRankingPreview } from "../../src/types/contracts";
+import { AppError } from "../../src/lib/api/errors";
 
 // ---------------------------------------------------------------- 范围解析
 
@@ -297,4 +299,11 @@ test("M5 竞态守卫：各实例的序号互不干扰", () => {
   a.begin();
   assert.equal(b.isLatest(tokenB), true, "a 的请求不应影响 b");
   assert.equal(a.isLatest(tokenA), false, "a 自己开了新请求后，旧 token 仍应失效");
+});
+
+test("settleCommunity 保留错误码，取不到 code 时退回既定兜底码", async () => {
+  const withCode = await settleCommunity(Promise.reject(new AppError("INTERNAL_ERROR", "库挂了")));
+  const withoutCode = await settleCommunity(Promise.reject(new Error("普通异常")));
+  assert.deepEqual(withCode, { status: "failed", code: "INTERNAL_ERROR" });
+  assert.deepEqual(withoutCode, { status: "failed", code: "OVERVIEW_SECTION_FAILED" });
 });

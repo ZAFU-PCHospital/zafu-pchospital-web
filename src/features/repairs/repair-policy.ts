@@ -8,7 +8,7 @@ type ReadableRepair = {
   deletedAt: Date | null;
 };
 
-/** 详情与通知共用同一可见性判据，通知不扩大记录读取权限。 */
+/** 详情读取的可见性判据。 */
 export function canReadRepair(actor: AuthorizedActor, record: ReadableRepair): boolean {
   return (
     actor.permissions.includes("repair:read") &&
@@ -32,8 +32,7 @@ export function assertCanEditRepair(
   if (record.deletedAt) throw new AppError("REPAIR_NOT_FOUND", "维修记录不存在");
   if (record.memberProfile.userId !== actor.userId)
     throw new AppError("REPAIR_FORBIDDEN", "只能编辑自己的维修记录");
-  if (record.status !== "DRAFT" && record.status !== "REJECTED")
-    throw new AppError("REPAIR_STATE_INVALID", "当前状态不能编辑");
+  if (record.status !== "REJECTED") throw new AppError("REPAIR_STATE_INVALID", "当前状态不能编辑");
 }
 
 type AttachableRepair = {
@@ -55,9 +54,7 @@ export function canAttachRepairPhotos(actor: AuthorizedActor, record: Attachable
     actor.permissions.includes("repair:update") &&
     !record.deletedAt &&
     record.memberProfile.userId === actor.userId &&
-    (record.status === "DRAFT" ||
-      record.status === "REJECTED" ||
-      (record.status === "PENDING" && record.reviewedAt === null))
+    (record.status === "REJECTED" || (record.status === "PENDING" && record.reviewedAt === null))
   );
 }
 

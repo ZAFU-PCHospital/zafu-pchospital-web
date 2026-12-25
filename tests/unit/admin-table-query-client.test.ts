@@ -75,7 +75,6 @@ const quick: readonly QuickField[] = [
     key: "status",
     label: "审核状态",
     options: [
-      { value: "DRAFT", label: "草稿" },
       { value: "PENDING", label: "待审核" },
       { value: "APPROVED", label: "已通过" },
       { value: "REJECTED", label: "已退回" },
@@ -217,7 +216,7 @@ test("搜索：展开、Esc 归还焦点、提交 trim，输入法合成期不�
   assert.equal(toggleFocused, 1, "Esc 收起后焦点应回到搜索入口");
 });
 
-test("状态页签只改 status，草稿不再作为一级页签或窄屏选项", async (t) => {
+test("状态页签只改 status，选项只含现行状态", async (t) => {
   const mounted = await mount(t, baseValue());
   const tree = mounted.view();
   (clickable(tree, "待审核").props.onClick as () => void)();
@@ -233,7 +232,6 @@ test("状态页签只改 status，草稿不再作为一级页签或窄屏选项"
     options.map((option) => option.props.value),
     ["", "PENDING", "APPROVED", "REJECTED"],
   );
-  assert.ok(!options.some((option) => option.props.value === "DRAFT"));
 });
 
 test("条件 chip、完整条件弹窗与更多筛选都只修改对应字段", async (t) => {

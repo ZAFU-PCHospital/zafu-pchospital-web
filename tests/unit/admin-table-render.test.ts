@@ -527,8 +527,6 @@ function repair(overrides: Partial<RepairView> = {}): RepairView {
     result: "COMPLETED",
     remark: null,
     status: "APPROVED",
-    isDifficult: false,
-    isTypical: true,
     version: 1,
     submittedAt: "2026-09-01T02:00:00.000Z",
     reviewedAt: "2026-09-02T02:00:00.000Z",
@@ -581,7 +579,7 @@ test("维修表：审核按钮按权限显示，已审核与忙碌记录禁用�
   assert.match(pending, />退回</);
   assert.match(pending, />详情</);
   assert.doesNotMatch(pending, /disabled/);
-  for (const status of ["APPROVED", "REJECTED", "DRAFT"] as const)
+  for (const status of ["APPROVED", "REJECTED"] as const)
     assert.equal((actions(status).match(/disabled/g) ?? []).length, 2);
   assert.equal((actions("PENDING", { reviewDisabled: true }).match(/disabled/g) ?? []).length, 2);
   const forbidden = actions("PENDING", { canReview: false });
@@ -672,7 +670,7 @@ test("维修表：成员列展示全部参与者（issue #114），创建人在�
   assert.ok(html.includes(">张三、阿伟<"), "多参与者应顿号连接显示，创建人在前");
 });
 
-test("维修表：单元格内容与占位（未分类 / 空结果 / 空时长 / 标记标签）", async () => {
+test("维修表：单元格内容与占位（未分类 / 空结果 / 空时长）", async () => {
   modulesRef = await load();
   const { formatDurationMinutes } = modulesRef.memberConfig;
   const item = repair({ deviceModel: "ThinkPad X1 Carbon" });
@@ -688,13 +686,11 @@ test("维修表：单元格内容与占位（未分类 / 空结果 / 空时长 /
   );
   assert.ok(html.includes(formatDurationMinutes(99)), "时长应当格式化");
   assert.ok(html.includes("repair-tag--approved"), "状态标签按状态分色");
-  assert.ok(html.includes(">典型<"), "典型案例标记应当显示");
-  assert.equal(html.includes(">疑难<"), false, "没勾疑难就不该出现疑难标签");
+  assert.equal(html.includes(">典型<"), false);
+  assert.equal(html.includes(">疑难<"), false);
 
   // 占位：未分类 / 空结果 / 空时长。
-  const empty = renderRepairs([
-    repair({ category: null, result: null, durationMinutes: null, isTypical: false }),
-  ]);
+  const empty = renderRepairs([repair({ category: null, result: null, durationMinutes: null })]);
   assert.ok(empty.includes(">未分类<"), "空分类显示「未分类」");
   assert.ok(
     empty.includes('data-label="机型" class="repair-table__model" title="—"><span>—</span></td>'),
@@ -714,7 +710,7 @@ test("维修表：长值保留完整 title，成员不再吸收整表宽度，�
   );
   assert.ok(cellOf(html, copy.table.member).includes('title="张三"'));
   assert.ok(cellOf(html, copy.table.category).includes('title="系统重装"'));
-  assert.ok(cellOf(html, copy.table.status).includes('title="已通过、典型"'));
+  assert.ok(cellOf(html, copy.table.status).includes('title="已通过"'));
   assert.ok(html.includes(copy.action.detail), "操作列应当是详情入口");
   const emptyHtml = renderRepairs([]);
   assert.ok(

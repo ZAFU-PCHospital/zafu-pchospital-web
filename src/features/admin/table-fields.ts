@@ -68,8 +68,6 @@ export const AUDIT_FILTERABLE: FilterableFields = {
   errorCode: ["contains"],
 };
 export const REPAIR_FILTERABLE: FilterableFields = {
-  isDifficult: ["eq", "neq"],
-  isTypical: ["eq", "neq"],
   repairDate: ["gte", "lte"],
   durationMinutes: ["gte", "lte"],
   status: ["eq", "neq"],

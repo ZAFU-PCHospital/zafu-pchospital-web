@@ -192,11 +192,11 @@ test("乐观锁版本号必须是正整数", () => {
   }
 });
 
-test("维修标记必须显式传布尔值，漏字段不得被静默当成 false", () => {
-  assert.equal(requiredBool({ isDifficult: true }, "isDifficult"), true);
-  assert.equal(requiredBool({ isDifficult: false }, "isDifficult"), false);
+test("必填布尔值必须显式传入，漏字段不得被静默当成 false", () => {
+  assert.equal(requiredBool({ enabled: true }, "enabled"), true);
+  assert.equal(requiredBool({ enabled: false }, "enabled"), false);
   for (const bad of [undefined, null, "true", 1, 0]) {
-    assert.throws(() => requiredBool({ isDifficult: bad }, "isDifficult"), /必须是布尔值/);
+    assert.throws(() => requiredBool({ enabled: bad }, "enabled"), /必须是布尔值/);
   }
 });
 

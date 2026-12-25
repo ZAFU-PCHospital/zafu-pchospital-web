@@ -25,8 +25,8 @@ import type {
 /**
  * 单条维修记录的管理动作（M6 §64）。
  *
- * 五类动作各自调用M2/M6 已有的 Service 入口，不在前端复制任何状态规则：
- * 审核走 `review`、标记走 `updateFlags`、改数据走 `updateRecord`、删除走 `softDelete`。
+ * 四类动作各自调用 M2/M6 已有的 Service 入口，不在前端复制任何状态规则：
+ * 审核走 `review`、改数据走 `updateRecord`、删除走 `softDelete`。
  * 因此界面这里只负责「收集输入 + 展示结果」，状态合法性全部由服务端判定。
  *
  * 呈现方式是 `AdminModal` 窗口（与成员详情一致）：动作区加两个表单超过一屏，
@@ -59,7 +59,7 @@ export function RepairAdminActions({
   const [photosReload, setPhotosReload] = useState(0);
   /** 参与维修人员的候选名单：取不到时只少一个「添加」入口，不影响其余动作。 */
   const [memberOptions, setMemberOptions] = useState<RepairMemberOption[]>([]);
-  /** 编辑字段与版本绑定同一快照；标记、审核或列表刷新不能替旧表单抬高版本。 */
+  /** 编辑字段与版本绑定同一快照；审核或列表刷新不能替旧表单抬高版本。 */
   const [editRecord, setEditRecord] = useState(record);
   /** 额外参与者（不含创建人）：提交时整体替换；创建人固定展示在第一位。 */
   const [extras, setExtras] = useState(() =>
@@ -188,23 +188,6 @@ export function RepairAdminActions({
         setEditRecord(saved);
         setExtras(saved.participants.filter((participant) => participant.id !== saved.member.id));
       },
-    );
-  }
-
-  async function submitFlags(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    await call(
-      `/api/v1/admin/repairs/${record.id}/flags`,
-      {
-        method: "PATCH",
-        // 两个标记必须都提交：服务端按整体替换处理，缺字段会直接 400（不会静默清空另一个）。
-        body: {
-          isDifficult: data.get("isDifficult") === "on",
-          isTypical: data.get("isTypical") === "on",
-        },
-      },
-      copy.flags.saved,
     );
   }
 
@@ -425,40 +408,6 @@ export function RepairAdminActions({
         <div className="signup__actions">
           <Button type="submit" variant="solid" icon="edit" disabled={busy}>
             {busy ? adminShared.submitting : copy.edit.submit}
-          </Button>
-        </div>
-      </form>
-
-      <form
-        method="post"
-        className="admin-form"
-        onSubmit={submitFlags}
-        aria-label={copy.flags.title}
-      >
-        <h4 className="admin-panel__title">{copy.flags.title}</h4>
-        <div className="repair-filters__checks">
-          <label>
-            <input
-              className="admin-check"
-              type="checkbox"
-              name="isDifficult"
-              defaultChecked={record.isDifficult}
-            />
-            {copy.flags.difficult}
-          </label>
-          <label>
-            <input
-              className="admin-check"
-              type="checkbox"
-              name="isTypical"
-              defaultChecked={record.isTypical}
-            />
-            {copy.flags.typical}
-          </label>
-        </div>
-        <div className="signup__actions">
-          <Button type="submit" disabled={busy}>
-            {copy.flags.submit}
           </Button>
         </div>
       </form>

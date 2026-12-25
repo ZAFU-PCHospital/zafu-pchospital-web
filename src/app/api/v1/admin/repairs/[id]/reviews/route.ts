@@ -9,7 +9,7 @@ export const runtime = "nodejs";
  *
  * 幂等键取**请求体**而不是 `Idempotency-Key` 头 —— 与它的批量兄弟
  * `POST /api/v1/admin/repairs/batch-reviews` 以及其余管理端写接口一致（成员端
- * 创建草稿/提交仍走头）。此前本路由读头、界面发体，两边对不上，审核必然 400。
+ * 提交仍走头）。此前本路由读头、界面发体，两边对不上，审核必然 400。
  */
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const requestId = getRequestId(request.headers);

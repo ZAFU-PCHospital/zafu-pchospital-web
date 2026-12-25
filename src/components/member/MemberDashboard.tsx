@@ -12,7 +12,6 @@ import { MemberPendingServes } from "@/components/member/MemberPendingServes";
 import { MemberRankingPreviewView } from "@/components/member/MemberRankingPreview";
 import { MemberRecentRepairs } from "@/components/member/MemberRecentRepairs";
 import { MemberSection } from "@/components/member/MemberSection";
-import { MemberUpcoming } from "@/components/member/MemberUpcoming";
 import { memberCopy } from "@/config/member";
 import { formatShanghaiDate } from "@/lib/shanghai-date";
 import { roleLabels } from "@/components/member/MemberIdentityFields";
@@ -91,16 +90,10 @@ export function MemberDashboard({ initialDisplayName, roles }: MemberDashboardPr
   const queueFailed = data?.degraded.includes("workQueue") ?? false;
   const queue = queueFailed ? null : (data?.workQueue ?? null);
   const { items: pendingServes, failed: pendingServesFailed } = pendingServesState(data);
-  const unread = data
-    ? data.notifications.available
-      ? data.notifications.unreadCount
-      : null
-    : null;
   const allClear = isDashboardAllClear({
     queue,
     pendingServeCount: pendingServes.length,
     pendingServesFailed,
-    unread,
   });
 
   return (
@@ -163,13 +156,6 @@ export function MemberDashboard({ initialDisplayName, roles }: MemberDashboardPr
             ) : null}
             <DashStats>
               <DashStat
-                label={copy.actionDraft}
-                value={queue?.draftCount ?? null}
-                unit={copy.unitCount}
-                href="/member/repairs?status=DRAFT"
-                active
-              />
-              <DashStat
                 label={copy.actionPending}
                 value={queue?.pendingCount ?? null}
                 unit={copy.unitCount}
@@ -180,13 +166,6 @@ export function MemberDashboard({ initialDisplayName, roles }: MemberDashboardPr
                 value={queue?.rejectedCount ?? null}
                 unit={copy.unitCount}
                 href="/member/repairs?status=REJECTED"
-                active
-              />
-              <DashStat
-                label={copy.actionUnread}
-                value={unread}
-                unit="条"
-                href="/member/notifications"
                 active
               />
             </DashStats>
@@ -221,28 +200,10 @@ export function MemberDashboard({ initialDisplayName, roles }: MemberDashboardPr
               href="/member/repair-activities"
             />
             <DashTile
-              icon="bell"
-              label={copy.quickNotifications}
-              desc={copy.quickNotificationsDesc}
-              href="/member/notifications"
-            />
-            <DashTile
-              icon="heart"
-              label={copy.quickFavorites}
-              desc={copy.quickFavoritesDesc}
-              href="/member/favorites"
-            />
-            <DashTile
               icon="trophy"
               label={copy.quickRankings}
               desc={copy.quickRankingsDesc}
               href="/member/rankings"
-            />
-            <DashTile
-              icon="book"
-              label={copy.quickCases}
-              desc={copy.quickCasesDesc}
-              href="/member/cases"
             />
             <DashTile
               icon="edit"
@@ -302,20 +263,6 @@ export function MemberDashboard({ initialDisplayName, roles }: MemberDashboardPr
                   )}
                 </MemberSection>
               </section>
-
-              <section aria-labelledby="member-upcoming-title">
-                <MemberSection
-                  id="member-upcoming-title"
-                  title={copy.upcomingTitle}
-                  tag={copy.upcomingTag}
-                >
-                  <MemberUpcoming
-                    notifications={data.notifications}
-                    favorites={data.favorites}
-                    onRetry={() => void load()}
-                  />
-                </MemberSection>
-              </section>
             </aside>
           </div>
         </>
@@ -340,12 +287,12 @@ function DashboardSkeleton() {
     <div className="dash-skeleton" role="status" aria-live="polite">
       <span className="sr-only">{memberCopy.common.loading}</span>
       <div className="dash-skeleton__stats" aria-hidden="true">
-        {[0, 1, 2, 3].map((index) => (
+        {[0, 1].map((index) => (
           <span className="dash-skeleton__bar dash-skeleton__bar--stat" key={index} />
         ))}
       </div>
       <div className="dash-skeleton__tiles" aria-hidden="true">
-        {[0, 1, 2, 3, 4, 5, 6].map((index) => (
+        {[0, 1, 2, 3, 4].map((index) => (
           <span className="dash-skeleton__bar dash-skeleton__bar--tile" key={index} />
         ))}
       </div>

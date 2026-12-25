@@ -30,7 +30,7 @@ export const InviteCodeEffectiveStatus = [
   "EXHAUSTED",
 ] as const;
 export const AuditActorType = ["USER", "SYSTEM"] as const;
-export const RepairStatus = ["DRAFT", "PENDING", "APPROVED", "REJECTED"] as const;
+export const RepairStatus = ["PENDING", "APPROVED", "REJECTED"] as const;
 export const RepairResult = ["COMPLETED", "NOT_COMPLETED"] as const;
 export const RepairReviewDecision = ["APPROVED", "REJECTED"] as const;
 export const RepairTimelineEventType = [
@@ -44,10 +44,7 @@ export const RepairTimelineEventType = [
   "APPROVED",
   "REJECTED",
   "DELETED",
-  "FLAG_CHANGED",
 ] as const;
-export const NotificationType = ["REPAIR_APPROVED", "REPAIR_REJECTED"] as const;
-export const NotificationStatus = ["UNREAD", "READ"] as const;
 
 type ValueOf<T extends readonly string[]> = T[number];
 
@@ -67,8 +64,6 @@ export type RepairStatus = ValueOf<typeof RepairStatus>;
 export type RepairResult = ValueOf<typeof RepairResult>;
 export type RepairReviewDecision = ValueOf<typeof RepairReviewDecision>;
 export type RepairTimelineEventType = ValueOf<typeof RepairTimelineEventType>;
-export type NotificationType = ValueOf<typeof NotificationType>;
-export type NotificationStatus = ValueOf<typeof NotificationStatus>;
 
 /* ------------------------------------------------------------------ M5 统计 */
 
@@ -241,13 +236,10 @@ export const Permission = [
   "repair:submit",
   "repair:review",
   "repair:delete",
-  "repair:flag",
   "repair:category:manage",
   "member.profile.read_self",
   "member.profile.update_self",
   "member.profile.read_internal",
-  "favorite:manage",
-  "notification:read",
   "analytics:read_internal",
   // M6 管理后台：导出会把成员姓名、学号等写进站外文件，因此单列一个权限码，
   // 不复用 repair:review —— 维修审核与「把数据带出系统」是两件事。
@@ -762,8 +754,6 @@ export type RepairView = {
   result: RepairResult | null;
   remark: string | null;
   status: RepairStatus;
-  isDifficult: boolean;
-  isTypical: boolean;
   version: number;
   submittedAt: string | null;
   reviewedAt: string | null;
@@ -778,13 +768,11 @@ export type RepairDetailView = RepairView & {
   /**
    * 记录本人能否在详情页补照片。
    *
-   * `DRAFT` / `REJECTED` 与「本人未审核的 `PENDING`」为 true；审核通过后 false。
+   * `REJECTED` 与「本人未审核的 `PENDING`」为 true；审核通过后 false。
    * 仅控制界面入口，服务端仍会在照片写接口内复核。
    */
   canAttachPhotos: boolean;
   canReview: boolean;
-  canFlag: boolean;
-  isFavorited: boolean;
   /**
    * 照片上传上限，以服务端 `.env`（`UPLOAD_MAX_BYTES` / `UPLOAD_MAX_FILES_PER_REPAIR`）为准。
    *
@@ -800,7 +788,7 @@ export type RepairDraftFields = {
   ownerName?: string | null;
   ownerPhone?: string | null;
   /**
-   * 机型：成员填写 / 修改，提交审核时必填；草稿允许为空（活动落单可能还没带出）。
+   * 机型：成员填写 / 修改，提交审核时必填。
    * 缺省（`undefined`）表示「不动」，`null` / 空白表示清空。
    */
   deviceModel?: string | null;
@@ -814,8 +802,7 @@ export type RepairDraftFields = {
    */
   participantIds?: string[];
 };
-export type CreateRepairDraftInput = RepairDraftFields & { idempotencyKey: string };
-/** 提交即建单：与草稿同形，但直接创建 PENDING 记录。 */
+/** 新建维修记录：直接创建 PENDING 记录。 */
 export type CreateSubmittedRepairInput = RepairDraftFields & { idempotencyKey: string };
 export type UpdateRepairInput = RepairDraftFields & { version: number };
 export type SubmitRepairInput = { version: number; idempotencyKey: string };
@@ -855,7 +842,6 @@ export type RepairBatchReviewResult = {
   succeeded: string[];
   failed: { recordId: string; code: string; message: string }[];
 };
-export type RepairFlagsInput = { isDifficult: boolean; isTypical: boolean };
 export type RepairListInput = TableListInput & {
   memberId?: string;
   categoryId?: string;
@@ -863,15 +849,6 @@ export type RepairListInput = TableListInput & {
   result?: RepairResult;
   repairDateFrom?: string;
   repairDateTo?: string;
-  isDifficult?: boolean;
-  isTypical?: boolean;
-  /**
-   * 案例库准入：`"ANY"` 表示「被标记为典型案例或疑难案例之一」
-   * （并集）。与 `isTypical` / `isDifficult` 的关系：那两个是**平铺 AND** 语义
-   * （都传=要求两条都标），表达不了并集，故另立此字段。
-   * 缺省 = 不过滤；`RepairExportInput` 继承它但导出不传，行为零变化。
-   */
-  flagged?: "ANY";
   query?: string;
   /**
    * 排序规则。字段必须落在 `REPAIR_SORTABLE` 白名单内 ——
@@ -1135,7 +1112,6 @@ export type MemberRepairSummary = {
 };
 
 export type MemberWorkQueue = {
-  draftCount: number;
   pendingCount: number;
   rejectedCount: number;
 };
@@ -1167,77 +1143,7 @@ export type DeferredModule = {
  * 里回退为空数组 / 空队列，并在此字段中列名，供客户端只对该区块渲染错误态。
  */
 export type MemberDashboardDegraded =
-  | "repairSummary"
-  | "workQueue"
-  | "recentRepairs"
-  | "recentActivity"
-  | "pendingServes"
-  | "notifications"
-  | "favorites"
-  | "ranking";
-
-export type MemberRef = { id: string; name: string };
-
-export type NotificationView = {
-  id: string;
-  type: NotificationType;
-  status: NotificationStatus;
-  repairRecordId: string | null;
-  /** 已废弃的兼容字段；评论退役后始终为 null。 */
-  commentId: string | null;
-  actor: MemberRef | null;
-  repairExcerpt: string | null;
-  createdAt: string;
-  readAt: string | null;
-};
-
-export type NotificationListInput = PaginationInput & {
-  status?: NotificationStatus;
-};
-
-export type NotificationListResult = {
-  items: NotificationView[];
-  unreadCount: number;
-  pagination: PaginationMeta;
-};
-
-export type FavoriteView = {
-  id: string;
-  repairRecordId: string;
-  repairDate: string | null;
-  categoryName: string | null;
-  contentExcerpt: string;
-  memberName: string;
-  isDifficult: boolean;
-  isTypical: boolean;
-  createdAt: string;
-};
-
-export type FavoriteListResult = {
-  items: FavoriteView[];
-  pagination: PaginationMeta;
-};
-
-/**
- * 通知摘要。
- *
- * `available: false` 表示**聚合这一项查询失败**（超时、连接不可用等），
- * 此时 `unreadCount` 必须是 `null` —— **不允许降级成 0**：
- * 「0 条未读」是一个真实的业务结论（确实没有），而「查不出来」是未知，
- * 两者在接口层面必须可分，否则调用方会把失败渲染成「没有新消息」。
- * 与 M3 的 `MetricValue`（宁可标 `UNAVAILABLE` 也不给 0）保持同一口径。
- *
- * `latest` 在失败时为空数组，仅作为结构占位；前端应据 `available` 渲染错误态，
- * 而不是把空数组渲染成「暂无通知」。
- */
-export type MemberNotificationSummary =
-  | { available: true; unreadCount: number; latest: NotificationView[] }
-  | { available: false; unreadCount: null; latest: NotificationView[] };
-
-/** 收藏摘要。失败语义同 {@link MemberNotificationSummary}：`available: false` 时 `count` 为 `null`，不给 0。 */
-export type MemberFavoriteSummary =
-  | { available: true; count: number; latest: FavoriteView[] }
-  | { available: false; count: null; latest: FavoriteView[] };
+  "repairSummary" | "workQueue" | "recentRepairs" | "recentActivity" | "pendingServes" | "ranking";
 
 /* ------------------------------------------------------------------ M5 统计 */
 
@@ -1349,8 +1255,6 @@ export type MemberDashboard = {
   recentActivity: MemberRecentActivity[];
   /** 加载失败的区块清单；空数组表示全部成功。 */
   degraded: MemberDashboardDegraded[];
-  notifications: MemberNotificationSummary;
-  favorites: MemberFavoriteSummary;
   /** M5 起替换 M3 的 `DeferredModule` 占位，返回本学年维修数量榜预览。 */
   ranking: MemberRankingPreview;
 };
@@ -1385,8 +1289,6 @@ export type UpdateMemberProfileResult = {
 
 export const MEMBER_NICKNAME_MAX_LENGTH = 64;
 export const MEMBER_RECENT_REPAIR_LIMIT = 5;
-export const MEMBER_DASHBOARD_NOTIFICATION_LIMIT = 5;
-export const MEMBER_DASHBOARD_FAVORITE_LIMIT = 5;
 
 export interface MemberProfileServiceContract {
   /** `now` 仅供测试注入固定时钟；生产一律使用默认值（当前时刻）。 */
@@ -1468,11 +1370,6 @@ export interface MemberServiceContract {
 
 /** M6 维修管理（管理端审核之外的部分：改数据、软删除、批量审核）。 */
 export interface RepairAdminServiceContract {
-  updateFlags(
-    recordId: string,
-    input: RepairFlagsInput,
-    actor: AuthorizedActor,
-  ): Promise<RepairView>;
   updateRecord(
     recordId: string,
     input: RepairAdminUpdateInput,
@@ -1593,9 +1490,7 @@ export interface AccountProvisionServiceContract {
 }
 
 export interface RepairServiceContract {
-  /** @deprecated 生产入口已下线，仅测试夹具使用。 */
-  createDraft(input: CreateRepairDraftInput, actor: AuthorizedActor): Promise<RepairView>;
-  /** 新建表单的「提交即建单」：直接创建 PENDING，不落草稿。 */
+  /** 新建表单的「提交即建单」：直接创建 PENDING 记录。 */
   createSubmitted(input: CreateSubmittedRepairInput, actor: AuthorizedActor): Promise<RepairView>;
   update(recordId: string, input: UpdateRepairInput, actor: AuthorizedActor): Promise<RepairView>;
   submit(recordId: string, input: SubmitRepairInput, actor: AuthorizedActor): Promise<RepairView>;
@@ -1609,12 +1504,6 @@ export interface RepairQueryServiceContract {
   /** 只取列表口径总数（后台首页角标用），与 `list().pagination.total` 同源。 */
   count(input: RepairListInput, actor: AuthorizedActor): Promise<number>;
   getById(recordId: string, actor: AuthorizedActor): Promise<RepairDetailView>;
-}
-
-export interface RepairFavoriteServiceContract {
-  list(input: PaginationInput, actor: AuthorizedActor): Promise<FavoriteListResult>;
-  add(repairRecordId: string, actor: AuthorizedActor): Promise<FavoriteView>;
-  remove(repairRecordId: string, actor: AuthorizedActor): Promise<void>;
 }
 
 // ---------------------------------------------------------------------------
@@ -1728,13 +1617,6 @@ export interface PasswordResetServiceContract {
     input: VerifyEmailChallengeInput,
     context: PublicRequestContext,
   ): Promise<IssuePasswordResetAuthorizationResult>;
-}
-
-export interface NotificationServiceContract {
-  list(input: NotificationListInput, actor: AuthorizedActor): Promise<NotificationListResult>;
-  markRead(notificationId: string, actor: AuthorizedActor): Promise<NotificationView>;
-  markAllRead(actor: AuthorizedActor): Promise<{ updatedCount: number }>;
-  softDelete(notificationId: string, actor: AuthorizedActor): Promise<void>;
 }
 
 // 邮箱主动管理；token 仅供服务端 Cookie 交付。

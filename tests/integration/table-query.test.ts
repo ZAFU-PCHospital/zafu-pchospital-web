@@ -94,7 +94,7 @@ dbTest(
   },
 );
 
-dbTest("维修/成员：筛选、计数与全量分组一致，维修导出同排序，保留默认隐藏草稿", async () => {
+dbTest("维修/成员：筛选、计数与全量分组一致，维修导出同排序", async () => {
   const filters = [
     { field: "deviceModel", op: "contains" as const, value: "I214" },
     { field: "durationMinutes", op: "gte" as const, value: "20" },
@@ -116,11 +116,11 @@ dbTest("维修/成员：筛选、计数与全量分组一致，维修导出同�
     new TextDecoder().decode(csv.body).indexOf(id(21)) <
       new TextDecoder().decode(csv.body).indexOf(id(20)),
   );
-  const draft = await repairQueryService.list(
-    { ...input, filters: [...filters, { field: "status", op: "eq", value: "DRAFT" }] },
+  const rejected = await repairQueryService.list(
+    { ...input, filters: [{ field: "status", op: "eq", value: "REJECTED" }] },
     actor,
   );
-  assert.equal(draft.items[0].id, id(22));
+  assert.equal(rejected.items[0].id, id(22));
   const members = await memberService.list(
     {
       page: 1,

@@ -132,7 +132,7 @@
 > 页面 / 业务组件**不得**再写十六进制状态色。
 
 站点强调色（§1.4 `--accent*`）仍然只有一个，语义是「重点 / 可操作」。
-状态色是**另一组语义族**，只表达业务状态（通过 / 待审 / 退回 / 草稿），**不是第二套强调色**，
+状态色是**另一组语义族**，只表达业务状态（通过 / 待审 / 退回），**不是第二套强调色**，
 也不得拿来做主按钮、链接或焦点环。
 
 #### 令牌家族（与 `--accent*` 同构）
@@ -152,7 +152,7 @@
 | `--status-success` / `-deep` / `-on` / `-wash` / `-line` | `text-status-success` 等 | 成功 / 已通过          |
 | `--status-warning` / `-deep` / `-on` / `-wash` / `-line` | `text-status-warning` 等 | 等待处理 / 待审核      |
 | `--status-danger` / `-deep` / `-on` / `-wash` / `-line`  | `text-status-danger` 等  | 失败 / 已退回 / 需修正 |
-| `--status-neutral` / `-deep` / `-on` / `-wash` / `-line` | `text-status-neutral` 等 | 中性过程态 / 草稿      |
+| `--status-neutral` / `-deep` / `-on` / `-wash` / `-line` | `text-status-neutral` 等 | 中性过程态             |
 
 #### 双主题取值
 
@@ -188,12 +188,11 @@ Warning 色相刻意偏琥珀（远离 accent 的信号黄 / 钴蓝），避免�
 
 | `RepairStatus` | 文案   | 令牌族    | 推荐徽章样式                                    |
 | -------------- | ------ | --------- | ----------------------------------------------- |
-| `DRAFT`        | 草稿   | `neutral` | wash + deep + line                              |
 | `PENDING`      | 待审核 | `warning` | wash + deep + line                              |
 | `APPROVED`     | 已通过 | `success` | wash + deep + line；需要强对比时可用 solid + on |
 | `REJECTED`     | 已退回 | `danger`  | wash + deep + line                              |
 
-相关列表态（工作台队列「草稿 / 待审核 / 已退回」、后台审核表状态列）使用同一映射。
+相关列表态（工作台队列「待审核 / 已退回」、后台审核表状态列）使用同一映射。
 结果类标签（如维修结果 `FIXED` 等）若只需弱提示，可继续用 `neutral`，不要另发明颜色。
 
 #### 复用 `.repair-tag--*` 的后台表格
@@ -435,13 +434,12 @@ Warning 色相刻意偏琥珀（远离 accent 的信号黄 / 钴蓝），避免�
 
 ### 4.3 业务区块组件
 
-| 组件                                                                                                         | 路径         | 使用位置                                                           |
-| ------------------------------------------------------------------------------------------------------------ | ------------ | ------------------------------------------------------------------ |
-| `Hero` / `Ticker` / `AboutSection` / `ServicesSection` / `ProcessSection` / `DocsSection` / `ContactSection` | `home/`      | 仅首页                                                             |
-| `DocList` / `DocReadout`                                                                                     | `docs/`      | 组件保留；首页文档区已移除目录预览与仓库读数（issue #330）         |
-| `MemberSignup`                                                                                               | `join/`      | 仅 `/join`                                                         |
-| `MemberDashboard` / `MemberShortcuts` / `MemberUpcoming` / 工作台区块                                        | `member/`    | `/member` 工作台                                                   |
-| `RepairComments` / `FavoriteToggle` / `FavoriteList` / `NotificationInbox` / `RepairFlagControls`            | `community/` | 维修详情、工作台摘要、`/member/notifications`、`/member/favorites` |
+| 组件                                                                                                         | 路径      | 使用位置                                                   |
+| ------------------------------------------------------------------------------------------------------------ | --------- | ---------------------------------------------------------- |
+| `Hero` / `Ticker` / `AboutSection` / `ServicesSection` / `ProcessSection` / `DocsSection` / `ContactSection` | `home/`   | 仅首页                                                     |
+| `DocList` / `DocReadout`                                                                                     | `docs/`   | 组件保留；首页文档区已移除目录预览与仓库读数（issue #330） |
+| `MemberSignup`                                                                                               | `join/`   | 仅 `/join`                                                 |
+| `MemberDashboard` / `MemberShortcuts` / 工作台区块                                                           | `member/` | `/member` 工作台                                           |
 
 首页跑马灯收进首屏容器：≥1100px 贴视口底边，窄屏跟在 Hero 内容之后；首屏 Hero 右侧的
 文档仓库读数已移除（issue #330），改为维修统计读数，公开统计关闭时整块不渲染、Hero 单列。
@@ -467,8 +465,7 @@ Warning 色相刻意偏琥珀（远离 accent 的信号黄 / 钴蓝），避免�
 
 成员维修页使用 `.repair-page` 对齐页头与正文，卡片内容统一用 `.repair-panel` 添加内边距；
 桌面端基础信息双列，手机端单列，均沿用 `Card` 和语义间距令牌。
-成员收藏、通知与维修子页统一使用 `MemberPageHead` + `.member-page-head` 渲染页头；
-收藏 / 通知放在 `.member-compact-workspace` 的 `page-head` 区块内，维修子页沿用
+维修子页统一使用 `MemberPageHead` + `.member-page-head` 渲染页头，维修子页沿用
 `.repair-page` 的紧凑页头间距。成员壳内不使用官网式 `PageHead`，避免 `.reveal`
 在壳内不可见以及首屏大留白。
 
@@ -483,17 +480,7 @@ Warning 色相刻意偏琥珀（远离 accent 的信号黄 / 钴蓝），避免�
 中文输入法确认不触发选择。成员端与后台、手机端与电脑端共用此交互。
 成员编辑器的表单面板允许浮层溢出，避免候选列表被卡片边缘裁切。
 
-M4 稳定视觉模式（均在 `globals.css` `@layer components`，无 `box-shadow`，圆角只用 `--r-base` / `--r-mid` / `999px`）：
-
-| 类                                                                   | 用途                                                                    |
-| -------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `.community-block` / `__head` / `__meta`                             | 评论区标题与计数                                                        |
-| `.community-thread` / `--replies`                                    | 根评论列表；回复以左侧描边缩进                                          |
-| `.community-list` / `--compact` / `__item` / `__body` / `.is-unread` | 通知与收藏列表；未读用左侧强调线，不用红点                              |
-| `.community-summary` / `__panel`                                     | 工作台底部两栏摘要（≥760px）                                            |
-| `.community-composer` / `.community-flags` / `.community-actions`    | 发表框、案例标记、收藏动作                                              |
-| `.community-composer__field` / `.mention-menu*`                      | 发表框内定位容器 + `@提及`候选下拉（issue #68）：绝对定位浮层，不占布局 |
-| `.community-mention`                                                 | 正文里的已提及成员（`--accent-deep` 文字 + 淡底），不是链接             |
+社区评论、通知、收藏与案例库相关视觉类已随功能下线，不再保留。
 
 M6 管理后台（`/admin/**`）稳定视觉模式。后台是**密集型数据界面**，因此它复用 M2 的表格基座而不是
 另造一套：`.admin-table` / `.admin-table-wrap` / `.admin-table__empty` 与 `.repair-table*`
@@ -1169,7 +1156,7 @@ return <DarkAboutPage />;
 | 状态·成功      | `--status-success` / `-deep` / `-on` / `-wash` / `-line` | `text-status-success` / `bg-status-success-wash` 等       |
 | 状态·待审      | `--status-warning` / `-deep` / `-on` / `-wash` / `-line` | `text-status-warning` / `bg-status-warning-wash` 等       |
 | 状态·退回      | `--status-danger` / `-deep` / `-on` / `-wash` / `-line`  | `text-status-danger` / `bg-status-danger-wash` 等         |
-| 状态·草稿/中性 | `--status-neutral` / `-deep` / `-on` / `-wash` / `-line` | `text-status-neutral` / `bg-status-neutral-wash` 等       |
+| 状态·中性      | `--status-neutral` / `-deep` / `-on` / `-wash` / `-line` | `text-status-neutral` / `bg-status-neutral-wash` 等       |
 | 描边           | `--line` / `--line-soft` / `--line-strong`               | `border-line` / `border-line-soft` / `border-line-strong` |
 
 **禁止**：

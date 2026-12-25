@@ -3761,13 +3761,6 @@ html[data-theme="black-yellow"] {
   .member-workspace {
     padding-block: clamp(5.75rem, 10vh, 7rem) var(--s-8);
   }
-  /* 成员紧凑工作区：页头与内容使用成员间距，不继承官网首屏留白。 */
-  .member-compact-workspace.page-head {
-    padding-block: clamp(1.5rem, 3vw, 2.5rem) var(--s-8);
-  }
-  .member-compact-workspace .sec-title {
-    font-size: clamp(2rem, 3vw, 3rem);
-  }
   /* 维修子页的页头与正文分别成段，页头自身不再叠加底部间距。 */
   .repair-page .member-page-head {
     margin-bottom: 0;
@@ -4021,46 +4014,6 @@ html[data-theme="black-yellow"] {
     }
   }
 
-  /* 待处理队列 */
-  .member-queue {
-    display: grid;
-    gap: var(--s-3);
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr));
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .member-queue__item {
-    display: grid;
-    gap: 0.4rem;
-    padding: var(--s-3) var(--s-4);
-    border: 1px solid var(--line);
-    border-left: 2px solid var(--line-strong);
-    border-radius: var(--r-base);
-    background: var(--surface-1);
-  }
-  .member-queue__label {
-    font-size: var(--t-xs);
-    font-weight: 600;
-    color: var(--ink-3);
-  }
-  .member-queue__count {
-    font-family: var(--font-latin);
-    font-size: 1.25rem;
-    font-weight: 800;
-    font-variant-numeric: tabular-nums;
-  }
-  /* 有积压时左边框用对应状态色；颜色不是唯一线索（数字 + 标签文案） */
-  .member-queue__item--active.member-queue__item--draft {
-    border-left-color: var(--status-neutral);
-  }
-  .member-queue__item--active.member-queue__item--pending {
-    border-left-color: var(--status-warning);
-  }
-  .member-queue__item--active.member-queue__item--rejected {
-    border-left-color: var(--status-danger);
-  }
-
   /* 记录列表（最近已通过 / 最近操作共用） */
   .member-records {
     display: grid;
@@ -4204,7 +4157,7 @@ html[data-theme="black-yellow"] {
   .member-skeleton__bar--sm {
     width: 40%;
   }
-  /* 最近记录 / 排行 / Upcoming 等区块内容占位，接近一条列表行高度 */
+  /* 最近记录 / 排行等区块内容占位，接近一条列表行高度 */
   .member-skeleton__bar--block {
     height: 3.25rem;
   }
@@ -4213,142 +4166,7 @@ html[data-theme="black-yellow"] {
     gap: var(--s-3);
   }
 
-  /* 后续模块接入位：中性面板，明确说明未接入 */
-  .member-upcoming {
-    display: grid;
-    gap: var(--s-3);
-    padding: var(--s-4);
-    border: 1px dashed var(--line-strong);
-    border-radius: var(--r-mid);
-    background: transparent;
-  }
-  .member-upcoming__list {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--s-3);
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .member-upcoming__item {
-    display: grid;
-    gap: 0.2rem;
-    min-width: 8rem;
-  }
-  .member-upcoming__name {
-    font-size: var(--t-xs);
-    font-weight: 600;
-    color: var(--ink-3);
-  }
-  .member-upcoming__state {
-    font-size: var(--t-xs);
-    color: var(--ink-4);
-  }
-
-  /* 收藏、通知与案例标记。分层靠描边与底色，圆角只用 2/4/999。 */
-  .community-page {
-    display: grid;
-    gap: var(--s-4);
-  }
-  /* 案例库紧凑页头：与 `.rankings-page__*` 同一紧凑尺度。
-     成员壳内不用官网式 PageHead —— 其 `.reveal` 元素在壳内不可见，只剩留白。 */
-  .cases-page__head {
-    display: grid;
-    gap: var(--s-2);
-  }
-  .cases-page__title {
-    margin: 0;
-    font-size: 0.9375rem;
-    font-weight: 700;
-  }
-  .cases-page__lead {
-    max-width: 68ch;
-    margin: 0;
-    font-size: 0.8125rem;
-    line-height: 1.7;
-    color: var(--ink-3);
-  }
-  .community-block__meta {
-    margin: 0;
-    font-size: 0.8125rem;
-    color: var(--ink-3);
-  }
-  .community-actions,
-  .community-flags,
-  .community-flags-inline,
-  .community-toolbar,
-  .community-toolbar__filters,
-  .community-list__actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--s-2);
-  }
-  .community-list {
-    display: grid;
-    gap: var(--s-3);
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .community-list--compact {
-    gap: var(--s-2);
-  }
-  .community-list__item {
-    display: grid;
-    gap: var(--s-2);
-    padding: var(--s-3) 0;
-    border-bottom: 1px solid var(--line-soft);
-  }
-  .community-list__item.is-unread {
-    border-left: 2px solid var(--accent);
-    padding-left: var(--s-3);
-  }
-  .community-list__body {
-    display: grid;
-    gap: var(--s-2);
-  }
-  .community-list__title {
-    margin: 0;
-    font-weight: 600;
-  }
-  .community-list__excerpt {
-    margin: 0;
-    font-size: 0.8125rem;
-    line-height: 1.7;
-    color: var(--ink-3);
-  }
-  .community-summary {
-    display: grid;
-    gap: var(--s-4);
-  }
-  .community-summary__panel {
-    display: grid;
-    gap: var(--s-3);
-  }
-  .community-summary__head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: var(--s-2);
-  }
-  .community-summary__title {
-    margin: 0;
-    font-size: 0.9375rem;
-    font-weight: 700;
-  }
-  .community-summary__count {
-    font-size: var(--t-xs);
-    color: var(--ink-3);
-    font-variant-numeric: tabular-nums;
-  }
-
   @media (min-width: 760px) {
-    .community-summary {
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-      align-items: start;
-    }
     .member-field {
       grid-template-columns: minmax(7rem, 10rem) 1fr;
       align-items: baseline;
@@ -8272,16 +8090,6 @@ html[data-theme="black-yellow"] {
     display: flex;
     flex-wrap: wrap;
     gap: var(--s-2);
-  }
-
-  .community-skeleton {
-    gap: var(--s-3);
-  }
-  .community-skeleton__row {
-    display: block;
-    block-size: 4.5rem;
-    border-radius: var(--r-base);
-    background: var(--surface-2);
   }
 
   .member-skeleton__avatar {

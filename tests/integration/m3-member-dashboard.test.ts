@@ -186,18 +186,14 @@ async function createMember(label: string) {
   );
 }
 
-/** 走完整 M2 闭环，产出一条已通过维修记录。 */
-async function createApprovedRepair(
+async function createPendingRepair(
   owner: AuthorizedActor,
   options: { repairDate: string; durationMinutes: number },
 ) {
-  const key = randomUUID();
-  const draft = await repairService.createDraft({ idempotencyKey: key }, owner);
   const category = await getDb().repairCategory.findUniqueOrThrow({ where: { code: "M3_TEST" } });
-  const updated = await repairService.update(
-    draft.id,
+  return repairService.createSubmitted(
     {
-      version: draft.version,
+      idempotencyKey: randomUUID(),
       repairDate: options.repairDate,
       durationMinutes: options.durationMinutes,
       categoryId: category.id,
@@ -206,24 +202,27 @@ async function createApprovedRepair(
       ownerPhone: "13800138002",
       content: "M3 集成测试维修记录正文内容，用于覆盖统计与摘要。",
       result: "COMPLETED",
+      remark: "M3 集成测试记录",
     },
     owner,
   );
+}
+
+/** 走完整提交与审核闭环，产出一条已通过维修记录。 */
+async function createApprovedRepair(
+  owner: AuthorizedActor,
+  options: { repairDate: string; durationMinutes: number },
+) {
+  const submitted = await createPendingRepair(owner, options);
   // 照片是选填附件：这里仍上传一张，顺带覆盖照片路径。
   const png = TINY_PNG_BYTES;
   await repairPhotoService.upload(
-    draft.id,
+    submitted.id,
     [new File([png], "m3-case.png", { type: "image/png" })],
     owner,
   );
-  const submitted = await repairService.submit(
-    draft.id,
-    { version: updated.version, idempotencyKey: randomUUID() },
-    owner,
-  );
-  assert.equal(submitted.status, "PENDING");
   return repairReviewService.review(
-    draft.id,
+    submitted.id,
     { decision: "APPROVED", idempotencyKey: randomUUID() },
     adminActor,
   );
@@ -502,50 +501,17 @@ dbTest("M3 并发旧版本保存只有一次成功", async () => {
 // 工作台与摘要
 // ---------------------------------------------------------------------------
 
-dbTest("M3 工作台只统计本人已通过记录且不计入草稿待审退回", async () => {
+dbTest("M3 工作台只统计本人已通过记录且不计入待审退回", async () => {
   const ownerCreated = await createMember("工作台甲");
   const otherCreated = await createMember("工作台乙");
   const owner = memberActor(ownerCreated.member.userId, "req_m3_dash_owner");
   const other = memberActor(otherCreated.member.userId, "req_m3_dash_other");
 
-  // 本人：2 条已通过（90 + 30 分钟），1 条草稿、1 条待审核
+  // 本人：2 条已通过（90 + 30 分钟），1 条待审核
   const today = FIXED_TODAY;
   await createApprovedRepair(owner, { repairDate: today, durationMinutes: 90 });
   await createApprovedRepair(owner, { repairDate: today, durationMinutes: 30 });
-  // 第一条草稿带上正文内容：空白草稿会被「进页面即建档」的复用逻辑拦下，
-  // 这里需要「1 条草稿 + 1 条空白草稿（随后转待审）」两条并存的场景。
-  await repairService.createDraft(
-    { idempotencyKey: randomUUID(), content: "工作台草稿正文，等待补充照片后提交。" },
-    owner,
-  );
-  const pending = await repairService.createDraft({ idempotencyKey: randomUUID() }, owner);
-  const category = await getDb().repairCategory.findUniqueOrThrow({ where: { code: "M3_TEST" } });
-  const pendingUpdated = await repairService.update(
-    pending.id,
-    {
-      version: pending.version,
-      repairDate: today,
-      durationMinutes: 15,
-      categoryId: category.id,
-      deviceModel: "M3 待审机型",
-      ownerName: "M3 待审机主",
-      ownerPhone: "13800138003",
-      content: "待审核维修记录正文内容，长度满足提交校验下限。",
-      result: "COMPLETED",
-    },
-    owner,
-  );
-  const pendingPng = TINY_PNG_BYTES;
-  await repairPhotoService.upload(
-    pending.id,
-    [new File([pendingPng], "m3-pending.png", { type: "image/png" })],
-    owner,
-  );
-  await repairService.submit(
-    pending.id,
-    { version: pendingUpdated.version, idempotencyKey: randomUUID() },
-    owner,
-  );
+  const pending = await createPendingRepair(owner, { repairDate: today, durationMinutes: 15 });
 
   // 他人：1 条已通过，不得计入本人摘要
   await createApprovedRepair(other, { repairDate: today, durationMinutes: 500 });
@@ -561,17 +527,11 @@ dbTest("M3 工作台只统计本人已通过记录且不计入草稿待审退回
   // M5 起正式统计统一由 Analytics 入口产出，来源标注随之改为 M5_ANALYTICS。
   assert.equal(dashboard.repairSummary.source, "M5_ANALYTICS");
   // 工作队列只数本人非删除记录
-  assert.deepEqual(dashboard.workQueue, { draftCount: 1, pendingCount: 1, rejectedCount: 0 });
-  // 最近已通过记录不含草稿/待审
+  assert.deepEqual(dashboard.workQueue, { pendingCount: 1, rejectedCount: 0 });
+  // 最近已通过记录不含待审
   assert.equal(dashboard.recentRepairs.length, 2);
   const recentIds = new Set(dashboard.recentRepairs.map((row) => row.id));
   assert.equal(recentIds.has(pending.id), false, "待审记录不得出现在已通过列表");
-  // M4 摘要已接入：审核通过会给本人发未读通知；收藏仍为空。排行仍为 M5 占位。
-  assert.equal(dashboard.notifications.available, true);
-  assert.equal(dashboard.notifications.unreadCount, 2);
-  assert.equal(dashboard.notifications.latest.length, 2);
-  assert.equal(dashboard.favorites.available, true);
-  assert.equal(dashboard.favorites.count, 0);
   // M5 起排行占位被替换为真实的本学年维修数量榜预览（口径固定，不存在「未配置」）。
   assert.equal(dashboard.ranking.available, true);
   assert.equal(dashboard.ranking.scope, "ACADEMIC_YEAR");
@@ -600,8 +560,11 @@ dbTest("M3 他人内部主页不返回未通过记录且裁剪受控字段", asy
   const today = FIXED_TODAY;
 
   await createApprovedRepair(targetActor, { repairDate: today, durationMinutes: 60 });
-  // 目标成员的草稿与待审记录不得出现在他人视图中
-  await repairService.createDraft({ idempotencyKey: randomUUID() }, targetActor);
+  // 目标成员的待审记录不得出现在他人视图中
+  const pending = await createPendingRepair(targetActor, {
+    repairDate: today,
+    durationMinutes: 20,
+  });
 
   const internal = await memberProfileService.getInternal(target.member.id, viewerActor);
   assert.equal(internal.recentRepairs.length, 1);
@@ -610,18 +573,18 @@ dbTest("M3 他人内部主页不返回未通过记录且裁剪受控字段", asy
   assert.doesNotMatch(serialized, /userId|studentId|className/);
   // 内部视角保留 QQ（成员间可见），但不得暴露账号级 identity 明细。
   assert.doesNotMatch(serialized, /identifierNormalized|identities/);
-  // 也不得暴露工作队列、草稿/待审计数或审计明细
+  // 也不得暴露工作队列、待审/退回计数或审计明细
   const serializedAll = JSON.stringify(internal);
-  assert.doesNotMatch(serializedAll, /workQueue|draftCount|pendingCount|rejectedCount/);
+  assert.doesNotMatch(serializedAll, /workQueue|pendingCount|rejectedCount/);
   assert.doesNotMatch(serializedAll, /audit|requestId/);
   // 最近记录只含已通过项：契约里 MemberRecentRepair **不带 status 字段**
   // （带 status 的是工作台的 recentActivity），因此绝不可能泄露未通过状态。
   assert.equal("status" in internal.recentRepairs[0]!, false);
-  // 草稿记录确实存在，却未出现在他人可见的最近记录里 —— 证明过滤生效而非恰好为空。
-  const draftCount = await getDb().repairRecord.count({
-    where: { memberProfileId: target.member.id, status: "DRAFT", deletedAt: null },
-  });
-  assert.equal(draftCount, 1);
+  // 待审记录确实存在，却未出现在他人可见的最近记录里 —— 证明过滤生效而非恰好为空。
+  assert.equal(
+    (await getDb().repairRecord.findUniqueOrThrow({ where: { id: pending.id } })).status,
+    "PENDING",
+  );
   assert.equal(internal.recentRepairs.length, 1);
 });
 
@@ -760,8 +723,6 @@ dbTest("M3 成员接口响应信封固定为 success/data/meta 且带私有缓�
   // 用于页面做「局部错误」而不是整页失败（任务书 §12.1）。
   assert.deepEqual(Object.keys(data).sort(), [
     "degraded",
-    "favorites",
-    "notifications",
     "pendingServes",
     "profile",
     "ranking",
@@ -774,18 +735,6 @@ dbTest("M3 成员接口响应信封固定为 success/data/meta 且带私有缓�
   assert.deepEqual(data.degraded, []);
   // 摘要视图不得出现 QQ / userId。
   assert.doesNotMatch(JSON.stringify(data), /"qq"|"userId"|"studentId"|"className"/);
-  const notifications = data.notifications as {
-    available: boolean;
-    unreadCount: number;
-    latest: unknown[];
-  };
-  const favorites = data.favorites as { available: boolean; count: number; latest: unknown[] };
-  assert.equal(notifications.available, true);
-  assert.equal(typeof notifications.unreadCount, "number");
-  assert.equal(Array.isArray(notifications.latest), true);
-  assert.equal(favorites.available, true);
-  assert.equal(typeof favorites.count, "number");
-  assert.equal(Array.isArray(favorites.latest), true);
   // M5 排行接入后契约稳定：字段集仍为最小集合，且不含任何身份字段。
   const ranking = data.ranking as {
     available: boolean;
@@ -831,13 +780,13 @@ dbTest("M3 工作台只返回本人待补单，并带继续填写字段", async 
     data: { deletedAt: FIXED_NOW },
   });
   const recorded = await createPendingServe(owner.member.id, "已建单", "0006");
-  const draft = await repairService.createDraft(
-    { idempotencyKey: randomUUID() },
+  const recordedRepair = await createPendingRepair(
     memberActor(owner.member.userId, "req_m3_pending_record"),
+    { repairDate: FIXED_TODAY, durationMinutes: 20 },
   );
   await getDb().repairActivityRegistration.update({
     where: { id: recorded.registration.id },
-    data: { repairRecordId: draft.id },
+    data: { repairRecordId: recordedRepair.id },
   });
 
   try {
@@ -894,10 +843,12 @@ dbTest("M3 工作台只返回本人待补单，并带继续填写字段", async 
     await getDb().repairActivityRegistration.deleteMany({
       where: { activityId: { in: activityIds } },
     });
-    // 时间线与参与人先于草稿删除（外键 Restrict），避免把 M3 前缀的 DRAFT 留在测试库。
-    await getDb().repairTimelineEvent.deleteMany({ where: { repairRecordId: draft.id } });
-    await getDb().repairRecordParticipant.deleteMany({ where: { repairRecordId: draft.id } });
-    await getDb().repairRecord.deleteMany({ where: { id: draft.id } });
+    // 时间线与参与人先于记录删除（外键 Restrict），避免把 M3 前缀记录留在测试库。
+    await getDb().repairTimelineEvent.deleteMany({ where: { repairRecordId: recordedRepair.id } });
+    await getDb().repairRecordParticipant.deleteMany({
+      where: { repairRecordId: recordedRepair.id },
+    });
+    await getDb().repairRecord.deleteMany({ where: { id: recordedRepair.id } });
     await getDb().repairActivity.deleteMany({ where: { id: { in: activityIds } } });
   }
 });

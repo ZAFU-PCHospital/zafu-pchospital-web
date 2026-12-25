@@ -24,12 +24,11 @@ type Props = {
   resultLabels: Record<string, string>;
 };
 
-type SummaryKey = "ALL" | "PENDING" | "DRAFT" | "REJECTED";
+type SummaryKey = "ALL" | "PENDING" | "REJECTED";
 
 const initialSummary: Record<SummaryKey, number | null> = {
   ALL: null,
   PENDING: null,
-  DRAFT: null,
   REJECTED: null,
 };
 
@@ -52,8 +51,6 @@ export function RepairList({ statusLabels, resultLabels }: Props) {
   const [result, setResult] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
-  const [difficult, setDifficult] = useState(false);
-  const [typical, setTypical] = useState(false);
   const [showMore, setShowMore] = useState(false);
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const [message, setMessage] = useState("");
@@ -65,7 +62,7 @@ export function RepairList({ statusLabels, resultLabels }: Props) {
     setStatus(parseRepairListStatus(searchParams.get("status")));
   }, [searchParams]);
 
-  const advancedFilterCount = [result, from, to, difficult, typical].filter(Boolean).length;
+  const advancedFilterCount = [result, from, to].filter(Boolean).length;
   const hasFilters = Boolean(query || status || categoryId || memberId || advancedFilterCount);
 
   const load = useCallback(async () => {
@@ -82,8 +79,6 @@ export function RepairList({ statusLabels, resultLabels }: Props) {
       if (result) params.set("result", result);
       if (from) params.set("repairDateFrom", from);
       if (to) params.set("repairDateTo", to);
-      if (difficult) params.set("isDifficult", "true");
-      if (typical) params.set("isTypical", "true");
 
       const json = await requestJson<RepairView[]>(`/api/v1/repairs?${params}`, {
         cache: "no-store",
@@ -101,7 +96,7 @@ export function RepairList({ statusLabels, resultLabels }: Props) {
       if (request.isCurrent()) setRefreshing(false);
       request.finish();
     }
-  }, [page, query, status, categoryId, memberId, result, from, to, difficult, typical]);
+  }, [page, query, status, categoryId, memberId, result, from, to]);
 
   useEffect(() => {
     const scope = requests.current;
@@ -113,17 +108,15 @@ export function RepairList({ statusLabels, resultLabels }: Props) {
     const controller = new AbortController();
     async function loadReferenceData() {
       try {
-        const summaryRequests = (["ALL", "PENDING", "DRAFT", "REJECTED"] as const).map(
-          async (key) => {
-            const params = new URLSearchParams({ page: "1", pageSize: "1" });
-            if (key !== "ALL") params.set("status", key);
-            const json = await requestJson<RepairView[]>(`/api/v1/repairs?${params}`, {
-              cache: "no-store",
-              signal: controller.signal,
-            });
-            return [key, json.meta?.pagination?.total ?? 0] as const;
-          },
-        );
+        const summaryRequests = (["ALL", "PENDING", "REJECTED"] as const).map(async (key) => {
+          const params = new URLSearchParams({ page: "1", pageSize: "1" });
+          if (key !== "ALL") params.set("status", key);
+          const json = await requestJson<RepairView[]>(`/api/v1/repairs?${params}`, {
+            cache: "no-store",
+            signal: controller.signal,
+          });
+          return [key, json.meta?.pagination?.total ?? 0] as const;
+        });
         const [categoryJson, memberJson, ...summaryEntries] = await Promise.all([
           requestJson<RepairCategoryView[]>("/api/v1/repair-categories", {
             cache: "no-store",
@@ -151,7 +144,6 @@ export function RepairList({ statusLabels, resultLabels }: Props) {
     () => [
       { key: "ALL" as const, label: copy.quickFilters.all, value: "" },
       { key: "PENDING" as const, label: copy.quickFilters.pending, value: "PENDING" },
-      { key: "DRAFT" as const, label: copy.quickFilters.draft, value: "DRAFT" },
       { key: "REJECTED" as const, label: copy.quickFilters.rejected, value: "REJECTED" },
     ],
     [copy.quickFilters],
@@ -183,8 +175,6 @@ export function RepairList({ statusLabels, resultLabels }: Props) {
     setResult("");
     setFrom("");
     setTo("");
-    setDifficult(false);
-    setTypical(false);
     // 走 selectStatus 清掉 status 查询参数，保持深链可分享。
     selectStatus("");
   }
@@ -354,30 +344,6 @@ export function RepairList({ statusLabels, resultLabels }: Props) {
                 }}
               />
             </label>
-            <div className="repair-filters__checks">
-              <label>
-                <input
-                  type="checkbox"
-                  checked={difficult}
-                  onChange={(event) => {
-                    setDifficult(event.target.checked);
-                    setPage(1);
-                  }}
-                />
-                {copy.filters.difficult}
-              </label>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={typical}
-                  onChange={(event) => {
-                    setTypical(event.target.checked);
-                    setPage(1);
-                  }}
-                />
-                {copy.filters.typical}
-              </label>
-            </div>
           </div>
         ) : null}
       </form>
@@ -473,13 +439,6 @@ function RepairRow({
         <Link href={`/member/repairs/${item.id}`}>
           {item.remark?.trim() || item.content || copy.missingContent}
         </Link>
-        {item.isDifficult || item.isTypical ? (
-          <span className="repair-table__flags">
-            {[item.isDifficult ? copy.difficult : "", item.isTypical ? copy.typical : ""]
-              .filter(Boolean)
-              .join(" · ")}
-          </span>
-        ) : null}
       </td>
       <td data-label={copy.columns.member}>{formatRepairParticipants(item)}</td>
       <td data-label={copy.columns.result}>

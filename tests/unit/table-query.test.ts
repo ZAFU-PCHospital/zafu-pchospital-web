@@ -142,7 +142,6 @@ test("维修状态页签：桌面页签与窄屏选择器同源，条件可逐�
           key: "status",
           label: "审核状态",
           options: [
-            { value: "DRAFT", label: "草稿" },
             { value: "PENDING", label: "待审核" },
             { value: "APPROVED", label: "已通过" },
             { value: "REJECTED", label: "已退回" },
@@ -174,7 +173,6 @@ test("维修状态页签：桌面页签与窄屏选择器同源，条件可逐�
     assert.ok(html.includes(`>${label}<`), `状态页签缺少「${label}」`);
   }
   assert.match(html, /aria-pressed="true"[^>]*>待审核</);
-  // 草稿已退役，不再作为一级页签或窄屏选项出现；显式筛选仍可走高级条件。
   assert.doesNotMatch(html, />草稿</);
   assert.doesNotMatch(html, /value="DRAFT"/);
   assert.match(html, /class="field__label">机主姓名 \/ 内容 \/ 备注 \/ 成员</);
@@ -191,7 +189,7 @@ test("深链带回非页签状态值时，仍显示当前状态入口", async ()
   const { AdminTableQuery } = await import("../../src/components/admin/AdminTableQuery");
   const html = renderToStaticMarkup(
     React.createElement(AdminTableQuery, {
-      value: emptyTableQuery({ query: "", status: "DRAFT", categoryId: "" }),
+      value: emptyTableQuery({ query: "", status: "ARCHIVED", categoryId: "" }),
       options: tableQueryOptions("repairs"),
       quick: [
         { key: "query", label: "机主姓名 / 内容 / 备注 / 成员" },
@@ -199,10 +197,10 @@ test("深链带回非页签状态值时，仍显示当前状态入口", async ()
           key: "status",
           label: "审核状态",
           options: [
-            { value: "DRAFT", label: "草稿" },
             { value: "PENDING", label: "待审核" },
             { value: "APPROVED", label: "已通过" },
             { value: "REJECTED", label: "已退回" },
+            { value: "ARCHIVED", label: "已归档" },
           ],
         },
         { key: "categoryId", label: "故障分类" },
@@ -222,7 +220,11 @@ test("深链带回非页签状态值时，仍显示当前状态入口", async ()
     }),
   );
 
-  assert.match(html, /aria-pressed="true"[^>]*>草稿</);
-  assert.match(html, /<option value="DRAFT"[^>]*>草稿<\/option>/, "窄屏选择器要能显示当前深链值");
-  assert.ok(html.includes("审核状态：草稿"), "条件摘要仍显示草稿");
+  assert.match(html, /aria-pressed="true"[^>]*>ARCHIVED</);
+  assert.match(
+    html,
+    /<option value="ARCHIVED" selected="">ARCHIVED<\/option>/,
+    "窄屏选择器要能显示当前深链值",
+  );
+  assert.ok(html.includes("审核状态：已归档"), "条件摘要仍显示当前值");
 });

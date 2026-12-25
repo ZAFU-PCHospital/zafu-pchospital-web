@@ -6,8 +6,6 @@ import { GET as detailRoute, PATCH as updateRoute } from "../../src/app/api/v1/r
 import { POST as submitRoute } from "../../src/app/api/v1/repairs/[id]/submit/route";
 import { POST as createRoute } from "../../src/app/api/v1/repairs/route";
 import { repairFieldLimits } from "../../src/config/repairs";
-import { repairService } from "../../src/features/repairs/repair-service";
-import { permissionsForRoles } from "../../src/lib/auth/permissions";
 import { disconnectDb, getDb } from "../../src/lib/db/client";
 import { integrationTestsEnabled } from "./db-guard";
 import { callRoute, sessionCookie } from "./http-harness";
@@ -84,16 +82,6 @@ async function completeDraftFields(deviceModel?: string | null) {
   };
 }
 
-function memberActor(member: { userId: string }) {
-  return {
-    actorType: "USER" as const,
-    userId: member.userId,
-    userStatus: "ACTIVE" as const,
-    permissions: permissionsForRoles(["MEMBER"]),
-    requestId: `req_dm218_${member.userId.slice(0, 8)}`,
-  };
-}
-
 function fieldErrorsOf(json: Record<string, unknown>): Record<string, string[]> {
   return ((json.error ?? {}) as { fieldErrors?: Record<string, string[]> }).fieldErrors ?? {};
 }
@@ -142,12 +130,27 @@ after(async () => {
   await disconnectDb();
 });
 
-dbTest("机型（#218）：草稿写入去空白、可改可清空（过渡期服务层夹具）", async () => {
+async function rejectedRecord(
+  member: Awaited<ReturnType<typeof createMember>>,
+  fields: Record<string, unknown>,
+) {
+  const created = await callRoute(createRoute, "http://localhost/api/v1/repairs", {
+    method: "POST",
+    headers: { cookie: member.cookie, "Idempotency-Key": randomUUID() },
+    body: fields,
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.json));
+  const data = created.json.data as { id: string; version: number; deviceModel: string | null };
+  await getDb().repairRecord.update({
+    where: { id: data.id },
+    data: { status: "REJECTED", reviewedAt: new Date() },
+  });
+  return data;
+}
+
+dbTest("机型（#218）：退回记录写入去空白、可改可清空", async () => {
   const member = await createMember("写入");
-  const draft = await repairService.createDraft(
-    { idempotencyKey: randomUUID(), deviceModel: "  联想 小新  " },
-    memberActor(member),
-  );
+  const draft = await rejectedRecord(member, await completeDraftFields("  联想 小新  "));
   assert.equal(draft.deviceModel, "联想 小新", "写入前应去掉首尾空白");
 
   const patched = await callRoute(updateRoute, "http://localhost/api/v1/repairs/x", {
@@ -165,7 +168,7 @@ dbTest("机型（#218）：草稿写入去空白、可改可清空（过渡期�
   });
   assert.equal((detail.json.data as { deviceModel: string }).deviceModel, "ThinkPad X1 Carbon");
 
-  // 草稿阶段允许清空（例如换设备前先移除），填了就必须在上限内。
+  // 退回记录允许清空字段，填了就必须在上限内。
   const cleared = await callRoute(updateRoute, "http://localhost/api/v1/repairs/x", {
     method: "PATCH",
     headers: { cookie: member.cookie },
@@ -190,12 +193,7 @@ dbTest("机型（#218）：草稿写入去空白、可改可清空（过渡期�
 
 dbTest("机型（#218）：提交审核必填，提交后成员不可再改", async () => {
   const member = await createMember("提交");
-  const draft = await repairService.createDraft(
-    { idempotencyKey: randomUUID(), ...(await completeDraftFields(null)) },
-    memberActor(member),
-  );
-  assert.equal(draft.deviceModel, null, "草稿允许暂时没有机型（活动落单可能就是空的）");
-
+  const draft = await rejectedRecord(member, await completeDraftFields("初始机型"));
   const submit = (version: number) =>
     callRoute(submitRoute, "http://localhost/api/v1/repairs/x/submit", {
       method: "POST",
@@ -204,7 +202,13 @@ dbTest("机型（#218）：提交审核必填，提交后成员不可再改", as
       params: { id: draft.id },
     });
 
-  const blocked = await submit(draft.version);
+  const cleared = await callRoute(updateRoute, "http://localhost/api/v1/repairs/x", {
+    method: "PATCH",
+    headers: { cookie: member.cookie },
+    body: { version: draft.version, deviceModel: "" },
+    params: { id: draft.id },
+  });
+  const blocked = await submit((cleared.json.data as { version: number }).version);
   assert.equal(blocked.status, 400);
   const blockedCode = (blocked.json.error as { code?: string }).code;
   assert.equal(blockedCode, "REPAIR_SUBMISSION_INCOMPLETE");
@@ -213,7 +217,10 @@ dbTest("机型（#218）：提交审核必填，提交后成员不可再改", as
   const filled = await callRoute(updateRoute, "http://localhost/api/v1/repairs/x", {
     method: "PATCH",
     headers: { cookie: member.cookie },
-    body: { version: draft.version, deviceModel: "Redmi Book Pro 15" },
+    body: {
+      version: (cleared.json.data as { version: number }).version,
+      deviceModel: "Redmi Book Pro 15",
+    },
     params: { id: draft.id },
   });
   const accepted = await submit((filled.json.data as { version: number }).version);

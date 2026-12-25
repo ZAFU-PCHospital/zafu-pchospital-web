@@ -643,7 +643,7 @@ dbTest("普通成员不能调用管理员成员 Service", async () => {
   );
 });
 
-dbTest("M2 草稿、照片、提交、审核、可见性与统计形成闭环", async () => {
+dbTest("M2 提交即建单、照片、审核、可见性与统计形成闭环", async () => {
   const first = await memberService.create(
     {
       realName: "维修成员甲",
@@ -675,34 +675,24 @@ dbTest("M2 草稿、照片、提交、审核、可见性与统计形成闭环", 
   });
   const owner = actor(first.member.userId, "req_m2_owner");
   const other = actor(second.member.userId, "req_m2_other");
-  const key = randomUUID();
-  const draft = await repairService.createDraft({ idempotencyKey: key }, owner);
-  assert.equal((await repairService.createDraft({ idempotencyKey: key }, owner)).id, draft.id);
   const category = await getDb().repairCategory.findUniqueOrThrow({ where: { code: "M2_TEST" } });
-  const updated = await repairService.update(
+  const key = randomUUID();
+  const fields = {
+    repairDate: new Date().toISOString().slice(0, 10),
+    durationMinutes: 90,
+    categoryId: category.id,
+    deviceModel: "M0 测试机型",
+    ownerName: "M0 机主",
+    ownerPhone: "13800138000",
+    content: "完成故障检查、清理并复测，设备恢复正常。",
+    result: "COMPLETED" as const,
+    remark: "集成测试记录",
+  };
+  const draft = await repairService.createSubmitted({ idempotencyKey: key, ...fields }, owner);
+  assert.equal(draft.status, "PENDING");
+  assert.equal(
+    (await repairService.createSubmitted({ idempotencyKey: key, ...fields }, owner)).id,
     draft.id,
-    {
-      version: draft.version,
-      repairDate: new Date().toISOString().slice(0, 10),
-      durationMinutes: 90,
-      categoryId: category.id,
-      deviceModel: "M0 测试机型",
-      ownerName: "M0 机主",
-      ownerPhone: "13800138000",
-      content: "完成故障检查、清理并复测，设备恢复正常。",
-      result: "COMPLETED",
-      remark: "集成测试记录",
-    },
-    owner,
-  );
-  await assert.rejects(
-    () =>
-      repairService.update(
-        draft.id,
-        { version: draft.version, content: "过期版本不应覆盖" },
-        owner,
-      ),
-    (error) => error instanceof AppError && error.code === "REPAIR_VERSION_CONFLICT",
   );
   const png = TINY_PNG_BYTES;
   const uploaded = await repairPhotoService.upload(
@@ -790,12 +780,6 @@ dbTest("M2 草稿、照片、提交、审核、可见性与统计形成闭环", 
   assert.equal(legacyContent.status, 200);
   assert.equal(legacyContent.headers.get("content-type"), "image/png");
 
-  const submitted = await repairService.submit(
-    draft.id,
-    { version: updated.version, idempotencyKey: randomUUID() },
-    owner,
-  );
-  assert.equal(submitted.status, "PENDING");
   await assert.rejects(
     () => repairQueryService.getById(draft.id, other),
     (error) => error instanceof AppError && error.code === "REPAIR_NOT_FOUND",
@@ -822,36 +806,6 @@ dbTest("M2 草稿、照片、提交、审核、可见性与统计形成闭环", 
   );
 });
 
-// 新建页「进页面即建档」，反复进出不应攒出多个空白草稿。
-dbTest("M2 空白建档请求复用本人最新空白草稿，填写后另建", async () => {
-  const created = await memberService.create(
-    {
-      realName: "空白草稿复用",
-      qq: `8${String(Date.now()).slice(-9)}`,
-      phone: `133${String(Date.now()).slice(-8)}`,
-      studentId: "M0-006",
-      className: "M0 测试班",
-      idempotencyKey: randomUUID(),
-    },
-    adminActor,
-  );
-  const owner = {
-    actorType: "USER" as const,
-    userId: created.member.userId,
-    userStatus: "ACTIVE" as const,
-    permissions: permissionsForRoles(["MEMBER"]),
-    requestId: "req_m2_blank_reuse",
-  };
-  const first = await repairService.createDraft({ idempotencyKey: randomUUID() }, owner);
-  const replay = await repairService.createDraft({ idempotencyKey: randomUUID() }, owner);
-  assert.equal(replay.id, first.id, "第二次空白建档应复用同一空白草稿");
-  // 已填写内容的草稿不再被视为空白，下一次空白建档应新建记录。
-  const category = await getDb().repairCategory.findUniqueOrThrow({ where: { code: "M2_TEST" } });
-  await repairService.update(first.id, { version: first.version, categoryId: category.id }, owner);
-  const afterFill = await repairService.createDraft({ idempotencyKey: randomUUID() }, owner);
-  assert.notEqual(afterFill.id, first.id, "已有内容的草稿不应被复用");
-});
-
 dbTest("M2 数据库写入失败会补偿删除已写入的文件", async () => {
   const created = await memberService.create(
     {
@@ -871,7 +825,20 @@ dbTest("M2 数据库写入失败会补偿删除已写入的文件", async () => 
     permissions: permissionsForRoles(["MEMBER"]),
     requestId: "req_m2_compensation",
   };
-  const draft = await repairService.createDraft({ idempotencyKey: randomUUID() }, owner);
+  const category = await getDb().repairCategory.findUniqueOrThrow({ where: { code: "M2_TEST" } });
+  const draft = await repairService.createSubmitted(
+    {
+      idempotencyKey: randomUUID(),
+      repairDate: new Date().toISOString().slice(0, 10),
+      durationMinutes: 30,
+      categoryId: category.id,
+      deviceModel: "M0 补偿测试机型",
+      ownerName: "M0 补偿机主",
+      ownerPhone: "13800138002",
+      result: "COMPLETED",
+    },
+    owner,
+  );
   const deleted: string[] = [];
   const service = createRepairPhotoService({
     async put() {
@@ -921,7 +888,7 @@ dbTest("M2 并发审核只有一个结果成功且事务记录一致", async () 
     requestId: "req_m2_concurrent_owner",
   };
   const category = await getDb().repairCategory.findUniqueOrThrow({ where: { code: "M2_TEST" } });
-  const draft = await repairService.createDraft(
+  const draft = await repairService.createSubmitted(
     {
       idempotencyKey: randomUUID(),
       repairDate: new Date().toISOString().slice(0, 10),
@@ -935,18 +902,13 @@ dbTest("M2 并发审核只有一个结果成功且事务记录一致", async () 
     },
     owner,
   );
+  assert.equal(draft.status, "PENDING");
   const jpeg = TINY_JPEG_BYTES;
   await repairPhotoService.upload(
     draft.id,
     [new File([jpeg], "case.jpg", { type: "image/jpeg" })],
     owner,
   );
-  const pending = await repairService.submit(
-    draft.id,
-    { version: draft.version, idempotencyKey: randomUUID() },
-    owner,
-  );
-  assert.equal(pending.status, "PENDING");
   const settled = await Promise.allSettled([
     repairReviewService.review(
       draft.id,

@@ -46,8 +46,7 @@ test("照片附件：本人未审核的 PENDING 允许补传", () => {
   assert.doesNotThrow(() => assertCanAttachRepairPhotos(actor(), record()));
 });
 
-test("照片附件：DRAFT / REJECTED 保持可传", () => {
-  assert.equal(canAttachRepairPhotos(actor(), record({ status: "DRAFT" })), true);
+test("照片附件：REJECTED 保持可传", () => {
   assert.equal(canAttachRepairPhotos(actor(), record({ status: "REJECTED" })), true);
 });
 

@@ -9,7 +9,6 @@ import { inSerializableTransaction } from "@/lib/db/transaction";
 import { assertCanEditRepair } from "./repair-policy";
 import { repairDetailInclude, repairRepository } from "./repair-repository";
 import {
-  isBlankDraftFields,
   normalizeDraftFields,
   parseRepairDate,
   validateDraftFields,
@@ -20,61 +19,8 @@ import { assertRepairTransition } from "./repair-state";
 import type { RepairDraftFields, RepairServiceContract } from "@/types/contracts";
 
 export const repairService: RepairServiceContract = {
-  async createDraft(input, actor) {
-    requirePermission(actor, "repair:create");
-    const member = await repairRepository.activeMemberForUser(actor.userId);
-    const key = input.idempotencyKey.trim();
-    if (!key || key.length > 128) throw new AppError("VALIDATION_FAILED", "Idempotency-Key 无效");
-    const existing = await getDb().repairRecord.findUnique({
-      where: { createRequestKey: key },
-      include: repairDetailInclude,
-    });
-    if (existing) {
-      if (existing.memberProfileId !== member.id)
-        throw new AppError("IDEMPOTENCY_CONFLICT", "幂等键已被使用");
-      return toRepairView(existing, { canViewOwnerPhone: true });
-    }
-    const fields = normalizeDraftFields(input);
-    validateDraftFields(fields);
-    if (fields.participantIds?.length) await assertParticipantsExist(fields.participantIds);
-    // 空白建档请求复用本人最新的空白草稿：
-    // 新建页「进页面即建档」，成员反复进出不应攒出一串空草稿。
-    if (isBlankDraftFields(fields)) {
-      const reusable = await repairRepository.latestEmptyDraft(member.id);
-      if (reusable) return toRepairView(reusable, { canViewOwnerPhone: true });
-    }
-    const draft = { ...fields, result: fields.result ?? defaultRepairResult };
-    const now = new Date();
-    const record = await inSerializableTransaction(async (tx) => {
-      const created = await tx.repairRecord.create({
-        data: {
-          id: randomUUID(),
-          memberProfileId: member.id,
-          status: "DRAFT",
-          createRequestKey: key,
-          ...dataFields(draft),
-          createdAt: now,
-        },
-        include: repairDetailInclude,
-      });
-      await timeline(tx, created.id, actor.userId, "CREATED", { status: "DRAFT" }, now);
-      // 参与维修人员：创建人恒为第一行；无额外人员时也落这一行（不变量）。
-      await insertRepairParticipants(
-        tx,
-        created.id,
-        composeParticipantIds(member.id, fields.participantIds ?? []),
-        now,
-      );
-      return tx.repairRecord.findUniqueOrThrow({
-        where: { id: created.id },
-        include: repairDetailInclude,
-      });
-    });
-    return toRepairView(record, { canViewOwnerPhone: true });
-  },
-
   /**
-   * 新建表单的「提交即建单」：不再先创建草稿，直接落 PENDING。
+   * 新建表单的「提交即建单」：直接创建 PENDING 记录。
    *
    * 与成员自助提交同一套校验与时间线口径；`Idempotency-Key` 作为
    * `createRequestKey`，重试返回原记录。分类必须存在且启用，参与人含创建人。
@@ -221,7 +167,7 @@ export const repairService: RepairServiceContract = {
       throw new AppError("REPAIR_CATEGORY_INACTIVE", "所选分类已停用");
     validateSubmission(record);
     const from = record.status;
-    assertRepairTransition(from as "DRAFT" | "REJECTED", "PENDING");
+    assertRepairTransition(from as "REJECTED", "PENDING");
     const now = new Date();
     const updated = await inSerializableTransaction(async (tx) => {
       const result = await tx.repairRecord.updateMany({
@@ -233,7 +179,7 @@ export const repairService: RepairServiceContract = {
         tx,
         recordId,
         actor.userId,
-        from === "REJECTED" ? "RESUBMITTED" : "SUBMITTED",
+        "RESUBMITTED",
         { from, to: "PENDING", idempotencyKey: input.idempotencyKey },
         now,
       );
@@ -273,7 +219,7 @@ export const repairService: RepairServiceContract = {
   },
 };
 
-/** 草稿字段 → 数据库列。管理端编辑（`repair-admin-service`）复用同一映射与 diff 计算。 */
+/** 表单字段 → 数据库列。管理端编辑（`repair-admin-service`）复用同一映射与 diff 计算。 */
 export function dataFields(input: RepairDraftFields) {
   return {
     repairDate: parseRepairDate(input.repairDate),
@@ -447,7 +393,7 @@ export async function replaceRepairParticipants(
 /**
  * 活动接待「提交即建单」。
  *
- * 接待本身只在登记行占位（`SERVED` + 接待人，`repair_record_id` 为空），不再预建草稿；
+ * 接待本身只在登记行占位（`SERVED` + 接待人，`repair_record_id` 为空）；
  * 成员补完表单提交时，才在同一事务里创建 **PENDING** 维修记录并把登记行关联过来。
  *
  * - 锁登记行：同一接待的并发 / 多标签提交只允许一条成功建单；

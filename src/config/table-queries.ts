@@ -67,8 +67,6 @@ const fields: Record<string, Field> = {
   targetId: { label: "目标 ID" },
   requestId: { label: "请求编号" },
   errorCode: { label: "错误码" },
-  isDifficult: { label: "疑难案例", labels: { true: "是", false: "否" } },
-  isTypical: { label: "典型案例", labels: { true: "是", false: "否" } },
 };
 const policies: Record<
   TableId,

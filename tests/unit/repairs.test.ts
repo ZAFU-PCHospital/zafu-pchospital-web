@@ -14,7 +14,6 @@ import {
 import { uploadLimits } from "../../src/features/repairs/repair-photo-storage";
 import { isRepairTransitionAllowed } from "../../src/features/repairs/repair-state";
 import {
-  isBlankDraftFields,
   normalizeDraftFields,
   validateDraftFields,
   validateSubmission,
@@ -27,11 +26,7 @@ import {
   RepairTimelineEventType,
   type RepairDraftFields,
 } from "../../src/types/contracts";
-import {
-  draftInput,
-  parseRepairListStatus,
-  repairListInput,
-} from "../../src/features/repairs/repair-http";
+import { draftInput, parseRepairListStatus } from "../../src/features/repairs/repair-http";
 import { listWhere } from "../../src/features/repairs/repair-query-service";
 import { toRepairView } from "../../src/features/repairs/repair-view";
 import { normalizePhotoViewOrder } from "../../src/components/repairs/photo-order";
@@ -73,80 +68,18 @@ test("列表搜索词覆盖机主姓名（电话不参与搜索）", () => {
   );
 });
 
-test("管理端列表中「全部」默认排除草稿，显式草稿与成员视角不受影响（issue #220）", () => {
+test("列表状态筛选原样传递，不再有草稿排除特例", () => {
   const reviewer = { userId: "a1", permissions: ["repair:review"] as const };
   const member = { userId: "m1", permissions: ["repair:read"] as const };
-  assert.deepEqual(
-    listWhere({ page: 1, pageSize: 20 }, reviewer).status,
-    { not: "DRAFT" },
-    "管理员未选状态时默认排除草稿",
-  );
-  assert.equal(
-    listWhere({ page: 1, pageSize: 20, status: "DRAFT" }, reviewer).status,
-    "DRAFT",
-    "显式选择草稿仍可查看",
-  );
-  assert.equal(
-    listWhere({ page: 1, pageSize: 20, status: "PENDING" }, reviewer).status,
-    "PENDING",
-    "其它显式状态不加排除条件",
-  );
-  assert.equal(
-    listWhere({ page: 1, pageSize: 20 }, member).status,
-    undefined,
-    "成员视角不变：仍能读取自己的草稿",
-  );
-});
-
-test("案例库准入（issue #134）：flagged=any 解析为 ANY，缺省不过滤，非法值 400", () => {
-  assert.equal(repairListInput(new URLSearchParams("flagged=any"), 1, 20).flagged, "ANY");
-  assert.equal(
-    repairListInput(new URLSearchParams(""), 1, 20).flagged,
-    undefined,
-    "缺省 = 不过滤，保持既有调用方兼容",
-  );
-  assert.throws(
-    () => repairListInput(new URLSearchParams("flagged=typical"), 1, 20),
-    (e) => e instanceof AppError && e.code === "VALIDATION_FAILED",
-    "白名单外取值必须 400，不能静默忽略",
-  );
-});
-
-test("案例库准入（issue #134）：flagged=ANY 注入「典型 ∪ 疑难」并集，且不顶掉关键词搜索", () => {
-  const actor = { userId: "u1", permissions: ["repair:read"] as const };
-  const where = listWhere({ page: 1, pageSize: 20, flagged: "ANY", query: "张三" }, actor);
-  // 并集条件必须走 AND 数组注入。注意 visibility 的 OR 也在 AND 里，要按标记键认准。
-  const and = where.AND as Array<Record<string, unknown>>;
-  const flagClause = and.find((clause) => {
-    const or = clause.OR as Array<Record<string, unknown>> | undefined;
-    return Array.isArray(or) && or.some((c) => "isTypical" in c || "isDifficult" in c);
-  });
-  assert.ok(flagClause, "flagged=ANY 必须在 AND 数组里注入并集条件");
-  assert.deepEqual(flagClause?.OR, [{ isTypical: true }, { isDifficult: true }]);
-  // 红线：顶层 OR（关键词搜索）不得被并集条件顶掉 —— Prisma 同一对象同名键后者覆盖前者
-  const search = where.OR as Array<Record<string, unknown>>;
-  assert.ok(
-    search.some((clause) => "ownerName" in clause),
-    "关键词搜索必须与 flagged 并存",
-  );
-  // 缺省 flagged 时 AND 里不得出现任何标记过滤（管理端 / 成员记录列表行为零变化）
-  const plain = listWhere({ page: 1, pageSize: 20 }, actor);
-  const plainAnd = plain.AND as Array<Record<string, unknown>>;
-  const plainHasFlag = plainAnd.some((clause) => {
-    const or = clause.OR as Array<Record<string, unknown>> | undefined;
-    return (
-      "isTypical" in clause ||
-      "isDifficult" in clause ||
-      (Array.isArray(or) && or.some((c) => "isTypical" in c || "isDifficult" in c))
-    );
-  });
-  assert.equal(plainHasFlag, false, "不传 flagged 不得注入标记过滤");
+  assert.equal(listWhere({ page: 1, pageSize: 20 }, reviewer).status, undefined);
+  assert.equal(listWhere({ page: 1, pageSize: 20, status: "PENDING" }, reviewer).status, "PENDING");
+  assert.equal(listWhere({ page: 1, pageSize: 20 }, member).status, undefined);
 });
 
 test("M2 公共枚举与错误码已冻结", () => {
-  assert.deepEqual(RepairStatus, ["DRAFT", "PENDING", "APPROVED", "REJECTED"]);
+  assert.deepEqual(RepairStatus, ["PENDING", "APPROVED", "REJECTED"]);
   assert.deepEqual(RepairResult, ["COMPLETED", "NOT_COMPLETED"]);
-  assert.equal(RepairTimelineEventType.includes("FLAG_CHANGED"), true);
+  assert.equal((RepairTimelineEventType as readonly string[]).includes("FLAG_CHANGED"), false);
   for (const code of [
     "MEMBER_REQUIRED",
     "REPAIR_NOT_FOUND",
@@ -156,15 +89,13 @@ test("M2 公共枚举与错误码已冻结", () => {
     assert.equal(ApiErrorCode.includes(code as never), true);
 });
 test("维修状态机只接受任务书规定流转", () => {
-  assert.equal(isRepairTransitionAllowed("DRAFT", "PENDING"), true);
   assert.equal(isRepairTransitionAllowed("REJECTED", "PENDING"), true);
   assert.equal(isRepairTransitionAllowed("PENDING", "APPROVED"), true);
   assert.equal(isRepairTransitionAllowed("PENDING", "REJECTED"), true);
-  // 撤回审核已下线：待审核不能回到草稿。
-  assert.equal(isRepairTransitionAllowed("PENDING", "DRAFT"), false);
-  assert.equal(isRepairTransitionAllowed("APPROVED", "DRAFT"), false);
-  assert.equal(isRepairTransitionAllowed("DRAFT", "APPROVED"), false);
-  assert.equal(isRepairTransitionAllowed("REJECTED", "DRAFT"), false);
+  // 撤回审核与草稿已下线：待审核 / 已通过 / 已退回不能回到 PENDING 之外的状态。
+  assert.equal(isRepairTransitionAllowed("APPROVED", "PENDING"), false);
+  assert.equal(isRepairTransitionAllowed("REJECTED", "APPROVED"), false);
+  assert.equal(isRepairTransitionAllowed("APPROVED", "REJECTED"), false);
 });
 test("提交完整性：日期、时长、分类、机主姓名与电话必填；正文与照片不再是门槛", () => {
   const complete = {
@@ -287,9 +218,6 @@ test("草稿校验：机主字段可空，填了则受上限与格式约束；�
       e.fieldErrors?.deviceModel !== undefined,
   );
   validateDraftFields({ deviceModel: "机".repeat(60) });
-  // 只填机型也不属于「空白建档」：不能拿它复用一条空草稿。
-  assert.equal(isBlankDraftFields({ deviceModel: "联想小新" }), false);
-  assert.equal(isBlankDraftFields({}), true);
 });
 
 test("维修日期上下限在保存草稿时就生效，而不是等到提交", () => {
@@ -482,7 +410,7 @@ test("维修列表查询只读取列表 DTO 需要的关联（issue #235）", ()
 
 test("维修列表 status 查询白名单：合法预选，非法忽略", () => {
   assert.equal(parseRepairListStatus("REJECTED"), "REJECTED");
-  assert.equal(parseRepairListStatus("DRAFT"), "DRAFT");
+  assert.equal(parseRepairListStatus("DRAFT"), "");
   assert.equal(parseRepairListStatus("PENDING"), "PENDING");
   assert.equal(parseRepairListStatus("APPROVED"), "APPROVED");
   assert.equal(parseRepairListStatus(""), "");
@@ -525,8 +453,6 @@ function recordRow(overrides: Record<string, unknown> = {}) {
     result: "COMPLETED",
     remark: null,
     status: "APPROVED",
-    isDifficult: false,
-    isTypical: false,
     version: 1,
     submittedAt: null,
     reviewedAt: null,
@@ -560,9 +486,6 @@ test("参与人员（issue #114）：归一去空白去重保序，超限报错�
     undefined,
     "未提交的字段保持 undefined（不动）",
   );
-  // 「只带了空数组」不算有内容：空建档请求仍可复用旧的空白草稿。
-  assert.equal(isBlankDraftFields({ participantIds: [] }), true);
-  assert.equal(isBlankDraftFields({ participantIds: ["m2"] }), false);
   // 上限含创建人本人：额外成员数组最多 participantMaxCount - 1 个。
   const max = repairFieldLimits.participantMaxCount;
   assert.equal(max, 9, "创建人加 8 名协作者，总人数上限固定为 9 人");

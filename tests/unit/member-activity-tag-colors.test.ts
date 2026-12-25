@@ -24,7 +24,6 @@ test("成员看板标签配色（issue #368）：待审核不再与待补建撞�
   assert.equal(pending, "repair-tag repair-tag--review");
   assert.equal(pending.includes("repair-tag--pending"), false);
   // 其余状态档位不变。
-  assert.equal(recordStatusTagClass("DRAFT"), "repair-tag repair-tag--draft");
   assert.equal(recordStatusTagClass("APPROVED"), "repair-tag repair-tag--approved");
   assert.equal(recordStatusTagClass("REJECTED"), "repair-tag repair-tag--rejected");
   // 未知状态回落到中性档，不拼出不存在的类名。
@@ -86,7 +85,6 @@ test("待审核带 eye 图标：暗色下与待补建不只靠颜色区分（iss
   // 已通过沿用既有 check，待审核加 eye（审＝查看），其余无图标。
   assert.equal(recordStatusTagIcon("APPROVED"), "check");
   assert.equal(recordStatusTagIcon("PENDING"), "eye");
-  assert.equal(recordStatusTagIcon("DRAFT"), null);
   assert.equal(recordStatusTagIcon("REJECTED"), null);
   assert.equal(recordStatusTagIcon("SOMETHING_NEW"), null);
   // 看板按映射渲染图标，不再硬编码 `=== "APPROVED"` 一处判断。

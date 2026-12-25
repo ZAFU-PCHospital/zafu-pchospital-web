@@ -150,11 +150,11 @@ test("维修列表保留已渲染表格，快速筛选与翻页只接受最新�
   await ui.finish(0, "initial");
   ui.filter("PENDING");
   assert.deepEqual(ui.ids(), ["initial"]);
-  ui.filter("DRAFT");
+  ui.filter("REJECTED");
   assert.equal(ui.requests[1].signal?.aborted, true);
-  await ui.finish(2, "draft");
+  await ui.finish(2, "rejected");
   await ui.finish(1, "late-pending");
-  assert.deepEqual(ui.ids(), ["draft"]);
+  assert.deepEqual(ui.ids(), ["rejected"]);
   ui.click(repairCopy.list.nextPage);
   ui.click(repairCopy.list.nextPage);
   assert.equal(ui.requests[3].signal?.aborted, true);
@@ -174,7 +174,7 @@ test("维修列表超时保留表格，通过错误浮条反馈；重试后迟�
   await setImmediate();
   assert.deepEqual(ui.ids(), ["initial"]);
   assert.ok(elements(ui.view()).some((element) => element.props.message?.includes("请求超时")));
-  ui.filter("DRAFT");
+  ui.filter("REJECTED");
   await ui.finish(2, "retry");
   await ui.finish(1, "late");
   assert.deepEqual(ui.ids(), ["retry"]);

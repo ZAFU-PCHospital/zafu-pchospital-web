@@ -54,7 +54,6 @@ async function mount(
   t: TestContext,
   options: {
     recordId?: string;
-    allowSaveDraft?: boolean;
     prepare?: (file: File) => Promise<{
       file: File;
       compressed: boolean;
@@ -196,7 +195,6 @@ async function mount(
     cursor = effectIndex = callbackIndex = 0;
     const node = RepairEditorView({
       recordId: options.recordId,
-      allowSaveDraft: options.allowSaveDraft ?? false,
       photoLimits,
       router,
       preparePhotoFn: async (file) => {
@@ -278,9 +276,7 @@ function editRecord(): RepairDetailView {
     content: null,
     result: "COMPLETED",
     remark: null,
-    status: "DRAFT",
-    isDifficult: false,
-    isTypical: false,
+    status: "REJECTED",
     version: 1,
     submittedAt: null,
     reviewedAt: null,
@@ -292,8 +288,6 @@ function editRecord(): RepairDetailView {
     canEdit: true,
     canAttachPhotos: true,
     canReview: false,
-    canFlag: false,
-    isFavorited: false,
     photoLimits,
   };
 }
