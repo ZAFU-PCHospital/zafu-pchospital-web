@@ -145,6 +145,11 @@ M4 引入 `repair_comments`、`comment_mentions`、`repair_favorites`、`notific
 `repair_comments` / `comment_mentions` 继续保留为历史兼容表；旧草稿退役脚本 `retire:repair-drafts`
 已随草稿功能移除。
 
+该批迁移含 `DROP` / `DELETE`，部署时需 `--allow-risky-migration`（P4 仍会先做整库备份）。
+删除 `is_difficult` / `is_typical` 列后，**阶段一及更早构建产物不能与当前数据库混用**：旧产物
+Prisma Client 的选择列表仍包含这两列，`--rollback` 只换产物会导致维修记录相关查询 500；回滚需
+还原 P4 / 部署前整库备份（归档的两份历史数据 dump 仅用于数据追溯，不是完整回滚路径）。
+
 M6 批次 2 引入 `public_content_settings`
 （Migration `20260923100000_p2_m6_public_content_settings`）：InnoDB、`utf8mb4_unicode_ci`，
 主键 `id CHAR(32)` 本身就是单行约束；`ranking_display_name` 带 CHECK 约束，只允许

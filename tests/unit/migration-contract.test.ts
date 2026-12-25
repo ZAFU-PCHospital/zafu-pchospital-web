@@ -153,9 +153,12 @@ test("阶段二 Migration 删除已下线的社区表、维修标记列并清理
     ),
     "utf8",
   );
+  assert.match(flags, /ALTER TABLE `repair_records`/);
   assert.match(flags, /DROP INDEX `repair_records_difficult_status_idx`/);
   assert.match(flags, /DROP INDEX `repair_records_typical_status_idx`/);
-  assert.match(flags, /DROP COLUMN `is_difficult`, DROP COLUMN `is_typical`/);
+  assert.match(flags, /DROP COLUMN `is_difficult`/);
+  assert.match(flags, /DROP COLUMN `is_typical`/);
+  assert.match(flags, /--allow-risky-migration/);
   const purge = await readFile(
     new URL(
       "../../prisma/migrations/20261225050200_purge_legacy_deleted_drafts/migration.sql",
@@ -169,4 +172,19 @@ test("阶段二 Migration 删除已下线的社区表、维修标记列并清理
     purge,
     /DELETE FROM `repair_records` WHERE `status` = 'DRAFT' AND `deleted_at` IS NOT NULL/,
   );
+  assert.equal((purge.match(/DELETE FROM/g) ?? []).length, 3);
+  for (const match of purge.matchAll(/DELETE FROM `repair_records`([^;]*);/g)) {
+    assert.match(match[1]!, /`status` = 'DRAFT' AND `deleted_at` IS NOT NULL/);
+  }
+  const schema = await readFile(new URL("../../prisma/schema.prisma", import.meta.url), "utf8");
+  for (const removed of [
+    "model Notification",
+    "model RepairFavorite",
+    "isDifficult",
+    "isTypical",
+    "repair_records_difficult_status_idx",
+    "repair_records_typical_status_idx",
+  ]) {
+    assert.equal(schema.includes(removed), false, `schema 不应再包含 ${removed}`);
+  }
 });
