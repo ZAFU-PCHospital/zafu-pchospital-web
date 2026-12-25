@@ -15,8 +15,8 @@ import {
  *   循环到没有候选为止；幂等、可重试，失败重跑即可；
  * - **只按时间与状态删除**：auth_sessions 只删过期超宽限的、login_throttles 只删
  *   过期且长期未更新且不再阻断的（删除条件复检，避免删掉并发续用的节流桶）、
- *   audit_logs 只删保留期外、notifications 只删已读 / 软删超期、bot_operations
- *   只删保留期外；邮箱安全数据复用 `purgeExpiredEmailSecurityRecords`，
+ *   audit_logs 只删保留期外、bot_operations 只删保留期外；邮箱安全数据复用
+ *   `purgeExpiredEmailSecurityRecords`，
  *   不在这里重复写删除 SQL；
  * - **dry-run 不写库**：同一候选口径只 count；apply 时才删；
  * - 审计 / 会话删除不可逆：生产首次 `--apply` 前必须先备份并先跑一周 dry-run
@@ -27,7 +27,6 @@ export type RetentionCleanupResult = {
   authSessionsDeleted: number;
   loginThrottlesDeleted: number;
   auditLogsDeleted: number;
-  notificationsDeleted: number;
   botOperationsDeleted: number;
   emailChallengesDeleted: number;
   emailAuthorizationsDeleted: number;
@@ -129,36 +128,6 @@ export async function runRetentionCleanup(input: {
       db.auditLog.deleteMany({ where: { id: { in: ids } } }).then((r) => r.count),
   });
 
-  // 通知：已读超期 / 软删超期两个分支，候选合并去重后按 id 删除。
-  const notificationWhere = {
-    OR: [
-      { readAt: { lt: cutoffs.notificationReadCutoff } },
-      { deletedAt: { lt: cutoffs.notificationDeletedCutoff } },
-    ],
-  };
-  const notificationsDeleted = await purgeByIds({
-    apply,
-    countCandidates: () => db.notification.count({ where: notificationWhere }),
-    selectIdBatch: async () => {
-      const [read, deleted] = await Promise.all([
-        db.notification.findMany({
-          where: { readAt: { lt: cutoffs.notificationReadCutoff } },
-          select: { id: true },
-          take: batchSize,
-        }),
-        db.notification.findMany({
-          where: { deletedAt: { lt: cutoffs.notificationDeletedCutoff } },
-          select: { id: true },
-          take: batchSize,
-        }),
-      ]);
-      // 两分支候选合并去重后仍封顶单批上限；被挤压的分支在后续轮次消化。
-      return [...new Set([...read, ...deleted].map((row) => row.id))].slice(0, batchSize);
-    },
-    removeByIds: (ids) =>
-      db.notification.deleteMany({ where: { id: { in: ids } } }).then((r) => r.count),
-  });
-
   // 管理机器人操作记录：只按创建时间删除；行不可变。
   const botOperationsDeleted = await purgeByIds({
     apply,
@@ -211,7 +180,6 @@ export async function runRetentionCleanup(input: {
     authSessionsDeleted,
     loginThrottlesDeleted,
     auditLogsDeleted,
-    notificationsDeleted,
     botOperationsDeleted,
     emailChallengesDeleted,
     emailAuthorizationsDeleted,

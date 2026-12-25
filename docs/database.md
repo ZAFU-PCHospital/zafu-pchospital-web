@@ -112,7 +112,7 @@ Route、调用方、Contract、测试与文档；不能留下字段、Enum、错
 - 改密、密码重置和成员禁用必须在事务内撤销相关有效 Session。
 - 成员资料更新在 Serializable 事务内「读写版本 + 递增版本 + 写审计」，
   乐观锁失败重试至多 3 次；审计与业务行同事务提交或一同回滚。
-- 评论已统一退役，历史删除标记保留；收藏与站内通知功能已下线，表与列在阶段一暂保留、阶段二归档后删除。
+- 评论已统一退役，历史删除标记保留；收藏与站内通知功能已下线，相关表与标记列已归档删除。
 - 公开内容与展示策略是**单行配置**（`public_content_settings`，主键固定为 `public-content`），
   写入走 upsert 而不是 insert；表里没有行时按契约默认值（全部关闭 + 仅昵称）处理，
   读不到配置**不等于**可以公开。
@@ -138,10 +138,12 @@ M4 引入 `repair_comments`、`comment_mentions`、`repair_favorites`、`notific
 不含 QQ、手机号或学号。
 
 收藏、站内通知、案例库与典型/疑难标记已整体下线：成员/管理端界面、API、Service、权限、错误码、
-审核通知写入与测试已移除（阶段一）。`repair_favorites` / `notifications` 表与
-`repair_records.is_difficult` / `is_typical` 列在阶段一暂保留以支持代码回滚，阶段二部署前归档到
-`/opt/zafu-pchospital-backups/` 后由前向 Migration 删除。`repair_comments` / `comment_mentions`
-继续保留为历史兼容表。旧草稿退役脚本 `retire:repair-drafts` 已随草稿功能移除。
+审核通知写入与测试已移除。`repair_favorites` / `notifications` 表与
+`repair_records.is_difficult` / `is_typical` 列在部署前归档到 `/opt/zafu-pchospital-backups/` 后，
+已由前向 Migration `20261225050000_drop_community_tables`、`20261225050100_drop_repair_flags` 删除；
+历史软删除 `DRAFT` 记录及其参与行/时间线由 `20261225050200_purge_legacy_deleted_drafts` 清理。
+`repair_comments` / `comment_mentions` 继续保留为历史兼容表；旧草稿退役脚本 `retire:repair-drafts`
+已随草稿功能移除。
 
 M6 批次 2 引入 `public_content_settings`
 （Migration `20260923100000_p2_m6_public_content_settings`）：InnoDB、`utf8mb4_unicode_ci`，
@@ -266,14 +268,13 @@ Phase 2 完整部署必须运行 `pnpm build && pnpm start`，浏览器不能直
 （正整数天数；非法取值直接报错，不静默回退）。**这些默认值需要负责人确认**：
 删除审计 / 会话是不可逆操作，调整口径前先对齐。
 
-| 表                                       | 删除口径                                    | 默认保留   | 环境变量                                                                                   |
-| ---------------------------------------- | ------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------ |
-| `auth_sessions`                          | `expires_at` 已过宽限期（过期即失效）       | 7 天       | `CLEANUP_AUTH_SESSION_GRACE_DAYS`                                                          |
-| `login_throttles`                        | `updated_at` 超期且不再阻断（条件复检）     | 7 天       | `CLEANUP_LOGIN_THROTTLE_RETENTION_DAYS`                                                    |
-| `audit_logs`                             | `created_at` 超过保留期                     | 180 天     | `CLEANUP_AUDIT_LOG_RETENTION_DAYS`                                                         |
-| `notifications`                          | 已读超期 / 软删超期（两分支）               | 90 / 30 天 | `CLEANUP_NOTIFICATION_READ_RETENTION_DAYS` / `CLEANUP_NOTIFICATION_DELETED_RETENTION_DAYS` |
-| `bot_operations`                         | `created_at` 超过保留期                     | 90 天      | `CLEANUP_BOT_OPERATION_RETENTION_DAYS`                                                     |
-| 邮箱安全数据（挑战 / 重置授权 / 计数桶） | 复用既有 email:cleanup 服务，不重复删除口径 | 7 天       | （沿用 `EMAIL_SECURITY_RETENTION_MS`）                                                     |
+| 表                                       | 删除口径                                    | 默认保留 | 环境变量                                |
+| ---------------------------------------- | ------------------------------------------- | -------- | --------------------------------------- |
+| `auth_sessions`                          | `expires_at` 已过宽限期（过期即失效）       | 7 天     | `CLEANUP_AUTH_SESSION_GRACE_DAYS`       |
+| `login_throttles`                        | `updated_at` 超期且不再阻断（条件复检）     | 7 天     | `CLEANUP_LOGIN_THROTTLE_RETENTION_DAYS` |
+| `audit_logs`                             | `created_at` 超过保留期                     | 180 天   | `CLEANUP_AUDIT_LOG_RETENTION_DAYS`      |
+| `bot_operations`                         | `created_at` 超过保留期                     | 90 天    | `CLEANUP_BOT_OPERATION_RETENTION_DAYS`  |
+| 邮箱安全数据（挑战 / 重置授权 / 计数桶） | 复用既有 email:cleanup 服务，不重复删除口径 | 7 天     | （沿用 `EMAIL_SECURITY_RETENTION_MS`）  |
 
 - 只按时间与状态删除，禁止按模糊条件批量删；`login_throttles` 行可能被新登录失败
   续用（upsert 刷新 `updated_at` / `blocked_until`），删除条件复检同一有效性，
@@ -319,18 +320,18 @@ systemctl enable --now zafu-db-cleanup.timer
 前向迁移只加索引，每条 ALTER 只做一件事，全部 `ALGORITHM=INPLACE LOCK=NONE`；
 已在独立 `_test` GreatSQL 库验证空库、基线升级、重复 `migrate deploy` 三态。
 EXPLAIN 前后对比（代表性数据：audit_logs 6000 / tool_sites 2000 /
-repair_activities 1000 / login_throttles 800 / notifications 1200）：
+repair_activities 1000 / login_throttles 800）：
 
 | 索引                                                     | 服务查询                                                  | 前 → 后                                                  |
 | -------------------------------------------------------- | --------------------------------------------------------- | -------------------------------------------------------- |
 | `audit_logs(created_at, id)`                             | 后台审计列表默认 `created_at DESC, id DESC`（含时间过滤） | `ALL + Using filesort` → `Backward index scan` / `range` |
 | `login_throttles(updated_at)`                            | 节流保留清理候选与失效节流清理                            | `ALL + Using where` → `range`                            |
-| `notifications(read_at)` / `(deleted_at)`                | 通知已读超期 / 软删超期候选                               | 全表扫 / 整索引扫 → `range`                              |
 | `repair_activities(deleted_at, activity_at, created_at)` | 活动管理端列表（时间倒序）                                | `ref + Using filesort` → `ref` 无 filesort               |
 | `tool_sites(deleted_at, is_active, sort_order, name)`    | 工具站点列表（过滤 + 排序）                               | `ALL + Using where; Using filesort` → `ref`              |
 
 这些表当前都很小，索引用于「增长后」的列表与保留清理；新索引增加写放大，
-收益以 EXPLAIN 为准，不再为其它列追加索引。
+收益以 EXPLAIN 为准，不再为其它列追加索引。历史迁移中的 `notifications(read_at)` / `(deleted_at)`
+索引已随 `notifications` 表删除而移除。
 
 ## 邮箱协助与临时豁免（任务 4）
 
@@ -338,9 +339,9 @@ repair_activities 1000 / login_throttles 800 / notifications 1200）：
 
 ## 评论退役与历史兼容（issue #198）
 
-评论 / 回复 / 提及及后台管理已下线；站内通知与收藏功能也已下线，不再提供通知查询 / 已读 / 删除或收藏读写入口。历史 `notifications` 表在阶段一暂保留，阶段二归档后删除；历史评论行继续保留。
+评论 / 回复 / 提及及后台管理已下线；站内通知与收藏功能也已下线，不再提供通知查询 / 已读 / 删除或收藏读写入口。`notifications`、`repair_favorites` 表及 `is_difficult`、`is_typical` 列已归档后删除；历史软删除 `DRAFT` 行已清理；`repair_comments` / `comment_mentions` 历史兼容表继续保留。
 
-阶段一不修改 Schema / Migration，不清理历史数据。`repair_comments`、`comment_mentions` 及 RESTRICT 关联继续存在；旧评论 API 仍只返回认证 / 同源 / 404 信封。历史评论审计照常可读。生产历史软删除 `DRAFT` 行在阶段二归档后统一清理。
+`repair_comments`、`comment_mentions` 及 RESTRICT 关联继续存在；旧评论 API 仍只返回认证 / 同源 / 404 信封。历史评论审计照常可读。
 
 ---
 

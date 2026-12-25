@@ -135,3 +135,38 @@ test("issue #335 Migration 建立 no-show 事件与客户封锁表，并加报�
   assert.match(sql, /repair_activity_regs_phone_status_idx/);
   assert.match(sql, /DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci ENGINE=InnoDB/g);
 });
+
+test("阶段二 Migration 删除已下线的社区表、维修标记列并清理历史软删除草稿", async () => {
+  const tables = await readFile(
+    new URL(
+      "../../prisma/migrations/20261225050000_drop_community_tables/migration.sql",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  assert.match(tables, /DROP TABLE IF EXISTS `repair_favorites`/);
+  assert.match(tables, /DROP TABLE IF EXISTS `notifications`/);
+  const flags = await readFile(
+    new URL(
+      "../../prisma/migrations/20261225050100_drop_repair_flags/migration.sql",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  assert.match(flags, /DROP INDEX `repair_records_difficult_status_idx`/);
+  assert.match(flags, /DROP INDEX `repair_records_typical_status_idx`/);
+  assert.match(flags, /DROP COLUMN `is_difficult`, DROP COLUMN `is_typical`/);
+  const purge = await readFile(
+    new URL(
+      "../../prisma/migrations/20261225050200_purge_legacy_deleted_drafts/migration.sql",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  assert.match(purge, /DELETE FROM `repair_timeline_events`/);
+  assert.match(purge, /DELETE FROM `repair_record_participants`/);
+  assert.match(
+    purge,
+    /DELETE FROM `repair_records` WHERE `status` = 'DRAFT' AND `deleted_at` IS NOT NULL/,
+  );
+});

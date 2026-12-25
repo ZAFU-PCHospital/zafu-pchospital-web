@@ -10,40 +10,40 @@ datasource db {
 }
 
 model User {
-  id                 String                  @id @db.Char(36)
-  status             String                  @db.VarChar(32)
-  displayName        String?                 @map("display_name") @db.VarChar(80)
-  createdAt          DateTime                @map("created_at") @db.DateTime(3)
-  updatedAt          DateTime                @updatedAt @map("updated_at") @db.DateTime(3)
-  deletedAt          DateTime?               @map("deleted_at") @db.DateTime(3)
-  identities         UserIdentity[]
-  passwordCredential PasswordCredential?
-  roles              UserRole[]              @relation("UserRoles")
-  rolesGranted       UserRole[]              @relation("GrantedBy")
-  memberProfile      MemberProfile?
-  reviews            JoinApplicationReview[]
-  inviteCodesCreated InviteCode[]
-  redemptions        InviteCodeRedemption[]
-  provisions         AccountProvision[]
-  auditLogs          AuditLog[]
-  authSessions       AuthSession[]
-  repairReviews      RepairReview[]
-  repairPhotos       RepairPhoto[]           @relation("RepairPhotoUploader")
-  repairTimeline     RepairTimelineEvent[]
-  repairCategories   RepairCategory[]        @relation("RepairCategoryCreator")
-  toolCategoriesCreated ToolCategory[]      @relation("ToolCategoryCreator")
-  toolSitesCreated   ToolSite[]              @relation("ToolSiteCreator")
-  publicSettings     PublicContentSetting[]  @relation("PublicContentSettingUpdater")
-  repairActivities   RepairActivity[]        @relation("RepairActivityCreator")
-  noShowEventsExcused RepairActivityNoShowEvent[] @relation("RepairActivityNoShowExcusedBy")
-  customerBlocksCreated RepairActivityCustomerBlock[] @relation("RepairActivityCustomerBlockCreatedBy")
-  customerBlocksLifted RepairActivityCustomerBlock[] @relation("RepairActivityCustomerBlockLiftedBy")
-  emailAssistances EmailAssistance[] @relation("EmailAssistanceTarget")
-  emailAssistancesCreated EmailAssistance[] @relation("EmailAssistanceCreator")
-  emailExemptions EmailExemption[] @relation("EmailExemptionTarget")
-  emailExemptionsCreated EmailExemption[] @relation("EmailExemptionCreator")
-  emailExemptionsRevoked EmailExemption[] @relation("EmailExemptionRevoker")
-  emailChallenges    EmailChallenge[]
+  id                          String                        @id @db.Char(36)
+  status                      String                        @db.VarChar(32)
+  displayName                 String?                       @map("display_name") @db.VarChar(80)
+  createdAt                   DateTime                      @map("created_at") @db.DateTime(3)
+  updatedAt                   DateTime                      @updatedAt @map("updated_at") @db.DateTime(3)
+  deletedAt                   DateTime?                     @map("deleted_at") @db.DateTime(3)
+  identities                  UserIdentity[]
+  passwordCredential          PasswordCredential?
+  roles                       UserRole[]                    @relation("UserRoles")
+  rolesGranted                UserRole[]                    @relation("GrantedBy")
+  memberProfile               MemberProfile?
+  reviews                     JoinApplicationReview[]
+  inviteCodesCreated          InviteCode[]
+  redemptions                 InviteCodeRedemption[]
+  provisions                  AccountProvision[]
+  auditLogs                   AuditLog[]
+  authSessions                AuthSession[]
+  repairReviews               RepairReview[]
+  repairPhotos                RepairPhoto[]                 @relation("RepairPhotoUploader")
+  repairTimeline              RepairTimelineEvent[]
+  repairCategories            RepairCategory[]              @relation("RepairCategoryCreator")
+  toolCategoriesCreated       ToolCategory[]                @relation("ToolCategoryCreator")
+  toolSitesCreated            ToolSite[]                    @relation("ToolSiteCreator")
+  publicSettings              PublicContentSetting[]        @relation("PublicContentSettingUpdater")
+  repairActivities            RepairActivity[]              @relation("RepairActivityCreator")
+  noShowEventsExcused         RepairActivityNoShowEvent[]   @relation("RepairActivityNoShowExcusedBy")
+  customerBlocksCreated       RepairActivityCustomerBlock[] @relation("RepairActivityCustomerBlockCreatedBy")
+  customerBlocksLifted        RepairActivityCustomerBlock[] @relation("RepairActivityCustomerBlockLiftedBy")
+  emailAssistances            EmailAssistance[]             @relation("EmailAssistanceTarget")
+  emailAssistancesCreated     EmailAssistance[]             @relation("EmailAssistanceCreator")
+  emailExemptions             EmailExemption[]              @relation("EmailExemptionTarget")
+  emailExemptionsCreated      EmailExemption[]              @relation("EmailExemptionCreator")
+  emailExemptionsRevoked      EmailExemption[]              @relation("EmailExemptionRevoker")
+  emailChallenges             EmailChallenge[]
   passwordResetAuthorizations PasswordResetAuthorization[]
 
   accountNotifications AccountNotification[]
@@ -83,22 +83,22 @@ model LoginThrottle {
 }
 
 model UserIdentity {
-  id                   String    @id @db.Char(36)
-  userId               String    @map("user_id") @db.Char(36)
-  type                 String    @db.VarChar(32)
-  identifierNormalized String    @map("identifier_normalized") @db.VarChar(191)
-  verifiedAt           DateTime? @map("verified_at") @db.DateTime(3)
+  id                          String                       @id @db.Char(36)
+  userId                      String                       @map("user_id") @db.Char(36)
+  type                        String                       @db.VarChar(32)
+  identifierNormalized        String                       @map("identifier_normalized") @db.VarChar(191)
+  verifiedAt                  DateTime?                    @map("verified_at") @db.DateTime(3)
   /// 有效邮箱唯一键（issue #146）：仅 `type = EMAIL` 且生效（未软删除）的行填
   /// `email:{userId}`，其它类型与全部历史行保持 NULL；撤销时清空。
   /// 与 `(type, identifier_normalized)` 全局唯一一起构成两条不变量：
   /// 一名用户至多一个有效邮箱、一个规范化邮箱全局只归属一个用户。
   /// 数据库 CHECK 约束保证非 EMAIL 行不得携带该键。
-  activeEmailKey       String?   @unique(map: "user_identities_active_email_uq") @map("active_email_key") @db.VarChar(80)
-  createdAt            DateTime  @map("created_at") @db.DateTime(3)
-  updatedAt            DateTime  @updatedAt @map("updated_at") @db.DateTime(3)
-  deletedAt            DateTime? @map("deleted_at") @db.DateTime(3)
-  user                 User      @relation(fields: [userId], references: [id], onDelete: Restrict)
-  emailChallenges      EmailChallenge[] @relation("EmailChallengeIdentity")
+  activeEmailKey              String?                      @unique(map: "user_identities_active_email_uq") @map("active_email_key") @db.VarChar(80)
+  createdAt                   DateTime                     @map("created_at") @db.DateTime(3)
+  updatedAt                   DateTime                     @updatedAt @map("updated_at") @db.DateTime(3)
+  deletedAt                   DateTime?                    @map("deleted_at") @db.DateTime(3)
+  user                        User                         @relation(fields: [userId], references: [id], onDelete: Restrict)
+  emailChallenges             EmailChallenge[]             @relation("EmailChallengeIdentity")
   passwordResetAuthorizations PasswordResetAuthorization[] @relation("PasswordResetAuthorizationIdentity")
 
   @@unique([type, identifierNormalized], map: "user_identities_type_identifier_uq")
@@ -107,16 +107,16 @@ model UserIdentity {
 }
 
 model PasswordCredential {
-  userId               String    @id @map("user_id") @db.Char(36)
-  passwordHash         String    @map("password_hash") @db.VarChar(255)
-  mustChangePassword   Boolean   @default(true) @map("must_change_password")
-  passwordChangedAt    DateTime? @map("password_changed_at") @db.DateTime(3)
-  temporaryExpiresAt   DateTime? @map("temporary_expires_at") @db.DateTime(3)
-  temporaryConsumedAt  DateTime? @map("temporary_consumed_at") @db.DateTime(3)
-  credentialVersion    Int       @default(0) @map("credential_version")
-  createdAt            DateTime  @map("created_at") @db.DateTime(3)
-  updatedAt            DateTime  @updatedAt @map("updated_at") @db.DateTime(3)
-  user                 User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  userId              String    @id @map("user_id") @db.Char(36)
+  passwordHash        String    @map("password_hash") @db.VarChar(255)
+  mustChangePassword  Boolean   @default(true) @map("must_change_password")
+  passwordChangedAt   DateTime? @map("password_changed_at") @db.DateTime(3)
+  temporaryExpiresAt  DateTime? @map("temporary_expires_at") @db.DateTime(3)
+  temporaryConsumedAt DateTime? @map("temporary_consumed_at") @db.DateTime(3)
+  credentialVersion   Int       @default(0) @map("credential_version")
+  createdAt           DateTime  @map("created_at") @db.DateTime(3)
+  updatedAt           DateTime  @updatedAt @map("updated_at") @db.DateTime(3)
+  user                User      @relation(fields: [userId], references: [id], onDelete: Restrict)
 
   @@map("password_credentials")
 }
@@ -151,33 +151,30 @@ model UserRole {
 }
 
 model MemberProfile {
-  id            String                 @id @db.Char(36)
-  userId        String                 @unique(map: "member_profiles_user_uq") @map("user_id") @db.Char(36)
-  realName      String                 @map("real_name") @db.VarChar(64)
-  department    String                 @default("REPAIR") @db.VarChar(32)
-  studentId     String?                @map("student_id") @db.VarChar(32)
-  className     String?                @map("class_name") @db.VarChar(80)
-  nickname      String?                @db.VarChar(64)
-  avatarUrl     String?                @map("avatar_url") @db.VarChar(500)
-  status        String                 @db.VarChar(32)
-  version       Int                    @default(1) @db.Int
-  sortOrder     Int                    @default(0) @map("sort_order") @db.Int
-  joinedAt      DateTime               @map("joined_at") @db.DateTime(3)
-  createdAt     DateTime               @map("created_at") @db.DateTime(3)
-  updatedAt     DateTime               @updatedAt @map("updated_at") @db.DateTime(3)
-  deletedAt     DateTime?              @map("deleted_at") @db.DateTime(3)
-  user          User                   @relation(fields: [userId], references: [id], onDelete: Restrict)
-  redemptions   InviteCodeRedemption[]
-  provisions    AccountProvision[]
-  repairRecords     RepairRecord[]
+  id                   String                       @id @db.Char(36)
+  userId               String                       @unique(map: "member_profiles_user_uq") @map("user_id") @db.Char(36)
+  realName             String                       @map("real_name") @db.VarChar(64)
+  department           String                       @default("REPAIR") @db.VarChar(32)
+  studentId            String?                      @map("student_id") @db.VarChar(32)
+  className            String?                      @map("class_name") @db.VarChar(80)
+  nickname             String?                      @db.VarChar(64)
+  avatarUrl            String?                      @map("avatar_url") @db.VarChar(500)
+  status               String                       @db.VarChar(32)
+  version              Int                          @default(1) @db.Int
+  sortOrder            Int                          @default(0) @map("sort_order") @db.Int
+  joinedAt             DateTime                     @map("joined_at") @db.DateTime(3)
+  createdAt            DateTime                     @map("created_at") @db.DateTime(3)
+  updatedAt            DateTime                     @updatedAt @map("updated_at") @db.DateTime(3)
+  deletedAt            DateTime?                    @map("deleted_at") @db.DateTime(3)
+  user                 User                         @relation(fields: [userId], references: [id], onDelete: Restrict)
+  redemptions          InviteCodeRedemption[]
+  provisions           AccountProvision[]
+  repairRecords        RepairRecord[]
   repairParticipations RepairRecordParticipant[]
-  repairComments    RepairComment[]
-  commentMentions   CommentMention[]
-  repairFavorites   RepairFavorite[]
-  notificationsIn   Notification[]   @relation("NotificationRecipient")
-  notificationsOut  Notification[]   @relation("NotificationActor")
-  activityAttendances RepairActivityAttendance[]
-  activityServedRegs  RepairActivityRegistration[] @relation("RepairActivityServedBy")
+  repairComments       RepairComment[]
+  commentMentions      CommentMention[]
+  activityAttendances  RepairActivityAttendance[]
+  activityServedRegs   RepairActivityRegistration[] @relation("RepairActivityServedBy")
 
   @@index([status, deletedAt], map: "member_profiles_status_deleted_idx")
   @@index([department], map: "member_profiles_department_idx")
@@ -340,46 +337,40 @@ model RepairCategory {
 }
 
 model RepairRecord {
-  id               String                @id @db.Char(36)
-  memberProfileId  String                @map("member_profile_id") @db.Char(36)
-  repairDate       DateTime?             @map("repair_date") @db.Date
-  durationMinutes  Int?                  @map("duration_minutes")
-  categoryId       String?               @map("category_id") @db.Char(36)
+  id                   String                      @id @db.Char(36)
+  memberProfileId      String                      @map("member_profile_id") @db.Char(36)
+  repairDate           DateTime?                   @map("repair_date") @db.Date
+  durationMinutes      Int?                        @map("duration_minutes")
+  categoryId           String?                     @map("category_id") @db.Char(36)
   /// 机型（issue #68）：活动报名时的选填字段，接待落单时带进记录；手工建单一般为空。
-  deviceModel      String?               @map("device_model") @db.VarChar(60)
+  deviceModel          String?                     @map("device_model") @db.VarChar(60)
   /// 机主（客户）姓名/电话：接待落单自动带自报名；手工建单由成员填写；旧数据为 NULL。
-  ownerName        String?               @map("owner_name") @db.VarChar(40)
-  ownerPhone       String?               @map("owner_phone") @db.VarChar(11)
-  content          String?               @db.Text
-  result           String?               @db.VarChar(32)
-  remark           String?               @db.VarChar(2000)
-  status           String                @db.VarChar(32)
-  isDifficult      Boolean               @default(false) @map("is_difficult")
-  isTypical        Boolean               @default(false) @map("is_typical")
-  version          Int                   @default(1)
-  createRequestKey String                @unique(map: "repair_records_create_request_uq") @map("create_request_key") @db.VarChar(128)
-  submittedAt      DateTime?             @map("submitted_at") @db.DateTime(3)
-  reviewedAt       DateTime?             @map("reviewed_at") @db.DateTime(3)
-  createdAt        DateTime              @map("created_at") @db.DateTime(3)
-  updatedAt        DateTime              @updatedAt @map("updated_at") @db.DateTime(3)
-  deletedAt        DateTime?             @map("deleted_at") @db.DateTime(3)
-  memberProfile    MemberProfile         @relation(fields: [memberProfileId], references: [id], onDelete: Restrict)
-  category         RepairCategory?       @relation(fields: [categoryId], references: [id], onDelete: Restrict)
-  photos           RepairPhoto[]
-  participants     RepairRecordParticipant[]
-  reviews          RepairReview[]
-  timeline         RepairTimelineEvent[]
-  comments         RepairComment[]
-  favorites        RepairFavorite[]
-  notifications    Notification[]
+  ownerName            String?                     @map("owner_name") @db.VarChar(40)
+  ownerPhone           String?                     @map("owner_phone") @db.VarChar(11)
+  content              String?                     @db.Text
+  result               String?                     @db.VarChar(32)
+  remark               String?                     @db.VarChar(2000)
+  status               String                      @db.VarChar(32)
+  version              Int                         @default(1)
+  createRequestKey     String                      @unique(map: "repair_records_create_request_uq") @map("create_request_key") @db.VarChar(128)
+  submittedAt          DateTime?                   @map("submitted_at") @db.DateTime(3)
+  reviewedAt           DateTime?                   @map("reviewed_at") @db.DateTime(3)
+  createdAt            DateTime                    @map("created_at") @db.DateTime(3)
+  updatedAt            DateTime                    @updatedAt @map("updated_at") @db.DateTime(3)
+  deletedAt            DateTime?                   @map("deleted_at") @db.DateTime(3)
+  memberProfile        MemberProfile               @relation(fields: [memberProfileId], references: [id], onDelete: Restrict)
+  category             RepairCategory?             @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  photos               RepairPhoto[]
+  participants         RepairRecordParticipant[]
+  reviews              RepairReview[]
+  timeline             RepairTimelineEvent[]
+  comments             RepairComment[]
   activityRegistration RepairActivityRegistration?
 
   @@index([memberProfileId, status, repairDate], map: "repair_records_member_status_date_idx")
   @@index([status, submittedAt], map: "repair_records_status_submitted_idx")
   @@index([categoryId, status, repairDate], map: "repair_records_category_status_date_idx")
   @@index([repairDate], map: "repair_records_date_idx")
-  @@index([isDifficult, status], map: "repair_records_difficult_status_idx")
-  @@index([isTypical, status], map: "repair_records_typical_status_idx")
   @@map("repair_records")
 }
 
@@ -503,7 +494,6 @@ model RepairComment {
   parent                RepairComment?   @relation("CommentReplies", fields: [parentCommentId], references: [id], onDelete: Restrict)
   replies               RepairComment[]  @relation("CommentReplies")
   mentions              CommentMention[]
-  notifications         Notification[]
 
   @@index([repairRecordId, createdAt], map: "repair_comments_record_created_idx")
   @@index([authorMemberProfileId, createdAt], map: "repair_comments_author_created_idx")
@@ -523,50 +513,6 @@ model CommentMention {
   @@unique([commentId, mentionedMemberProfileId], map: "comment_mentions_comment_member_uq")
   @@index([mentionedMemberProfileId], map: "comment_mentions_member_idx")
   @@map("comment_mentions")
-}
-
-/// M4 维修记录收藏。唯一键 (memberProfileId, repairRecordId)；取消走软删除，再次收藏恢复同一行。
-model RepairFavorite {
-  id              String        @id @db.Char(36)
-  memberProfileId String        @map("member_profile_id") @db.Char(36)
-  repairRecordId  String        @map("repair_record_id") @db.Char(36)
-  createdAt       DateTime      @map("created_at") @db.DateTime(3)
-  updatedAt       DateTime      @updatedAt @map("updated_at") @db.DateTime(3)
-  deletedAt       DateTime?     @map("deleted_at") @db.DateTime(3)
-  memberProfile   MemberProfile @relation(fields: [memberProfileId], references: [id], onDelete: Restrict)
-  record          RepairRecord  @relation(fields: [repairRecordId], references: [id], onDelete: Restrict)
-
-  @@unique([memberProfileId, repairRecordId], map: "repair_favorites_member_record_uq")
-  @@index([memberProfileId, deletedAt, createdAt], map: "repair_favorites_member_deleted_created_idx")
-  @@index([repairRecordId, deletedAt], map: "repair_favorites_record_deleted_idx")
-  @@map("repair_favorites")
-}
-
-/// M4 成员通知。只发给有效成员档案；删除走软删除，未读/已读状态保留。
-model Notification {
-  id                       String         @id @db.Char(36)
-  recipientMemberProfileId String         @map("recipient_member_profile_id") @db.Char(36)
-  type                     String         @db.VarChar(32)
-  status                   String         @db.VarChar(16)
-  repairRecordId           String?        @map("repair_record_id") @db.Char(36)
-  commentId                String?        @map("comment_id") @db.Char(36)
-  actorMemberProfileId     String?        @map("actor_member_profile_id") @db.Char(36)
-  readAt                   DateTime?      @map("read_at") @db.DateTime(3)
-  createdAt                DateTime       @map("created_at") @db.DateTime(3)
-  updatedAt                DateTime       @updatedAt @map("updated_at") @db.DateTime(3)
-  deletedAt                DateTime?      @map("deleted_at") @db.DateTime(3)
-  recipient                MemberProfile  @relation("NotificationRecipient", fields: [recipientMemberProfileId], references: [id], onDelete: Restrict)
-  actor                    MemberProfile? @relation("NotificationActor", fields: [actorMemberProfileId], references: [id], onDelete: Restrict)
-  record                   RepairRecord?  @relation(fields: [repairRecordId], references: [id], onDelete: Restrict)
-  comment                  RepairComment? @relation(fields: [commentId], references: [id], onDelete: Restrict)
-
-  @@index([recipientMemberProfileId, status, createdAt], map: "notifications_recipient_status_created_idx")
-  @@index([recipientMemberProfileId, deletedAt, createdAt], map: "notifications_recipient_deleted_created_idx")
-  @@index([repairRecordId], map: "notifications_record_idx")
-  @@index([commentId], map: "notifications_comment_idx")
-  @@index([readAt], map: "notifications_read_idx")
-  @@index([deletedAt], map: "notifications_deleted_idx")
-  @@map("notifications")
 }
 
 /// M6 批次 2：公开内容与展示策略（需求 §31 / §32 / §74）。
@@ -592,20 +538,20 @@ model PublicContentSetting {
 
 /// 维修活动（公开报名 / 成员接待）。派生状态不落库，按 UTC now 计算。
 model RepairActivity {
-  id             String                        @id @db.Char(36)
-  version        Int                           @default(1)
-  title          String                        @db.VarChar(120)
-  location       String?                       @db.VarChar(120)
-  activityAt     DateTime                      @map("activity_at") @db.DateTime(3)
-  endsAt         DateTime?                     @map("ends_at") @db.DateTime(3)
+  id             String                       @id @db.Char(36)
+  version        Int                          @default(1)
+  title          String                       @db.VarChar(120)
+  location       String?                      @db.VarChar(120)
+  activityAt     DateTime                     @map("activity_at") @db.DateTime(3)
+  endsAt         DateTime?                    @map("ends_at") @db.DateTime(3)
   capacity       Int
-  signupOpensAt  DateTime                      @map("signup_opens_at") @db.DateTime(3)
-  signupClosesAt DateTime                      @map("signup_closes_at") @db.DateTime(3)
-  createdBy      String?                       @map("created_by") @db.Char(36)
-  createdAt      DateTime                      @map("created_at") @db.DateTime(3)
-  updatedAt      DateTime                      @updatedAt @map("updated_at") @db.DateTime(3)
-  deletedAt      DateTime?                     @map("deleted_at") @db.DateTime(3)
-  creator        User?                         @relation("RepairActivityCreator", fields: [createdBy], references: [id], onDelete: Restrict)
+  signupOpensAt  DateTime                     @map("signup_opens_at") @db.DateTime(3)
+  signupClosesAt DateTime                     @map("signup_closes_at") @db.DateTime(3)
+  createdBy      String?                      @map("created_by") @db.Char(36)
+  createdAt      DateTime                     @map("created_at") @db.DateTime(3)
+  updatedAt      DateTime                     @updatedAt @map("updated_at") @db.DateTime(3)
+  deletedAt      DateTime?                    @map("deleted_at") @db.DateTime(3)
+  creator        User?                        @relation("RepairActivityCreator", fields: [createdBy], references: [id], onDelete: Restrict)
   registrations  RepairActivityRegistration[]
   attendances    RepairActivityAttendance[]
   noShowEvents   RepairActivityNoShowEvent[]
@@ -618,30 +564,30 @@ model RepairActivity {
 
 /// 客户报名。同活动同手机号仅一条有效报名（应用层 + 事务内查重）。
 model RepairActivityRegistration {
-  id                      String         @id @db.Char(36)
-  activityId              String         @map("activity_id") @db.Char(36)
-  name                    String         @db.VarChar(40)
-  phone                   String         @db.VarChar(11)
-  phoneLast4              String         @map("phone_last4") @db.VarChar(4)
-  issueType               String         @map("issue_type") @db.VarChar(32)
+  id                      String                     @id @db.Char(36)
+  activityId              String                     @map("activity_id") @db.Char(36)
+  name                    String                     @db.VarChar(40)
+  phone                   String                     @db.VarChar(11)
+  phoneLast4              String                     @map("phone_last4") @db.VarChar(4)
+  issueType               String                     @map("issue_type") @db.VarChar(32)
   /// 机型（issue #68）：选填，接待落单时带进维修记录。
-  deviceModel             String?        @map("device_model") @db.VarChar(60)
-  status                  String         @db.VarChar(32)
+  deviceModel             String?                    @map("device_model") @db.VarChar(60)
+  status                  String                     @db.VarChar(32)
   /// 报名时同意的免责声明版本与时间（issue #62 前端3）。历史报名没有签署动作，因此可空。
-  consentVersion          String?        @map("consent_version") @db.VarChar(16)
-  consentAcceptedAt       DateTime?      @map("consent_accepted_at") @db.DateTime(3)
-  checkedInAt             DateTime?      @map("checked_in_at") @db.DateTime(3)
+  consentVersion          String?                    @map("consent_version") @db.VarChar(16)
+  consentAcceptedAt       DateTime?                  @map("consent_accepted_at") @db.DateTime(3)
+  checkedInAt             DateTime?                  @map("checked_in_at") @db.DateTime(3)
   /// 批量签到按提交顺序分配的本场入队序号（issue #358）；历史行与未签到行为空。
-  checkInOrder            Int?           @map("check_in_order")
-  servedAt                DateTime?      @map("served_at") @db.DateTime(3)
-  servedByMemberProfileId String?        @map("served_by_member_profile_id") @db.Char(36)
-  repairRecordId          String?        @unique(map: "repair_activity_regs_repair_record_uq") @map("repair_record_id") @db.Char(36)
-  createdAt               DateTime       @map("created_at") @db.DateTime(3)
-  updatedAt               DateTime       @updatedAt @map("updated_at") @db.DateTime(3)
-  deletedAt               DateTime?      @map("deleted_at") @db.DateTime(3)
-  activity                RepairActivity @relation(fields: [activityId], references: [id], onDelete: Restrict)
-  servedBy                MemberProfile? @relation("RepairActivityServedBy", fields: [servedByMemberProfileId], references: [id], onDelete: Restrict)
-  repairRecord            RepairRecord?  @relation(fields: [repairRecordId], references: [id], onDelete: Restrict)
+  checkInOrder            Int?                       @map("check_in_order")
+  servedAt                DateTime?                  @map("served_at") @db.DateTime(3)
+  servedByMemberProfileId String?                    @map("served_by_member_profile_id") @db.Char(36)
+  repairRecordId          String?                    @unique(map: "repair_activity_regs_repair_record_uq") @map("repair_record_id") @db.Char(36)
+  createdAt               DateTime                   @map("created_at") @db.DateTime(3)
+  updatedAt               DateTime                   @updatedAt @map("updated_at") @db.DateTime(3)
+  deletedAt               DateTime?                  @map("deleted_at") @db.DateTime(3)
+  activity                RepairActivity             @relation(fields: [activityId], references: [id], onDelete: Restrict)
+  servedBy                MemberProfile?             @relation("RepairActivityServedBy", fields: [servedByMemberProfileId], references: [id], onDelete: Restrict)
+  repairRecord            RepairRecord?              @relation(fields: [repairRecordId], references: [id], onDelete: Restrict)
   noShowEvent             RepairActivityNoShowEvent?
 
   @@index([activityId, phone], map: "repair_activity_regs_activity_phone_idx")
@@ -669,28 +615,28 @@ model RepairActivityAttendance {
 /// 只有活动上海自然日结束、报名仍为 REGISTERED（未签到）时才生成；
 /// 管理员的豁免只改事件状态，不删除历史。
 model RepairActivityNoShowEvent {
-  id               String   @id @db.Char(36)
-  registrationId   String   @unique(map: "repair_activity_no_show_events_registration_uq") @map("registration_id") @db.Char(36)
-  activityId       String   @map("activity_id") @db.Char(36)
-  name             String   @db.VarChar(40)
-  nameNormalized   String   @map("name_normalized") @db.VarChar(80)
-  phone            String   @db.VarChar(11)
-  phoneLast4       String   @map("phone_last4") @db.VarChar(4)
+  id              String    @id @db.Char(36)
+  registrationId  String    @unique(map: "repair_activity_no_show_events_registration_uq") @map("registration_id") @db.Char(36)
+  activityId      String    @map("activity_id") @db.Char(36)
+  name            String    @db.VarChar(40)
+  nameNormalized  String    @map("name_normalized") @db.VarChar(80)
+  phone           String    @db.VarChar(11)
+  phoneLast4      String    @map("phone_last4") @db.VarChar(4)
   /// CANDIDATE / CONFIRMED / EXCUSED；当前自动检测直接写 CONFIRMED，保留 CANDIDATE 供人工复核扩展。
-  state            String   @db.VarChar(16)
+  state           String    @db.VarChar(16)
   /// AUTO / HISTORICAL / MANUAL
-  source           String   @db.VarChar(16)
-  detectedAt       DateTime @map("detected_at") @db.DateTime(3)
-  confirmedAt      DateTime? @map("confirmed_at") @db.DateTime(3)
-  excusedAt        DateTime? @map("excused_at") @db.DateTime(3)
-  excusedByUserId  String?  @map("excused_by_user_id") @db.Char(36)
-  note             String?  @db.VarChar(500)
-  createdAt        DateTime @map("created_at") @db.DateTime(3)
-  updatedAt        DateTime @updatedAt @map("updated_at") @db.DateTime(3)
+  source          String    @db.VarChar(16)
+  detectedAt      DateTime  @map("detected_at") @db.DateTime(3)
+  confirmedAt     DateTime? @map("confirmed_at") @db.DateTime(3)
+  excusedAt       DateTime? @map("excused_at") @db.DateTime(3)
+  excusedByUserId String?   @map("excused_by_user_id") @db.Char(36)
+  note            String?   @db.VarChar(500)
+  createdAt       DateTime  @map("created_at") @db.DateTime(3)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.DateTime(3)
 
   registration RepairActivityRegistration @relation(fields: [registrationId], references: [id], onDelete: Restrict)
-  activity     RepairActivity              @relation(fields: [activityId], references: [id], onDelete: Restrict)
-  excusedBy    User?                       @relation("RepairActivityNoShowExcusedBy", fields: [excusedByUserId], references: [id], onDelete: Restrict)
+  activity     RepairActivity             @relation(fields: [activityId], references: [id], onDelete: Restrict)
+  excusedBy    User?                      @relation("RepairActivityNoShowExcusedBy", fields: [excusedByUserId], references: [id], onDelete: Restrict)
 
   @@index([nameNormalized, phone, state], map: "repair_activity_no_show_customer_state_idx")
   @@index([activityId, state], map: "repair_activity_no_show_activity_state_idx")
@@ -700,22 +646,22 @@ model RepairActivityNoShowEvent {
 /// 客户封锁（issue #335）：按规范化姓名+手机号唯一，不关联成员/用户身份。
 /// 自动封锁封到本学年结束；管理员可人工加入、解除或豁免事件，全部写审计。
 model RepairActivityCustomerBlock {
-  id                 String    @id @db.Char(36)
-  name               String    @db.VarChar(40)
-  nameNormalized     String    @map("name_normalized") @db.VarChar(80)
-  phone              String    @db.VarChar(11)
-  phoneLast4         String    @map("phone_last4") @db.VarChar(4)
-  reason             String    @db.VarChar(500)
+  id              String    @id @db.Char(36)
+  name            String    @db.VarChar(40)
+  nameNormalized  String    @map("name_normalized") @db.VarChar(80)
+  phone           String    @db.VarChar(11)
+  phoneLast4      String    @map("phone_last4") @db.VarChar(4)
+  reason          String    @db.VarChar(500)
   /// AUTO / MANUAL
-  source             String    @db.VarChar(16)
+  source          String    @db.VarChar(16)
   /// 本学年结束时刻（Asia/Shanghai 次年 9/1 00:00 对应的 UTC）。
-  blockedUntil       DateTime  @map("blocked_until") @db.DateTime(3)
-  liftedAt           DateTime? @map("lifted_at") @db.DateTime(3)
-  liftedByUserId     String?   @map("lifted_by_user_id") @db.Char(36)
-  liftedReason       String?   @map("lifted_reason") @db.VarChar(500)
-  createdByUserId    String?   @map("created_by_user_id") @db.Char(36)
-  createdAt          DateTime  @map("created_at") @db.DateTime(3)
-  updatedAt          DateTime  @updatedAt @map("updated_at") @db.DateTime(3)
+  blockedUntil    DateTime  @map("blocked_until") @db.DateTime(3)
+  liftedAt        DateTime? @map("lifted_at") @db.DateTime(3)
+  liftedByUserId  String?   @map("lifted_by_user_id") @db.Char(36)
+  liftedReason    String?   @map("lifted_reason") @db.VarChar(500)
+  createdByUserId String?   @map("created_by_user_id") @db.Char(36)
+  createdAt       DateTime  @map("created_at") @db.DateTime(3)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.DateTime(3)
 
   createdBy User? @relation("RepairActivityCustomerBlockCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
   liftedBy  User? @relation("RepairActivityCustomerBlockLiftedBy", fields: [liftedByUserId], references: [id], onDelete: Restrict)
@@ -734,25 +680,25 @@ model RepairActivityCustomerBlock {
 /// 同一（用户, 用途）的新签发替代时 → `INVALIDATED`。过期由 `expires_at` 派生，
 /// 不落存储态；`PENDING` 过期行不可验证、由清理收走，不恢复发送。
 model EmailChallenge {
-  id                    String    @id @db.Char(36)
-  userId                String    @map("user_id") @db.Char(36)
-  purpose               String    @db.VarChar(32)
+  id                    String        @id @db.Char(36)
+  userId                String        @map("user_id") @db.Char(36)
+  purpose               String        @db.VarChar(32)
   /// 发信目标（规范化邮箱）。待验证的新邮箱只存在于挑战行，不冒充已绑定身份。
-  targetEmailNormalized String    @map("target_email_normalized") @db.VarChar(191)
+  targetEmailNormalized String        @map("target_email_normalized") @db.VarChar(191)
   /// 目标为「当前有效邮箱」的用途（CHANGE_OLD / PASSWORD_RESET）在签发时快照身份 ID，
   /// 兑换重置授权时复核仍是同一身份；绑定 / 换新邮箱为 NULL。
-  emailIdentityId       String?   @map("email_identity_id") @db.Char(36)
+  emailIdentityId       String?       @map("email_identity_id") @db.Char(36)
   /// PASSWORD_RESET 在签发时快照的凭据代次：管理员重置推进代次后，
   /// 旧验证码不得再兑换成新一代授权。其它用途为 NULL。
-  credentialVersion     Int?      @map("credential_version")
-  codeDigest            Bytes     @map("code_digest") @db.Binary(32)
-  status                String    @db.VarChar(32)
-  expiresAt             DateTime  @map("expires_at") @db.DateTime(3)
+  credentialVersion     Int?          @map("credential_version")
+  codeDigest            Bytes         @map("code_digest") @db.Binary(32)
+  status                String        @db.VarChar(32)
+  expiresAt             DateTime      @map("expires_at") @db.DateTime(3)
   /// 终结时刻（CONSUMED / INVALIDATED）；清理按 finished_at 判保留期。
-  finishedAt            DateTime? @map("finished_at") @db.DateTime(3)
-  createdAt             DateTime  @map("created_at") @db.DateTime(3)
-  updatedAt             DateTime  @updatedAt @map("updated_at") @db.DateTime(3)
-  user                  User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  finishedAt            DateTime?     @map("finished_at") @db.DateTime(3)
+  createdAt             DateTime      @map("created_at") @db.DateTime(3)
+  updatedAt             DateTime      @updatedAt @map("updated_at") @db.DateTime(3)
+  user                  User          @relation(fields: [userId], references: [id], onDelete: Restrict)
   emailIdentity         UserIdentity? @relation("EmailChallengeIdentity", fields: [emailIdentityId], references: [id], onDelete: Restrict)
 
   @@index([userId, purpose, status], map: "email_challenges_user_purpose_status_idx")
@@ -782,18 +728,18 @@ model EmailSecurityCounter {
 /// 签发时保存账号与邮件身份资格快照（用户 / 身份 / 规范化邮箱 / 凭据代次 / 期限），
 /// 兑换授权时逐项复核 —— 管理员重置推进代次后，旧授权自动失效。
 model PasswordResetAuthorization {
-  id                String    @id @db.Char(36)
-  userId            String    @map("user_id") @db.Char(36)
-  emailIdentityId   String    @map("email_identity_id") @db.Char(36)
-  emailNormalized   String    @map("email_normalized") @db.VarChar(191)
-  credentialVersion Int?      @map("credential_version")
-  tokenDigest       Bytes     @unique(map: "password_reset_authorizations_token_uq") @map("token_digest") @db.Binary(32)
-  status            String    @db.VarChar(32)
-  expiresAt         DateTime  @map("expires_at") @db.DateTime(3)
-  finishedAt        DateTime? @map("finished_at") @db.DateTime(3)
-  createdAt         DateTime  @map("created_at") @db.DateTime(3)
-  updatedAt         DateTime  @updatedAt @map("updated_at") @db.DateTime(3)
-  user              User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  id                String       @id @db.Char(36)
+  userId            String       @map("user_id") @db.Char(36)
+  emailIdentityId   String       @map("email_identity_id") @db.Char(36)
+  emailNormalized   String       @map("email_normalized") @db.VarChar(191)
+  credentialVersion Int?         @map("credential_version")
+  tokenDigest       Bytes        @unique(map: "password_reset_authorizations_token_uq") @map("token_digest") @db.Binary(32)
+  status            String       @db.VarChar(32)
+  expiresAt         DateTime     @map("expires_at") @db.DateTime(3)
+  finishedAt        DateTime?    @map("finished_at") @db.DateTime(3)
+  createdAt         DateTime     @map("created_at") @db.DateTime(3)
+  updatedAt         DateTime     @updatedAt @map("updated_at") @db.DateTime(3)
+  user              User         @relation(fields: [userId], references: [id], onDelete: Restrict)
   emailIdentity     UserIdentity @relation("PasswordResetAuthorizationIdentity", fields: [emailIdentityId], references: [id], onDelete: Restrict)
 
   @@index([userId, status], map: "pwd_reset_auth_user_status_idx")
@@ -803,65 +749,67 @@ model PasswordResetAuthorization {
 }
 
 model EmailAssistance {
-  id String @id @db.Char(36)
-  userId String @map("user_id") @db.Char(36)
-  targetEmailNormalized String @map("target_email_normalized") @db.VarChar(191)
-  oldEmailIdentityId String? @map("old_email_identity_id") @db.Char(36)
-  credentialVersion Int @map("credential_version")
-  createdByUserId String @map("created_by_user_id") @db.Char(36)
-  reason String @db.VarChar(500)
-  createdAt DateTime @map("created_at") @db.DateTime(3)
-  expiresAt DateTime @map("expires_at") @db.DateTime(3)
-  consumedAt DateTime? @map("consumed_at") @db.DateTime(3)
-  revokedAt DateTime? @map("revoked_at") @db.DateTime(3)
-  user User @relation("EmailAssistanceTarget", fields: [userId], references: [id], onDelete: Restrict)
-  creator User @relation("EmailAssistanceCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  id                    String    @id @db.Char(36)
+  userId                String    @map("user_id") @db.Char(36)
+  targetEmailNormalized String    @map("target_email_normalized") @db.VarChar(191)
+  oldEmailIdentityId    String?   @map("old_email_identity_id") @db.Char(36)
+  credentialVersion     Int       @map("credential_version")
+  createdByUserId       String    @map("created_by_user_id") @db.Char(36)
+  reason                String    @db.VarChar(500)
+  createdAt             DateTime  @map("created_at") @db.DateTime(3)
+  expiresAt             DateTime  @map("expires_at") @db.DateTime(3)
+  consumedAt            DateTime? @map("consumed_at") @db.DateTime(3)
+  revokedAt             DateTime? @map("revoked_at") @db.DateTime(3)
+  user                  User      @relation("EmailAssistanceTarget", fields: [userId], references: [id], onDelete: Restrict)
+  creator               User      @relation("EmailAssistanceCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+
   @@index([userId, revokedAt, consumedAt, expiresAt], map: "email_assistances_user_state_idx")
   @@map("email_assistances")
 }
+
 model EmailExemption {
-  id String @id @db.Char(36)
-  userId String @map("user_id") @db.Char(36)
-  reason String @db.VarChar(500)
-  createdByUserId String @map("created_by_user_id") @db.Char(36)
-  createdAt DateTime @map("created_at") @db.DateTime(3)
-  expiresAt DateTime @map("expires_at") @db.DateTime(3)
-  revokedByUserId String? @map("revoked_by_user_id") @db.Char(36)
-  revokedAt DateTime? @map("revoked_at") @db.DateTime(3)
-  user User @relation("EmailExemptionTarget", fields: [userId], references: [id], onDelete: Restrict)
-  creator User @relation("EmailExemptionCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
-  revoker User? @relation("EmailExemptionRevoker", fields: [revokedByUserId], references: [id], onDelete: Restrict)
+  id              String    @id @db.Char(36)
+  userId          String    @map("user_id") @db.Char(36)
+  reason          String    @db.VarChar(500)
+  createdByUserId String    @map("created_by_user_id") @db.Char(36)
+  createdAt       DateTime  @map("created_at") @db.DateTime(3)
+  expiresAt       DateTime  @map("expires_at") @db.DateTime(3)
+  revokedByUserId String?   @map("revoked_by_user_id") @db.Char(36)
+  revokedAt       DateTime? @map("revoked_at") @db.DateTime(3)
+  user            User      @relation("EmailExemptionTarget", fields: [userId], references: [id], onDelete: Restrict)
+  creator         User      @relation("EmailExemptionCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  revoker         User?     @relation("EmailExemptionRevoker", fields: [revokedByUserId], references: [id], onDelete: Restrict)
+
   @@index([userId, revokedAt, expiresAt], map: "email_exemptions_user_state_idx")
   @@map("email_exemptions")
 }
 
-
 // 报名建档通知：不存正文或密码；状态与建档独立。
 model AccountNotification {
-  id                String @id @db.Char(36)
-  kind              String @db.VarChar(32)
-  provisionId       String @map("provision_id") @db.Char(36)
-  applicationId     String @map("application_id") @db.Char(36)
-  userId            String @map("user_id") @db.Char(36)
-  recipientEmail    String @map("recipient_email") @db.VarChar(191)
-  qqNormalized      String @map("qq_normalized") @db.VarChar(32)
-  credentialCreated Boolean @map("credential_created")
-  credentialVersion Int @map("credential_version")
-  status            String @db.VarChar(16)
-  attemptCount      Int @default(0) @map("attempt_count")
-  roundAttemptCount Int @default(0) @map("round_attempt_count")
-  nextAttemptAt     DateTime @map("next_attempt_at") @db.DateTime(3)
-  claimId           String? @map("claim_id") @db.Char(36)
-  leaseExpiresAt    DateTime? @map("lease_expires_at") @db.DateTime(3)
-  lastAttemptAt     DateTime? @map("last_attempt_at") @db.DateTime(3)
-  lastErrorCode     String? @map("last_error_code") @db.VarChar(64)
-  acceptedAt        DateTime? @map("accepted_at") @db.DateTime(3)
-  messageId         String? @map("message_id") @db.VarChar(191)
-  createdAt         DateTime @map("created_at") @db.DateTime(3)
-  updatedAt         DateTime @updatedAt @map("updated_at") @db.DateTime(3)
+  id                String           @id @db.Char(36)
+  kind              String           @db.VarChar(32)
+  provisionId       String           @map("provision_id") @db.Char(36)
+  applicationId     String           @map("application_id") @db.Char(36)
+  userId            String           @map("user_id") @db.Char(36)
+  recipientEmail    String           @map("recipient_email") @db.VarChar(191)
+  qqNormalized      String           @map("qq_normalized") @db.VarChar(32)
+  credentialCreated Boolean          @map("credential_created")
+  credentialVersion Int              @map("credential_version")
+  status            String           @db.VarChar(16)
+  attemptCount      Int              @default(0) @map("attempt_count")
+  roundAttemptCount Int              @default(0) @map("round_attempt_count")
+  nextAttemptAt     DateTime         @map("next_attempt_at") @db.DateTime(3)
+  claimId           String?          @map("claim_id") @db.Char(36)
+  leaseExpiresAt    DateTime?        @map("lease_expires_at") @db.DateTime(3)
+  lastAttemptAt     DateTime?        @map("last_attempt_at") @db.DateTime(3)
+  lastErrorCode     String?          @map("last_error_code") @db.VarChar(64)
+  acceptedAt        DateTime?        @map("accepted_at") @db.DateTime(3)
+  messageId         String?          @map("message_id") @db.VarChar(191)
+  createdAt         DateTime         @map("created_at") @db.DateTime(3)
+  updatedAt         DateTime         @updatedAt @map("updated_at") @db.DateTime(3)
   provision         AccountProvision @relation(fields: [provisionId], references: [id], onDelete: Restrict)
-  application       JoinApplication @relation(fields: [applicationId], references: [id], onDelete: Restrict)
-  user              User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  application       JoinApplication  @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+  user              User             @relation(fields: [userId], references: [id], onDelete: Restrict)
 
   @@unique([provisionId, kind], map: "account_notifications_provision_kind_uq")
   @@index([status, nextAttemptAt], map: "account_notifications_due_idx")
