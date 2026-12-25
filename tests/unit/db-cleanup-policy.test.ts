@@ -10,8 +10,6 @@ import {
   DEFAULT_AUTH_SESSION_GRACE_DAYS,
   DEFAULT_BOT_OPERATION_RETENTION_DAYS,
   DEFAULT_LOGIN_THROTTLE_RETENTION_DAYS,
-  DEFAULT_NOTIFICATION_DELETED_RETENTION_DAYS,
-  DEFAULT_NOTIFICATION_READ_RETENTION_DAYS,
   parseCleanupArgs,
   resolveCleanupPolicy,
 } from "../../src/lib/db/retention-policy";
@@ -23,14 +21,6 @@ test("保留期默认值：全部取保守缺省", () => {
   assert.equal(policy.authSessionGraceMs, DEFAULT_AUTH_SESSION_GRACE_DAYS * DAY_MS);
   assert.equal(policy.loginThrottleRetentionMs, DEFAULT_LOGIN_THROTTLE_RETENTION_DAYS * DAY_MS);
   assert.equal(policy.auditLogRetentionMs, DEFAULT_AUDIT_LOG_RETENTION_DAYS * DAY_MS);
-  assert.equal(
-    policy.notificationReadRetentionMs,
-    DEFAULT_NOTIFICATION_READ_RETENTION_DAYS * DAY_MS,
-  );
-  assert.equal(
-    policy.notificationDeletedRetentionMs,
-    DEFAULT_NOTIFICATION_DELETED_RETENTION_DAYS * DAY_MS,
-  );
   assert.equal(policy.botOperationRetentionMs, DEFAULT_BOT_OPERATION_RETENTION_DAYS * DAY_MS);
 });
 
@@ -39,15 +29,11 @@ test("保留期可用 CLEANUP_* 环境变量逐项覆盖", () => {
     CLEANUP_AUTH_SESSION_GRACE_DAYS: "14",
     CLEANUP_LOGIN_THROTTLE_RETENTION_DAYS: "21",
     CLEANUP_AUDIT_LOG_RETENTION_DAYS: "365",
-    CLEANUP_NOTIFICATION_READ_RETENTION_DAYS: "180",
-    CLEANUP_NOTIFICATION_DELETED_RETENTION_DAYS: "60",
     CLEANUP_BOT_OPERATION_RETENTION_DAYS: "120",
   });
   assert.equal(policy.authSessionGraceMs, 14 * DAY_MS);
   assert.equal(policy.loginThrottleRetentionMs, 21 * DAY_MS);
   assert.equal(policy.auditLogRetentionMs, 365 * DAY_MS);
-  assert.equal(policy.notificationReadRetentionMs, 180 * DAY_MS);
-  assert.equal(policy.notificationDeletedRetentionMs, 60 * DAY_MS);
   assert.equal(policy.botOperationRetentionMs, 120 * DAY_MS);
 });
 
@@ -97,8 +83,6 @@ test("删除口径边界：cutoff 恰为 now - 保留期", () => {
   assert.equal(cutoffs.auditLogCutoff.toISOString(), "2026-06-11T04:30:00.000Z");
   assert.equal(cutoffs.authSessionCutoff.toISOString(), "2026-12-01T04:30:00.000Z");
   assert.equal(cutoffs.botOperationCutoff.toISOString(), "2026-09-09T04:30:00.000Z");
-  assert.equal(cutoffs.notificationReadCutoff.toISOString(), "2026-09-09T04:30:00.000Z");
-  assert.equal(cutoffs.notificationDeletedCutoff.toISOString(), "2026-11-08T04:30:00.000Z");
   assert.equal(cutoffs.loginThrottleCutoff.toISOString(), "2026-12-01T04:30:00.000Z");
 });
 

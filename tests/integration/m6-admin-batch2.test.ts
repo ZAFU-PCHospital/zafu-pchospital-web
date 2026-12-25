@@ -89,14 +89,6 @@ async function prepareFixtures(): Promise<void> {
       OR: [{ actorUserId: { in: userIds } }, { targetId: { in: [...userIds, ...profileIds] } }],
     },
   });
-  await db.notification.deleteMany({
-    where: {
-      OR: [
-        { recipientMemberProfileId: { in: profileIds } },
-        { actorMemberProfileId: { in: profileIds } },
-      ],
-    },
-  });
   await db.repairComment.updateMany({
     where: { record: records },
     data: { parentCommentId: null },

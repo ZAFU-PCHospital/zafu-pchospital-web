@@ -79,11 +79,6 @@ async function cleanupFixtures(): Promise<void> {
     ...new Set([...profiles.map((row) => row.userId), ...users.map((row) => row.id)]),
   ];
 
-  await db.notification.deleteMany({
-    where: {
-      OR: [{ repairRecordId: { in: recordIds } }, { recipientMemberProfileId: { in: profileIds } }],
-    },
-  });
   await db.repairTimelineEvent.deleteMany({ where: { repairRecordId: { in: recordIds } } });
   await db.repairReview.deleteMany({ where: { repairRecordId: { in: recordIds } } });
   await db.repairRecordParticipant.deleteMany({ where: { repairRecordId: { in: recordIds } } });

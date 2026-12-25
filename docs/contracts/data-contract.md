@@ -310,7 +310,7 @@ Repository / Service 的默认读取必须加 `deletedAt: null`。身份采用�
 ## 已下线的 M4 收藏 / 通知 / 案例库（评论已退役，issue #198）
 
 - `repair_comments`、`comment_mentions` 及反向关系仅保留历史兼容；不再提供评论、回复或提及的 Service / UI / 写入入口，不销毁旧行或修改旧 Migration。
-- 收藏、站内通知、案例库与典型/疑难标记已整体下线，不再读写 `repair_favorites` / `notifications` / `is_difficult` / `is_typical`；历史表与列在阶段一暂保留以支持回滚，阶段二归档后通过前向 Migration 删除。
+- 收藏、站内通知、案例库与典型/疑难标记已整体下线，不再读写 `repair_favorites` / `notifications` / `is_difficult` / `is_typical`；历史表与列已归档并通过前向 Migration `20261225050000_drop_community_tables` / `20261225050100_drop_repair_flags` 删除（部署需 `--allow-risky-migration`），历史软删除 `DRAFT` 行已由 `20261225050200_purge_legacy_deleted_drafts` 清理；删列后旧产物不能与当前库混用，回滚需还原部署前整库备份。
 - 审核不再写站内通知；历史通知与收藏数据保留在归档备份中，不进入任何当前查询、列表、统计或导出。
 
 ## M6 批次 2 管理端契约

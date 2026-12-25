@@ -173,9 +173,6 @@ model MemberProfile {
   repairParticipations RepairRecordParticipant[]
   repairComments    RepairComment[]
   commentMentions   CommentMention[]
-  repairFavorites   RepairFavorite[]
-  notificationsIn   Notification[]   @relation("NotificationRecipient")
-  notificationsOut  Notification[]   @relation("NotificationActor")
   activityAttendances RepairActivityAttendance[]
   activityServedRegs  RepairActivityRegistration[] @relation("RepairActivityServedBy")
 
@@ -354,8 +351,6 @@ model RepairRecord {
   result           String?               @db.VarChar(32)
   remark           String?               @db.VarChar(2000)
   status           String                @db.VarChar(32)
-  isDifficult      Boolean               @default(false) @map("is_difficult")
-  isTypical        Boolean               @default(false) @map("is_typical")
   version          Int                   @default(1)
   createRequestKey String                @unique(map: "repair_records_create_request_uq") @map("create_request_key") @db.VarChar(128)
   submittedAt      DateTime?             @map("submitted_at") @db.DateTime(3)
@@ -370,16 +365,12 @@ model RepairRecord {
   reviews          RepairReview[]
   timeline         RepairTimelineEvent[]
   comments         RepairComment[]
-  favorites        RepairFavorite[]
-  notifications    Notification[]
   activityRegistration RepairActivityRegistration?
 
   @@index([memberProfileId, status, repairDate], map: "repair_records_member_status_date_idx")
   @@index([status, submittedAt], map: "repair_records_status_submitted_idx")
   @@index([categoryId, status, repairDate], map: "repair_records_category_status_date_idx")
   @@index([repairDate], map: "repair_records_date_idx")
-  @@index([isDifficult, status], map: "repair_records_difficult_status_idx")
-  @@index([isTypical, status], map: "repair_records_typical_status_idx")
   @@map("repair_records")
 }
 
@@ -503,7 +494,6 @@ model RepairComment {
   parent                RepairComment?   @relation("CommentReplies", fields: [parentCommentId], references: [id], onDelete: Restrict)
   replies               RepairComment[]  @relation("CommentReplies")
   mentions              CommentMention[]
-  notifications         Notification[]
 
   @@index([repairRecordId, createdAt], map: "repair_comments_record_created_idx")
   @@index([authorMemberProfileId, createdAt], map: "repair_comments_author_created_idx")
@@ -523,50 +513,6 @@ model CommentMention {
   @@unique([commentId, mentionedMemberProfileId], map: "comment_mentions_comment_member_uq")
   @@index([mentionedMemberProfileId], map: "comment_mentions_member_idx")
   @@map("comment_mentions")
-}
-
-/// M4 维修记录收藏。唯一键 (memberProfileId, repairRecordId)；取消走软删除，再次收藏恢复同一行。
-model RepairFavorite {
-  id              String        @id @db.Char(36)
-  memberProfileId String        @map("member_profile_id") @db.Char(36)
-  repairRecordId  String        @map("repair_record_id") @db.Char(36)
-  createdAt       DateTime      @map("created_at") @db.DateTime(3)
-  updatedAt       DateTime      @updatedAt @map("updated_at") @db.DateTime(3)
-  deletedAt       DateTime?     @map("deleted_at") @db.DateTime(3)
-  memberProfile   MemberProfile @relation(fields: [memberProfileId], references: [id], onDelete: Restrict)
-  record          RepairRecord  @relation(fields: [repairRecordId], references: [id], onDelete: Restrict)
-
-  @@unique([memberProfileId, repairRecordId], map: "repair_favorites_member_record_uq")
-  @@index([memberProfileId, deletedAt, createdAt], map: "repair_favorites_member_deleted_created_idx")
-  @@index([repairRecordId, deletedAt], map: "repair_favorites_record_deleted_idx")
-  @@map("repair_favorites")
-}
-
-/// M4 成员通知。只发给有效成员档案；删除走软删除，未读/已读状态保留。
-model Notification {
-  id                       String         @id @db.Char(36)
-  recipientMemberProfileId String         @map("recipient_member_profile_id") @db.Char(36)
-  type                     String         @db.VarChar(32)
-  status                   String         @db.VarChar(16)
-  repairRecordId           String?        @map("repair_record_id") @db.Char(36)
-  commentId                String?        @map("comment_id") @db.Char(36)
-  actorMemberProfileId     String?        @map("actor_member_profile_id") @db.Char(36)
-  readAt                   DateTime?      @map("read_at") @db.DateTime(3)
-  createdAt                DateTime       @map("created_at") @db.DateTime(3)
-  updatedAt                DateTime       @updatedAt @map("updated_at") @db.DateTime(3)
-  deletedAt                DateTime?      @map("deleted_at") @db.DateTime(3)
-  recipient                MemberProfile  @relation("NotificationRecipient", fields: [recipientMemberProfileId], references: [id], onDelete: Restrict)
-  actor                    MemberProfile? @relation("NotificationActor", fields: [actorMemberProfileId], references: [id], onDelete: Restrict)
-  record                   RepairRecord?  @relation(fields: [repairRecordId], references: [id], onDelete: Restrict)
-  comment                  RepairComment? @relation(fields: [commentId], references: [id], onDelete: Restrict)
-
-  @@index([recipientMemberProfileId, status, createdAt], map: "notifications_recipient_status_created_idx")
-  @@index([recipientMemberProfileId, deletedAt, createdAt], map: "notifications_recipient_deleted_created_idx")
-  @@index([repairRecordId], map: "notifications_record_idx")
-  @@index([commentId], map: "notifications_comment_idx")
-  @@index([readAt], map: "notifications_read_idx")
-  @@index([deletedAt], map: "notifications_deleted_idx")
-  @@map("notifications")
 }
 
 /// M6 批次 2：公开内容与展示策略（需求 §31 / §32 / §74）。

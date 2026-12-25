@@ -59,9 +59,6 @@ async function prepareFixtures(): Promise<void> {
 
   // 1) 清掉上一轮遗留（顺序：子表 → 父表，避免外键冲突）。
   //    这些 deleteMany 本身是幂等的，即使上一轮被中断也不会有残留阻塞。
-  await db.notification.deleteMany({
-    where: { recipient: { realName: { startsWith: "M3 " } } },
-  });
   await db.commentMention.deleteMany({
     where: { comment: { record: { memberProfile: { realName: { startsWith: "M3 " } } } } },
   });
@@ -73,9 +70,6 @@ async function prepareFixtures(): Promise<void> {
   });
   await db.repairComment.deleteMany({
     where: { ...m3Comments, parentCommentId: null },
-  });
-  await db.repairFavorite.deleteMany({
-    where: { memberProfile: { realName: { startsWith: "M3 " } } },
   });
   await db.repairTimelineEvent.deleteMany({
     where: { record: { memberProfile: { realName: { startsWith: "M3 " } } } },

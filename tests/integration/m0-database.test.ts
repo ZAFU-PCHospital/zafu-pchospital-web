@@ -52,7 +52,6 @@ let destructiveAllowed = false;
 async function resetDatabase(): Promise<void> {
   const db = getDb();
   // M4 子表必须先于 repair_records / member_profiles 清空，否则 FK RESTRICT 会挡住全表清理。
-  await db.notification.deleteMany();
   await db.commentMention.deleteMany();
   // `repair_comments.parent_comment_id` 是**自引用**外键（回复 → 根评论，ON DELETE RESTRICT）。
   // 一条 `DELETE` 会在删除根评论时被尚未删掉的回复挡住，报
@@ -60,7 +59,6 @@ async function resetDatabase(): Promise<void> {
   // 因此按「先回复、后根评论」两步删，而不是用 FOREIGN_KEY_CHECKS=0 绕过约束检查。
   await db.repairComment.deleteMany({ where: { parentCommentId: { not: null } } });
   await db.repairComment.deleteMany({ where: { parentCommentId: null } });
-  await db.repairFavorite.deleteMany();
   await db.repairTimelineEvent.deleteMany();
   await db.repairReview.deleteMany();
   await db.repairPhoto.deleteMany();

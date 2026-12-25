@@ -329,11 +329,6 @@ async function cleanupFixtures(): Promise<void> {
 
     // 设置保存会写审计；先清理本文件操作者的审计，避免 actor_user_id 外键阻止删账号。
     await db.auditLog.deleteMany({ where: { actorUserId: inUsers } });
-    await db.notification.deleteMany({
-      where: {
-        OR: [{ recipientMemberProfileId: inProfiles }, { actorMemberProfileId: inProfiles }],
-      },
-    });
     await db.commentMention.deleteMany({ where: { mentionedMemberProfileId: inProfiles } });
     await db.repairComment.deleteMany({
       where: { authorMemberProfileId: inProfiles, parentCommentId: { not: null } },
@@ -341,7 +336,6 @@ async function cleanupFixtures(): Promise<void> {
     await db.repairComment.deleteMany({
       where: { authorMemberProfileId: inProfiles, parentCommentId: null },
     });
-    await db.repairFavorite.deleteMany({ where: { memberProfileId: inProfiles } });
     // 参与行先于记录删除。
     await db.repairRecordParticipant.deleteMany({
       where: {
