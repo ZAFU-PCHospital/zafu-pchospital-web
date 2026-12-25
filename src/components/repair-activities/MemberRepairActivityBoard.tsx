@@ -121,7 +121,7 @@ export function MemberRepairActivityBoard({ activityId, active = true, embedded 
   const [checkInError, setCheckInError] = useState("");
   const checkInPending = useRef(false);
   const boardElement = useRef<HTMLDivElement>(null);
-  /** 全局接单拦截弹层：点击「接待」命中未完成草稿时出现，不发请求。 */
+  /** 全局接单拦截弹层：点击「接待」命中未建单接待时出现，不发请求。 */
   const [pendingNotice, setPendingNotice] = useState<StaffPendingServe | null>(null);
   /** 出勤成员弹层：仅活动管理员，只读名单。 */
   const [attendanceOpen, setAttendanceOpen] = useState(false);
@@ -1147,7 +1147,7 @@ export function MemberRepairActivityBoard({ activityId, active = true, embedded 
                         ) : !recordId || !row.recordStatus ? (
                           // 记录缺失或已软删除：占位文案，不出链接。
                           <span className="muted">{copy.recordMissing}</span>
-                        ) : row.recordStatus === "DRAFT" || row.recordStatus === "REJECTED" ? (
+                        ) : row.recordStatus === "REJECTED" ? (
                           <Button
                             href={`/member/repairs/${recordId}/edit?returnActivityId=${encodeURIComponent(activityId)}`}
                           >
@@ -1298,11 +1298,7 @@ export function MemberRepairActivityBoard({ activityId, active = true, embedded 
           }}
           onConfirm={() => void confirmRevertServe()}
         >
-          <p>
-            {revertTarget.repairRecordId
-              ? copy.revertServeConfirmHintLegacy
-              : copy.revertServeConfirmHint}
-          </p>
+          <p>{copy.revertServeConfirmHint}</p>
           <p>
             <strong>
               {revertTarget.name} · {revertTarget.phoneMasked}

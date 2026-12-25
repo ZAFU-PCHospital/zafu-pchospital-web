@@ -101,9 +101,7 @@ function localDraftRecord(input: {
     content: null,
     result: defaultRepairResult,
     remark: input.stored?.remark ?? null,
-    status: "DRAFT",
-    isDifficult: false,
-    isTypical: false,
+    status: "PENDING",
     version: 0,
     submittedAt: null,
     reviewedAt: null,
@@ -115,8 +113,6 @@ function localDraftRecord(input: {
     canEdit: true,
     canAttachPhotos: true,
     canReview: false,
-    canFlag: false,
-    isFavorited: false,
     photoLimits: input.photoLimits,
   };
 }
@@ -171,8 +167,6 @@ export type RepairEditorProps = {
    * 编辑既有记录时传 ID；新建页**不传**：表单先在本地填写，提交时才建档。
    */
   recordId?: string;
-  /** 新建流程不再暴露「草稿」：只留提交审核；编辑存量草稿与退回记录仍可保存。 */
-  allowSaveDraft?: boolean;
   /** 从活动看板进入时，提交成功后返回该看板继续接待。 */
   returnActivityId?: string;
   /** 活动接待「继续填写」：预填来自登记行，提交时创建维修单并关联接待。 */
@@ -189,7 +183,6 @@ export function RepairEditor(props: RepairEditorProps) {
 
 export function RepairEditorView({
   recordId,
-  allowSaveDraft = true,
   returnActivityId,
   serveContext,
   photoLimits,
@@ -206,7 +199,7 @@ export function RepairEditorView({
   /** 活动接待补单的本地暂存按报名分桶。 */
   const draftScope = serveContext?.registrationId;
   const serverId = recordId ?? "";
-  /** 新建会话的幂等键：重复点提交 / 上传重试都不会多建草稿。 */
+  /** 新建会话的幂等键：重复点提交 / 上传重试都不会多建记录。 */
   const [createRequestKey] = useState(createIdempotencyKey);
   const [record, setRecord] = useState<RepairDetailView>();
   const [categories, setCategories] = useState<RepairCategoryView[]>([]);
@@ -352,8 +345,7 @@ export function RepairEditorView({
         setState("forbidden");
         return;
       }
-      // 「不填默认今天」：空值（含更早留下的草稿）打开时即按今天显示，
-      // 保存或提交那一刻才真正写进库。
+      // 「不填默认今天」：空值打开时即按今天显示，提交那一刻才真正写进库。
       setRecord(
         detail.data.repairDate === null
           ? { ...detail.data, repairDate: shanghaiToday() }
@@ -492,7 +484,7 @@ export function RepairEditorView({
   }
   async function persist(): Promise<RepairDetailView> {
     if (!record) throw new Error("记录尚未加载");
-    if (createMode) throw new Error("新建记录请直接提交，不保存草稿。");
+    if (createMode) throw new Error("新建记录请直接提交");
     const fields = draftFieldsOf(record);
     const response = await fetch(`/api/v1/repairs/${serverId}`, {
       method: "PATCH",
@@ -503,19 +495,6 @@ export function RepairEditorView({
     if (!json.success) throw new Error(json.error.message);
     setRecord((current) => (current ? { ...current, ...json.data } : json.data));
     return json.data as RepairDetailView;
-  }
-  async function save() {
-    if (busy) return;
-    setBusy(true);
-    setMessage("");
-    try {
-      await persist();
-      setMessage("草稿已保存。");
-    } catch (e) {
-      setMessage(e instanceof Error ? e.message : "保存失败");
-    } finally {
-      setBusy(false);
-    }
   }
   /** 接待补单：创建 PENDING 记录并关联登记，返回记录 ID（照片随后上传）。 */
   async function createServeRecord(): Promise<string> {
@@ -538,7 +517,7 @@ export function RepairEditorView({
     return json.data.id as string;
   }
 
-  /** 「暂存返回」：只存本机 sessionStorage，不创建服务端草稿。 */
+  /** 「暂存返回」：只保存本机 sessionStorage 未提交内容。 */
   function saveAndReturn() {
     if (!record || !serveContext) return;
     writeCreateDraft(snapshotOf(record), draftScope);
@@ -1034,8 +1013,6 @@ export function RepairEditorView({
           className="gap-s-5 grid"
           onSubmit={(e) => {
             e.preventDefault();
-            // 新建流程没有「保存草稿」，回车不触发隐式保存，避免误以为已提交。
-            if (allowSaveDraft) void save();
           }}
         >
           <div className="gap-s-4 grid items-start md:grid-cols-2">
@@ -1164,22 +1141,16 @@ export function RepairEditorView({
             onAdd={addParticipant}
             onRemove={removeParticipant}
           />
-          {allowSaveDraft ? <p className="field__hint">{repairEditorCopy.requiredNote}</p> : null}
           {serveContext ? <p className="field__hint">{repairEditorCopy.serveSubmitNote}</p> : null}
           <p className="field__hint">
-            {(allowSaveDraft
-              ? repairEditorCopy.resultDefaultHint
-              : repairEditorCopy.resultDefaultHintSubmitOnly
-            ).replace("{result}", repairResultLabels[defaultRepairResult])}
+            {repairEditorCopy.resultDefaultHint.replace(
+              "{result}",
+              repairResultLabels[defaultRepairResult],
+            )}
           </p>
           {createMode ? null : (
             <>
               <div className="signup__actions">
-                {allowSaveDraft ? (
-                  <Button type="submit" disabled={busy}>
-                    保存草稿
-                  </Button>
-                ) : null}
                 {serveContext ? (
                   <Button type="button" disabled={busy} onClick={saveAndReturn}>
                     {repairEditorCopy.serveStageAndBack}

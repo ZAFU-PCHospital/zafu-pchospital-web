@@ -42,30 +42,12 @@ function normalizeParticipantIds(value: string[]): string[] {
   return result;
 }
 
-/** 建档请求是否完全空白（新建页的 `POST {}`）：空请求可以复用成员已有的空白草稿。 */
-export function isBlankDraftFields(input: RepairDraftFields): boolean {
-  const blank = (value: unknown) => value === undefined || value === null || value === "";
-  return (
-    blank(input.repairDate) &&
-    blank(input.durationMinutes) &&
-    blank(input.categoryId) &&
-    blank(input.ownerName) &&
-    blank(input.ownerPhone) &&
-    blank(input.deviceModel) &&
-    blank(input.content) &&
-    blank(input.result) &&
-    blank(input.remark) &&
-    // 加了人就不再是「空白请求」：不能拿它去复用一条连人都没有的旧草稿。
-    (input.participantIds?.length ?? 0) === 0
-  );
-}
-
 export function validateDraftFields(input: RepairDraftFields): void {
   const errors: Record<string, string[]> = {};
   if (input.repairDate != null && !isDate(input.repairDate)) {
     errors.repairDate = ["维修日期格式无效"];
   } else if (input.repairDate) {
-    // 日期范围在草稿阶段就拦：等到提交才报错，用户早就离开了这一页。
+    // 日期范围在保存阶段就拦：等到提交才报错，用户早就离开了这一页。
     if (input.repairDate < repairFieldLimits.repairDateMin)
       errors.repairDate = [`维修日期不得早于 ${repairFieldLimits.repairDateMin}`];
     else if (input.repairDate > shanghaiToday()) errors.repairDate = ["维修日期不能晚于今天"];

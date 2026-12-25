@@ -44,8 +44,6 @@ const otherProfileId = randomUUID();
 
 let repairPendingId = "";
 let repairApprovedId = "";
-let notificationId = "";
-let favoriteId = "";
 
 /** 建夹具前先清掉本文件自己上一轮（或被中断）留下的数据，全部按 `I409 ` 前缀限定。 */
 async function cleanupFixtures(): Promise<void> {
@@ -243,31 +241,6 @@ async function prepareFixtures(): Promise<void> {
       updatedAt: now,
     },
   });
-
-  // 未读通知 + 收藏：让工作台的通知 / 收藏摘要走真实返回行（而不是空结果）。
-  notificationId = randomUUID();
-  await db.notification.create({
-    data: {
-      id: notificationId,
-      recipientMemberProfileId: memberProfileId,
-      type: "REPAIR_APPROVED",
-      status: "UNREAD",
-      repairRecordId: repairApprovedId,
-      actorMemberProfileId: adminProfileId,
-      createdAt: now,
-      updatedAt: now,
-    },
-  });
-  favoriteId = randomUUID();
-  await db.repairFavorite.create({
-    data: {
-      id: favoriteId,
-      memberProfileId,
-      repairRecordId: repairApprovedId,
-      createdAt: now,
-      updatedAt: now,
-    },
-  });
 }
 
 /** 用带 query 事件的独立客户端替换全局 Prisma，按真实 SQL 计数。 */
@@ -390,23 +363,12 @@ dbTest("成员工作台数据接口 SQL ≤20，getSelf / getInternal ≤7", asy
   assert.equal(dashboard.repairSummary.monthApprovedCount.value, 1);
   assert.equal(dashboard.repairSummary.yearApprovedCount.value, 1);
   assert.equal(dashboard.repairSummary.totalApprovedDurationMinutes.value, 30);
-  assert.deepEqual(dashboard.workQueue, { draftCount: 0, pendingCount: 1, rejectedCount: 0 });
+  assert.deepEqual(dashboard.workQueue, { pendingCount: 1, rejectedCount: 0 });
   assert.equal(dashboard.recentRepairs.length, 1);
   assert.equal(dashboard.recentRepairs[0]?.id, repairApprovedId);
-  // 最近操作包含草稿 / 待审等未通过记录（口径为创建人），这里应有待审 + 已通过两条。
+  // 最近操作包含待审等未通过记录（口径为创建人），这里应有待审 + 已通过两条。
   assert.equal(dashboard.recentActivity.length, 2);
   assert.deepEqual(dashboard.degraded, []);
-
-  // 通知 / 收藏摘要：失败降级不变，且最小列仍能还原展示字段。
-  assert.equal(dashboard.notifications.available, true);
-  assert.equal(dashboard.notifications.unreadCount, 1);
-  assert.equal(dashboard.notifications.latest[0]?.repairExcerpt?.includes(PREFIX.trim()), true);
-  assert.equal(dashboard.notifications.latest[0]?.actor?.name, `${PREFIX}Admin`);
-  assert.equal(dashboard.favorites.available, true);
-  assert.equal(dashboard.favorites.count, 1);
-  assert.equal(dashboard.favorites.latest[0]?.repairRecordId, repairApprovedId);
-  assert.equal(dashboard.favorites.latest[0]?.memberName, `${PREFIX}成员`);
-  assert.equal(dashboard.favorites.latest[0]?.repairDate, "2026-10-15");
 
   // 排行预览仍可用；预览不需要入榜总人数（不调用 countRankedMembers）。
   assert.equal(dashboard.ranking.available, true);

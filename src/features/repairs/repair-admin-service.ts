@@ -29,50 +29,13 @@ const BATCH_KEY_MAX_LENGTH = 128 - 1 - 36;
 /**
  * 维修记录管理端服务（M6 §64、§68）。
  *
- * 与成员侧的分工：成员只能改自己的 `DRAFT` / `REJECTED`（`assertCanEditRepair`），
+ * 与成员侧的分工：成员只能改自己的 `REJECTED` 记录（`assertCanEditRepair`），
  * 这里允许管理员改**任意状态**的记录（需求 §36「修改异常数据」），但：
  * - 必须写 `reason`，进入时间线与审计；
  * - 必须走版本乐观锁，不覆盖别人的并发修改；
  * - **不改状态**：`APPROVED` 改完仍是 `APPROVED`，不触发重新审核，也不写快照表。
  */
 export const repairAdminService: RepairAdminServiceContract = {
-  async updateFlags(recordId, input, actor) {
-    requirePermission(actor, "repair:flag");
-    const before = await repairRepository.getById(recordId);
-    const changed =
-      before.isDifficult !== input.isDifficult || before.isTypical !== input.isTypical;
-    if (!changed)
-      return toRepairView(before, { canViewOwnerPhone: actor.permissions.includes("repair:review") });
-    const now = new Date();
-    const updated = await inSerializableTransaction(async (tx) => {
-      await tx.repairRecord.update({
-        where: { id: recordId },
-        data: {
-          isDifficult: input.isDifficult,
-          isTypical: input.isTypical,
-          version: { increment: 1 },
-        },
-      });
-      await timeline(tx, recordId, actor.userId, "FLAG_CHANGED", input, now);
-      await appendAuditLog(tx, {
-        actor,
-        actorType: "USER",
-        actorUserId: actor.userId,
-        action: "repair.flags.changed",
-        targetType: "RepairRecord",
-        targetId: recordId,
-        result: "SUCCESS",
-        before: { isDifficult: before.isDifficult, isTypical: before.isTypical },
-        after: input,
-      });
-      return tx.repairRecord.findUniqueOrThrow({
-        where: { id: recordId },
-        include: repairDetailInclude,
-      });
-    });
-    return toRepairView(updated, { canViewOwnerPhone: actor.permissions.includes("repair:review") });
-  },
-
   async updateRecord(recordId, input, actor) {
     requirePermission(actor, "repair:review");
     const reason = input.reason?.trim() ?? "";

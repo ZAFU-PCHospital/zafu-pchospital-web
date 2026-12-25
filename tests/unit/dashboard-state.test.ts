@@ -6,7 +6,7 @@ import {
   pendingServesState,
 } from "../../src/components/member/dashboard-state";
 
-const emptyQueue = { draftCount: 0, pendingCount: 0, rejectedCount: 0 };
+const emptyQueue = { pendingCount: 0, rejectedCount: 0 };
 
 test("待补单空列表与读取失败可区分", () => {
   assert.deepEqual(pendingServesState({ pendingServes: [], degraded: [] }), {
@@ -40,7 +40,6 @@ test("待办都已加载且为空时才显示全部完成", () => {
       queue: emptyQueue,
       pendingServeCount: 0,
       pendingServesFailed: false,
-      unread: 0,
     }),
     true,
   );
@@ -52,7 +51,6 @@ test("存在待补单或待补单读取失败时不显示全部完成", () => {
       queue: emptyQueue,
       pendingServeCount: 1,
       pendingServesFailed: false,
-      unread: 0,
     }),
     false,
   );
@@ -61,37 +59,33 @@ test("存在待补单或待补单读取失败时不显示全部完成", () => {
       queue: emptyQueue,
       pendingServeCount: 0,
       pendingServesFailed: true,
-      unread: 0,
     }),
     false,
   );
 });
 
-test("队列或未读状态未知时不显示全部完成", () => {
+test("队列未知或仍有待办时不显示全部完成", () => {
   assert.equal(
     isDashboardAllClear({
       queue: null,
       pendingServeCount: 0,
       pendingServesFailed: false,
-      unread: 0,
     }),
     false,
   );
   assert.equal(
     isDashboardAllClear({
-      queue: emptyQueue,
+      queue: { pendingCount: 1, rejectedCount: 0 },
       pendingServeCount: 0,
       pendingServesFailed: false,
-      unread: null,
     }),
     false,
   );
   assert.equal(
     isDashboardAllClear({
-      queue: { draftCount: 1, pendingCount: 0, rejectedCount: 0 },
+      queue: { pendingCount: 0, rejectedCount: 1 },
       pendingServeCount: 0,
       pendingServesFailed: false,
-      unread: 0,
     }),
     false,
   );

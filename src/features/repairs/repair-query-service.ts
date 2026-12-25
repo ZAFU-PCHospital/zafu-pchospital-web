@@ -18,7 +18,6 @@ import { assertCanReadRepair } from "./repair-policy";
 import { repairListInclude, repairRepository } from "./repair-repository";
 import { repairOrderBy } from "./repair-sort";
 import { toRepairDetail, toRepairView } from "./repair-view";
-import { isFavorited } from "@/features/community/favorite-service";
 import type {
   AuthorizedActor,
   MemberRecentActivity,
@@ -96,15 +95,7 @@ export const repairQueryService: RepairQueryServiceContract = {
   async getById(recordId, actor) {
     const record = await repairRepository.getById(recordId);
     assertCanReadRepair(actor, record);
-    let favorited = false;
-    if (actor.userId) {
-      const member = await getDb().memberProfile.findFirst({
-        where: { userId: actor.userId, status: "ACTIVE", deletedAt: null },
-        select: { id: true },
-      });
-      if (member) favorited = await isFavorited(member.id, recordId);
-    }
-    return toRepairDetail(record, actor, { isFavorited: favorited });
+    return toRepairDetail(record, actor);
   },
 };
 
@@ -176,8 +167,6 @@ export async function listApprovedRepairsForAnalytics(input: { from?: Date; to?:
       repairDate: true,
       durationMinutes: true,
       categoryId: true,
-      isDifficult: true,
-      isTypical: true,
     },
     orderBy: [{ repairDate: "desc" }, { id: "desc" }],
   });
@@ -317,27 +306,24 @@ type MemberRecentRepairRow = {
  * 成员工作队列与最近操作。可包含未通过记录，因此与 `listMemberRecentRepairs` 区分开，
  * 返回条目带显式 `status`，禁止冒充「已通过维修」。
  *
- * 口径：仍按**创建人**（`memberProfileId`）—— 草稿/待审/退回都是
- * 「我要去处理的事」，只有创建人能编辑与提交；参与者不该在自己队列里看到别人的作业。
+ * 口径：按**创建人**（`memberProfileId`）—— 待审/退回都是「我要去处理的事」，
+ * 只有创建人能编辑与提交；参与者不该在自己队列里看到别人的作业。
  */
 export async function listMemberWorkQueue(memberProfileId: string): Promise<MemberWorkQueue> {
-  // 三个计数合并为一条条件聚合：同一批「本人未删除记录」只扫描一次。
+  // 两个计数合并为一条条件聚合：同一批「本人未删除记录」只扫描一次。
   const [row] = await getDb().$queryRaw<MemberWorkQueueRow[]>(Prisma.sql`
-    SELECT COALESCE(SUM(status = ${"DRAFT"}), 0) AS draftCount,
-           COALESCE(SUM(status = ${"PENDING"}), 0) AS pendingCount,
+    SELECT COALESCE(SUM(status = ${"PENDING"}), 0) AS pendingCount,
            COALESCE(SUM(status = ${"REJECTED"}), 0) AS rejectedCount
     FROM repair_records
     WHERE deleted_at IS NULL AND member_profile_id = ${memberProfileId}
   `);
   return {
-    draftCount: toNumber(row?.draftCount),
     pendingCount: toNumber(row?.pendingCount),
     rejectedCount: toNumber(row?.rejectedCount),
   };
 }
 
 type MemberWorkQueueRow = {
-  draftCount: unknown;
   pendingCount: unknown;
   rejectedCount: unknown;
 };
@@ -415,20 +401,8 @@ export function listWhere(
   const visibility: Prisma.RepairRecordWhereInput = actor.permissions.includes("repair:review")
     ? {}
     : { OR: [{ memberProfile: { userId: actor.userId } }, { status: "APPROVED" }] };
-  // 管理端默认不显示草稿：未显式选择状态时，「全部」= 非草稿；
-  // 显式 status=DRAFT 仍可查看 / 导出草稿。成员视角不变（成员必须看到自己的草稿）。
-  const status =
-    !input.status &&
-    !input.filters?.some(
-      (rule) => rule.field === "status" && rule.op === "eq" && rule.value === "DRAFT",
-    ) &&
-    actor.permissions.includes("repair:review")
-      ? ({ not: "DRAFT" } as const)
-      : input.status;
+  const status = input.status;
   const query = input.query?.trim();
-  // 案例库准入：并集条件必须经 AND 数组注入 —— 返回值已有顶层 `OR`
-  // 承载关键词搜索，Prisma 同一对象内两个同名键后者覆盖前者，另开顶层 `OR`
-  // 会把关键词搜索静默顶掉。单条记录维度过滤，双标记录天然只命中一次。
   const conditions: Prisma.RepairRecordWhereInput[] = [
     visibility,
     ...checkedFilters(input.filters, REPAIR_FILTERABLE).map(
@@ -450,12 +424,6 @@ export function listWhere(
               },
             },
           };
-        if (rule.field === "isDifficult" || rule.field === "isTypical") {
-          if (rule.value !== "true" && rule.value !== "false")
-            throw new AppError("VALIDATION_FAILED", "标记筛选无效");
-          const value = rule.value === "true";
-          return { [rule.field]: rule.op === "neq" ? !value : value };
-        }
         if (rule.field === "categoryName") return { category: { name: textFilter(rule) } };
         return {
           [rule.field]:
@@ -472,9 +440,6 @@ export function listWhere(
       },
     ),
   ];
-  if (input.flagged === "ANY") {
-    conditions.push({ OR: [{ isTypical: true }, { isDifficult: true }] });
-  }
   return {
     deletedAt: null,
     AND: conditions,
@@ -489,8 +454,6 @@ export function listWhere(
       gte: input.repairDateFrom ? requireDateOnly(input.repairDateFrom, "起始日期") : undefined,
       lt: input.repairDateTo ? nextDay(requireDateOnly(input.repairDateTo, "结束日期")) : undefined,
     },
-    isDifficult: input.isDifficult,
-    isTypical: input.isTypical,
     OR: query
       ? [
           { content: { contains: query } },

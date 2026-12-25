@@ -4,7 +4,6 @@ import { AppError } from "@/lib/api/errors";
 import { requirePermission } from "@/lib/auth/permissions";
 import { getDb } from "@/lib/db/client";
 import { inSerializableTransaction } from "@/lib/db/transaction";
-import { createReviewNotification } from "@/features/community/notification-service";
 import { repairDetailInclude } from "./repair-repository";
 import { timeline } from "./repair-service";
 import { toRepairView } from "./repair-view";
@@ -65,24 +64,6 @@ export const repairReviewService: RepairReviewServiceContract = {
         { decision: input.decision, note },
         now,
       );
-      // 审核结果通知全部参与者（创建人恒为参与者之一，含在内）。
-      const participants = await tx.repairRecordParticipant.findMany({
-        where: { repairRecordId: recordId },
-        select: { memberProfileId: true },
-      });
-      const actorMember = actor.userId
-        ? await tx.memberProfile.findFirst({
-            where: { userId: actor.userId, status: "ACTIVE", deletedAt: null },
-            select: { id: true },
-          })
-        : null;
-      await createReviewNotification(tx, {
-        recordId,
-        recipientMemberProfileIds: participants.map((row) => row.memberProfileId),
-        actorMemberProfileId: actorMember?.id ?? null,
-        decision: input.decision,
-        now,
-      });
       await appendAuditLog(tx, {
         actor,
         actorType: "USER",

@@ -392,8 +392,6 @@ export const memberRepairActivitiesCopy = {
     revertingServe: "撤销中…",
     revertServeConfirmTitle: "确认撤销接待？",
     revertServeConfirmHint: "撤销后客户回到接待前的位置",
-    /** 存量接待草稿撤销时会删除未提交草稿及照片。 */
-    revertServeConfirmHintLegacy: "撤销后客户回到接待前的位置，未提交的维修草稿及照片将被删除",
     revertServeConfirm: "确认撤销",
     revertServeCancel: "取消",
     revertServeSuccess: "已撤销接待，客户回到接待前的位置",

@@ -176,13 +176,13 @@ Repository / Service 的默认读取必须加 `deletedAt: null`。身份采用�
 ## M2 维修记录契约
 
 - `repair_records.member_profile_id` 是唯一业务归属，不保存 QQ、手机号或姓名外键。
-- 状态只允许 `DRAFT → PENDING → APPROVED|REJECTED` 和 `REJECTED → PENDING`。
-- `version` 在记录修改、提交、审核、标记和软删除时递增；成员保存必须提交当前版本。
-- 草稿允许不完整；成员提交时要求业务日期（不早于 2020-01-01、不晚于今天）、维修时长
+- 状态只允许 `REJECTED → PENDING → APPROVED|REJECTED`（草稿已下线）。
+- `version` 在记录修改、提交、审核和软删除时递增；成员保存必须提交当前版本。
+- 保存阶段允许字段不完整；成员提交时要求业务日期（不早于 2020-01-01、不晚于今天）、维修时长
   （1–10080 的整数分钟，issue #72 起必填）、启用分类、机主姓名与机主电话
   （issue #79 第 6 项：`ownerPhone` 必须是 11 位大陆手机号）。**维修内容与照片不再是提交门槛**
   （照片降级为「备注与附件」里的选填附件，正文可从表单退场）；日期范围、时长上下限与电话格式
-  在保存草稿时就开始校验（issue #62 后端3），字段上下限集中在 `src/config/repairs.ts` 的
+  在保存阶段就开始校验（issue #62 后端3），字段上下限集中在 `src/config/repairs.ts` 的
   `repairFieldLimits`。`content` 的长度上限校验保留（管理员仍可修正历史正文）。
 - 维修结果默认「已完成」：成员端不填写该字段，缺省写入 `COMPLETED`，管理端仍可改成「未完成」。
   维修时长由成员在填写记录时录入并提交必填（issue #72）；管理端仍可修正异常值。
@@ -215,7 +215,7 @@ Repository / Service 的默认读取必须加 `deletedAt: null`。身份采用�
   时长列缺失或为空时 `--default-duration` 按分钟补录——补录值一律写进备注，可事后甄别修正。
 - `device_model` 是机型（issue #68 引入、issue #218 起成为成员表单字段，可空 `VarChar(60)`）：
   活动报名时选填，接待落单时**复制**进记录，此后两边独立；成员在维修表单里填写 / 修改，
-  **提交审核时必填**（草稿允许暂时为空），历史记录不回填。上限 60 字、去首尾空白，集中在
+  **提交审核时必填**（保存阶段允许暂时为空），历史记录不回填。上限 60 字、去首尾空白，集中在
   `repairFieldLimits.deviceModelMaxLength`。当前只用于展示与核对，不参与统计口径与筛选。
 - 机主两列（issue #79 第 6 项，Migration `20261008000000_repair_record_owner`，纯增量）：
   `owner_name`（可空 `VarChar(40)`）与 `owner_phone`（可空 `VarChar(11)`，存储剔除非数字字符后的
@@ -223,8 +223,8 @@ Repository / Service 的默认读取必须加 `deletedAt: null`。身份采用�
   「机主」列，旧数据也没有该信息），旧记录两列为 `NULL`。可见性口径：`ownerName` 在成员区
   全站可见；`ownerPhone` 完整号仅记录归属人与 `repair:review` 持有者可读，其余情形由视图层
   下发 `null`（`toRepairView` 的 `canViewOwnerPhone` 默认 `false`，fail-closed），导出
-  （`data:export`，有审计）原样输出。接待落单（`serve`）生成的是 **DRAFT** 草稿并把报名上的
-  机主信息带进记录，成员补齐后自行提交。
+  （`data:export`，有审计）原样输出。接待落单（`serve`）只在登记行占用，成员提交补单时才创建
+  **PENDING** 维修记录并把报名上的机主信息带进记录。
 - 默认业务查询排除 `repair_records.deleted_at IS NOT NULL` 和已软删除照片。
 - 后续所有正式统计必须统一使用 `status = APPROVED AND deleted_at IS NULL`。查询条件的代码事实来源为
   `approvedRepairWhere()`；M2 分析入口 `listApprovedRepairsForAnalytics()` 与 M3 成员摘要均在其上追加范围条件。
@@ -257,12 +257,8 @@ Repository / Service 的默认读取必须加 `deletedAt: null`。身份采用�
   分类分布与月度趋势（`aggregateCategoryDistribution` / `aggregateMonthlyTrend`）、
   成员摘要（`approvedForMember` 改 `participants.some`）。唯一谓词
   `APPROVED AND deleted_at IS NULL`（`approvedRepairWhere` / `approvedRepairSql`）不变，
-  只是作用在 JOIN 后的记录上。工作队列 / 最近操作 / 收藏摘要仍按**创建人**，列表可见性不变。
-- 审核结果通知（`createReviewNotification`）发给**全部参与者**（创建人恒在其中），
-  审核人本人若是参与者则跳过自己那条；管理端列表的 `memberId` 筛选与 `query` 姓名搜索
-  按「参与过」匹配。
-  通知事件不授予记录读取权限：通知列表、标已读与工作台摘要按详情同一权限判断，对不可见记录
-  返回空引用与空摘要（`repairRecordId` / `commentId` / `repairExcerpt` 为 `null`），不提供详情链接。
+  只是作用在 JOIN 后的记录上。工作队列 / 最近操作仍按**创建人**，列表可见性不变。
+- 管理端列表的 `memberId` 筛选与 `query` 姓名搜索按「参与过」匹配；审核结果不再写站内通知。
 - 展示：`RepairView.participants: { id, name }[]`（创建人恒在首位，服务端防御性重排）；
   导出新增「参与成员」列（全部参与者「、」连接）。
 
@@ -278,7 +274,7 @@ Repository / Service 的默认读取必须加 `deletedAt: null`。身份采用�
 - 真正的类型变更逐条复用 USER 审计 `repair_activity.registration_issue_type_updated`，
   actorUserId 为成员账号，before / after 只记 issueType；无变更或幂等重试不重复记录类型审计。
 - 撤回排队只恢复 REGISTERED、清空 checkedInAt 与 `checkInOrder`，保留核对后的类型；公开查询、
-  后台与 board 读取同一报名行，后续 serve 用该类型映射维修草稿分类。
+  后台与 board 读取同一报名行，后续 serve 用该类型映射维修记录分类。
 
 ## M3 技能标签（已下线并删表）
 
@@ -311,14 +307,11 @@ Repository / Service 的默认读取必须加 `deletedAt: null`。身份采用�
 - 成员端可编辑白名单 `editableFields` 为 `nickname` / `studentId` / `className`；
   实名、QQ 等身份字段不在自助修改范围内，继续由管理员或登录身份维护。
 
-## M4 收藏与审核通知契约（评论已退役，issue #198）
+## 已下线的 M4 收藏 / 通知 / 案例库（评论已退役，issue #198）
 
 - `repair_comments`、`comment_mentions` 及反向关系仅保留历史兼容；不再提供评论、回复或提及的 Service / UI / 写入入口，不销毁旧行或修改旧 Migration。
-- `repair_favorites` 唯一约束 `(member_profile_id, repair_record_id)`。取消收藏只写 `deleted_at`，再次收藏恢复同一行并刷新时间；可见性仍继承维修记录对象级权限。
-- `notifications` 收件人为 `member_profiles.id`。公开 `NotificationType` 仅 `REPAIR_APPROVED` / `REPAIR_REJECTED`；历史 `MENTIONED` / `REPAIR_COMMENTED` 继续存储但不可查询或操作，也不计入列表 total、未读数或工作台摘要。全读只更新开放类型的本人未读行。
-- `NotificationView.commentId` 为废弃兼容字段，始终返回 null。通知只由收件人读取、标已读或软删除；删除不改状态 / readAt，记录可见性的既有降级不变。
-- 审核通知仍在审核事务内向所有参与者去重发送、跳过审核人本人，兼容没有成员档案的管理员。审核失败时通知和审计一并回滚。
-- `ON DELETE RESTRICT` 关系继续保留；接待草稿撤销沿用 #195 的历史通知 / 提及 / 回复 / 根评论清理顺序，不因评论下线删除历史表或跳过关联。
+- 收藏、站内通知、案例库与典型/疑难标记已整体下线，不再读写 `repair_favorites` / `notifications` / `is_difficult` / `is_typical`；历史表与列在阶段一暂保留以支持回滚，阶段二归档后通过前向 Migration 删除。
+- 审核不再写站内通知；历史通知与收藏数据保留在归档备份中，不进入任何当前查询、列表、统计或导出。
 
 ## M6 批次 2 管理端契约
 

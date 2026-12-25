@@ -65,8 +65,6 @@ const record: RepairDetailView = {
   result: "COMPLETED",
   remark: "已清灰并更换硅脂",
   status: "PENDING",
-  isDifficult: false,
-  isTypical: false,
   version: 1,
   submittedAt: "2026-10-31T06:00:00.000Z",
   reviewedAt: null,
@@ -78,8 +76,6 @@ const record: RepairDetailView = {
   canEdit: false,
   canAttachPhotos: true,
   canReview: false,
-  canFlag: false,
-  isFavorited: false,
   photoLimits: { maxBytes: 10 * 1024 * 1024, maxFiles: 9 },
 };
 

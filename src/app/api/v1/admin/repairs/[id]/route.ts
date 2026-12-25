@@ -21,7 +21,7 @@ export async function GET(request: Request, { params }: Context) {
 }
 
 /**
- * M6「修改异常数据」：请求体 = 草稿字段 + `version` + 必填 `reason`。
+ * M6「修改异常数据」：请求体 = 表单字段 + `version` + 必填 `reason`。
  * 允许修改任意状态的记录，但**不改变状态**，改动留痕到时间线与审计。
  */
 export async function PATCH(request: Request, { params }: Context) {

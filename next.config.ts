@@ -43,6 +43,21 @@ const nextConfig: NextConfig = {
         destination: "/handbook/index.html",
         permanent: false,
       },
+      {
+        source: "/member/notifications",
+        destination: "/member",
+        permanent: false,
+      },
+      {
+        source: "/member/favorites",
+        destination: "/member",
+        permanent: false,
+      },
+      {
+        source: "/member/cases",
+        destination: "/member/repairs",
+        permanent: false,
+      },
     ];
   },
   async headers() {

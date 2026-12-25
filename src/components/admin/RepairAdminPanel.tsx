@@ -246,7 +246,7 @@ export function RepairAdminPanel({ canReview = false }: { canReview?: boolean } 
         statusTabs={{
           key: "status",
           label: copy.filter.status,
-          // 草稿已退役，不再作为一级页签；需要时仍可在高级筛选里按状态查看。
+          // 状态筛选只保留现行状态（PENDING / APPROVED / REJECTED）。
           options: (["PENDING", "APPROVED", "REJECTED"] as const).map((value) => ({
             value,
             label: repairStatusLabels[value],

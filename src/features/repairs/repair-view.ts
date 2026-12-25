@@ -59,8 +59,6 @@ export function toRepairView(
     result: record.result as RepairView["result"],
     remark: record.remark,
     status: record.status as RepairView["status"],
-    isDifficult: record.isDifficult,
-    isTypical: record.isTypical,
     version: record.version,
     submittedAt: record.submittedAt?.toISOString() ?? null,
     reviewedAt: record.reviewedAt?.toISOString() ?? null,
@@ -81,22 +79,16 @@ export function toRepairView(
   };
 }
 
-export function toRepairDetail(
-  record: RepairDetailRow,
-  actor: AuthorizedActor,
-  options: { isFavorited?: boolean } = {},
-): RepairDetailView {
+export function toRepairDetail(record: RepairDetailRow, actor: AuthorizedActor): RepairDetailView {
   const owner = record.memberProfile.userId === actor.userId;
   return {
     ...toRepairView(record, {
       canViewOwnerPhone: owner || actor.permissions.includes("repair:review"),
     }),
-    canEdit: owner && (record.status === "DRAFT" || record.status === "REJECTED"),
-    /** 审核前补附件：DRAFT / REJECTED 或本人未审核的 PENDING。 */
+    canEdit: owner && record.status === "REJECTED",
+    /** 审核前补附件：REJECTED 或本人未审核的 PENDING。 */
     canAttachPhotos: canAttachRepairPhotos(actor, record),
     canReview: actor.permissions.includes("repair:review") && record.status === "PENDING",
-    canFlag: actor.permissions.includes("repair:flag"),
-    isFavorited: options.isFavorited === true,
     photoLimits: uploadLimits(),
     reviews: record.reviews.map((review) => ({
       id: review.id,

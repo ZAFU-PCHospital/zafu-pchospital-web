@@ -2,12 +2,9 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-import { FavoriteToggle } from "@/components/community/FavoriteToggle";
-import { RepairFlagControls } from "@/components/community/RepairFlagControls";
 import { RepairPhotoAttachments } from "@/components/repairs/RepairPhotoAttachments";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { communityCopy } from "@/config/community";
 import { formatRepairParticipants, repairCopy } from "@/config/repairs";
 import type { RepairDetailView } from "@/types/contracts";
 
@@ -109,31 +106,10 @@ export function RepairDetail({ recordId, statusLabels, resultLabels, timelineLab
             </div>
           ) : null}
         </dl>
-        <div className="community-flags-inline">
-          {record.isDifficult ? (
-            <span className="member-tag member-tag--accent">{communityCopy.flags.difficult}</span>
-          ) : null}
-          {record.isTypical ? (
-            <span className="member-tag">{communityCopy.flags.typical}</span>
-          ) : null}
-        </div>
-        <div className="repair-detail__actions">
-          <FavoriteToggle
-            recordId={record.id}
-            isFavorited={record.isFavorited}
-            onChanged={(favorited) => setRecord({ ...record, isFavorited: favorited })}
-          />
-          {record.canEdit ? (
+        {record.canEdit ? (
+          <div className="repair-detail__actions">
             <Button href={`/member/repairs/${record.id}/edit`}>继续编辑</Button>
-          ) : null}
-        </div>
-        {record.canFlag ? (
-          <RepairFlagControls
-            recordId={record.id}
-            isDifficult={record.isDifficult}
-            isTypical={record.isTypical}
-            onChanged={(next) => setRecord({ ...record, ...next })}
-          />
+          </div>
         ) : null}
       </Card>
       {/* 「维修内容」已从表单退场：老记录有值才渲染，新记录不再出现该块。 */}

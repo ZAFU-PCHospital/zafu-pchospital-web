@@ -11,12 +11,12 @@ test("管理员与成员权限边界固定", () => {
   assert.equal(permissionsForRoles(["ADMIN"]).includes("member:manage"), true);
 });
 
-test("评论权限退役；成员和管理员继续收藏与读取通知", () => {
+test("评论、收藏、通知与案例标记权限均已退役", () => {
   const member = permissionsForRoles(["MEMBER"]);
   const admin = permissionsForRoles(["ADMIN"]);
-  for (const permission of ["favorite:manage", "notification:read"] as const) {
-    assert.equal(member.includes(permission), true);
-    assert.equal(admin.includes(permission), true);
+  for (const permission of ["favorite:manage", "notification:read", "repair:flag"]) {
+    assert.equal(member.includes(permission as never), false, permission);
+    assert.equal(admin.includes(permission as never), false, permission);
   }
   assert.equal(
     [...member, ...admin].some((permission) => permission.startsWith("comment:")),
@@ -62,7 +62,6 @@ test("未登录、禁用账号与普通成员均不能读取报名", () => {
 function hasCode(error: unknown, code: string): boolean {
   return error instanceof AppError && error.code === code;
 }
-
 
 test("维修活动权限：管理员可管，成员仅 staff", () => {
   const member = permissionsForRoles(["MEMBER"]);

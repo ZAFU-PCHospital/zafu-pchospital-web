@@ -69,7 +69,7 @@ test("白名单外的字段在映射层也被拒绝（纵深防御）", () => {
 
 test("路由入参：sort 走白名单解析，其余筛选行为不变", () => {
   const input = repairListInput(
-    new URLSearchParams("status=APPROVED&result=COMPLETED&isDifficult=true&sort=repairDate:asc"),
+    new URLSearchParams("status=APPROVED&result=COMPLETED&sort=repairDate:asc"),
     2,
     20,
   );
@@ -77,7 +77,6 @@ test("路由入参：sort 走白名单解析，其余筛选行为不变", () => 
   assert.equal(input.pageSize, 20);
   assert.equal(input.status, "APPROVED");
   assert.equal(input.result, "COMPLETED");
-  assert.equal(input.isDifficult, true);
   assert.deepEqual(input.sort, [{ field: "repairDate", direction: "asc" }]);
 });
 

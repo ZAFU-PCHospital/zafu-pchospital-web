@@ -321,22 +321,21 @@ PR 中记录影响范围。不强制单独评审；但若影响其他模块，�
 最终变体。单张上限来自服务端 `UPLOAD_MAX_BYTES`（默认 10MB），客户端在选择阶段按**原图大小**
 预检；压缩只减少传输体积，不用于绕过该接收上限。
 
-`POST /api/v1/repairs` 为「提交即建单」（issue #222）：请求体是完整草稿字段 + `Idempotency-Key`
-请求头，服务端按成员自助提交同一套校验直接创建 **`PENDING`** 记录，不再先建草稿；同一幂等键
+`POST /api/v1/repairs` 为「提交即建单」（issue #222）：请求体是完整表单字段 + `Idempotency-Key`
+请求头，服务端按成员自助提交同一套校验直接创建 **`PENDING`** 记录；同一幂等键
 重试返回原记录（并发同键也只落一条）。原记录若已被管理员删除，重试返回 **409
 `REPAIR_STATE_INVALID`** 并提示刷新后重新提交，不会把已删除记录当作成功结果下发。新建页在
 提交前不落库（非图片字段暂存本机 sessionStorage）；#319 起可在提交前选择照片，确认提交后
 先建单、再复用 `POST /api/v1/repairs/:id/photos` 批量上传；记录本人也可在审核前到详情页补充
 （issue #226）。
-编辑既有记录（`DRAFT` / `REJECTED`）携带 `version`；过期版本返回
-`REPAIR_VERSION_CONFLICT`。列表支持分页、成员、分类、状态、结果、日期、疑难、典型和关键词
+编辑既有退回记录（`REJECTED`）携带 `version`；过期版本返回
+`REPAIR_VERSION_CONFLICT`。列表支持分页、成员、分类、状态、结果、日期和关键词
 筛选；普通成员只能看到本人全部状态与他人的 `APPROVED` 记录。照片内容接口要求有效 Session，
 并返回私有缓存、`nosniff`、正确 MIME 与长度。
 
-撤回审核已下线（issue #222）：`PENDING → DRAFT` 不再允许，`POST /api/v1/repairs/:id/withdraw`
-不存在。提交后如需修改，请联系管理员退回（`REJECTED`，成员可编辑后重提）或由管理员直接修正
-数据（`PATCH /api/v1/admin/repairs/:id`，原因 + 版本锁 + 审计）。历史 `WITHDRAWN` 时间线与旧
-`DRAFT` 行仍可读取（旧草稿在 #223 清理前仍可编辑 / 提交）；存量处置见 #223。
+草稿与撤回审核均已下线：状态只保留 `PENDING` / `APPROVED` / `REJECTED`；提交后如需修改，
+请联系管理员退回（`REJECTED`，成员可编辑后重提）或由管理员直接修正数据
+（`PATCH /api/v1/admin/repairs/:id`，原因 + 版本锁 + 审计）。历史软删除草稿不参与列表、统计与导出。
 
 ## M3 成员工作台与个人主页
 
@@ -375,18 +374,17 @@ GET   /api/v1/members/:memberProfileId/profile     # 他人内部主页（字段
   页面必须标注「内部可见」；
 - 他人主页对不存在、已软删除、非有效成员与无权访问统一返回 `MEMBER_PROFILE_NOT_FOUND` 404，
   避免成员枚举；
-- 工作台 `notifications` / `favorites` 为 M4 真实摘要（`available: true` + 计数 + `latest`）；
-  `ranking` 为 M5 本学年维修数量榜预览（`available: true`），失败时降级为 `available: false`。
+- 工作台 `ranking` 为本学年维修数量榜预览（`available: true`），失败时降级为 `available: false`；
+  通知与收藏功能已整体下线，响应不再包含 `notifications` / `favorites`。
 
 局部降级与日期口径：
 
 - `GET /member/dashboard` 额外返回 `degraded: MemberDashboardDegraded[]`，列出加载失败的区块
-  （`repairSummary` / `workQueue` / `recentRepairs` / `recentActivity` / `pendingServes` / `notifications` / `favorites` / `ranking`）。
-  维修四路与待补单、通知、收藏、排行查询相互独立，任一路失败**不得**让其余区块一并报错，
+  （`repairSummary` / `workQueue` / `recentRepairs` / `recentActivity` / `pendingServes` / `ranking`）。
+  维修四路与待补单、排行查询相互独立，任一路失败**不得**让其余区块一并报错，
   客户端只对失败区块渲染错误态；全部成功时该字段为空数组。失败区块回退为空数组 / 空队列，
   `repairSummary` 回退时所有 `MetricValue` 标为 `UNAVAILABLE`，**绝不**伪造 `0`。
-  通知 / 收藏失败时摘要标为 `available: false`，计数为 `null`、列表为空；
-  排行失败时 `available: false`、榜单为空，均由 `degraded` 标明该区块失败。
+  排行失败时 `available: false`、榜单为空，由 `degraded` 标明该区块失败。
 - `pendingServes` 只包含当前登录成员本人「已接待、尚未建单」的记录（按 `servedAt` 倒序；
   活动已软删除的记录不再返回），每条包含 `registrationId`、客户姓名、活动 ID / 标题与活动时间，
   供工作台继续填写预填维修表单；查询失败时返回空数组，并在 `degraded` 中标记 `pendingServes`，
@@ -399,25 +397,11 @@ GET   /api/v1/members/:memberProfileId/profile     # 他人内部主页（字段
   恒为真实数字，不再有「未配置」态。排行范围取值 `MONTH | ACADEMIC_YEAR | ALL_TIME`，
   缺省 `ACADEMIC_YEAR`。
 
-## M4 收藏与审核通知（评论已退役，issue #198）
+## 已下线的收藏 / 审核通知 / 案例库（评论已退役，issue #198）
 
-以下成员入口继续要求有效 Session / 有效成员身份，使用统一信封、requestId 与 `private, no-store`，写请求检查同源：
-
-```text
-GET    /api/v1/member/favorites
-POST   /api/v1/member/favorites
-DELETE /api/v1/member/favorites/:repairId
-GET    /api/v1/member/notifications
-POST   /api/v1/member/notifications/:id/read
-POST   /api/v1/member/notifications/read-all
-DELETE /api/v1/member/notifications/:id
-```
-
-收藏唯一约束、取消后恢复同一行及维修记录可见性不变。通知 `data` 为 `{items, unreadCount}`，分页位于 `meta.pagination`，可选 `status=UNREAD|READ`。
-
-通知只开放 `REPAIR_APPROVED` / `REPAIR_REJECTED`。列表、分页 total、未读数、工作台摘要在数据库查询前使用同一类型条件；历史评论 / 提及消息保留但不可达。单条已读 / 删除对隐藏类型与他人消息一律 `NOTIFICATION_NOT_FOUND`，全读不修改隐藏历史行。删除仍不改变状态 / readAt。`NotificationView.commentId` 保留为废弃字段，始终返回 null；维修记录不可读时的空引用 / 空摘要规则不变。
-
-审核通知仍在原审核事务内创建，向全部参与者去重发送、跳过审核人自己，兼容无成员档案的管理员。案例标记、收藏、维修备注、照片、审核意见和时间线继续开放；`/api/v1/repair-members` 仍供维修编辑 / 筛选使用。
+成员收藏、站内消息通知与案例库已整体下线：对应页面、成员接口、审核通知写入、收藏与标记能力及
+权限码均已移除；工作台待办只保留「等待审核 / 退回待处理」。数据库表与列的归档/删除按阶段实施。
+维修备注、照片、审核意见、时间线、排行榜与 `/api/v1/repair-members` 继续开放。
 
 下列五个旧 HTTP 方法已退役：
 
@@ -434,25 +418,25 @@ DELETE     /api/v1/admin/comments/:id
 
 新增（全部要求 `ADMIN` 角色对应的权限码，未登录 401、普通成员 403）：
 
-| 端点                                                     | 权限                      | 说明                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| -------------------------------------------------------- | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/v1/admin/members`                              | `member:manage`           | 成员列表：`page`/`pageSize`/`query`/`status`/`role`/`sort`；QQ 与手机号**只返回脱敏值**；含 `joinedAt` 与 `approvedRepairMinutes`（同口径维修总时长）；`sort` 白名单：`realName`/`nickname`/`studentId`/`className`/`status`/`joinedAt` —— 聚合列与关联列不可排序；`filter` 白名单：`status`(eq/neq)、`department`(eq/neq)、`realName`/`nickname`/`studentId`/`className`(contains)、`joinedAt`(gte/lte)                                                                                                         |
-| `GET /api/v1/admin/members/:id`                          | `member:manage`           | 成员详情：唯一返回 QQ / 手机号明文的端点，**每次读取写审计** `member.detail.viewed`                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `PATCH /api/v1/admin/members/:id`                        | `member:manage`           | 编辑实名 / 学号 / 班级 / 昵称；乐观锁 `version`，冲突 409 `MEMBER_PROFILE_VERSION_CONFLICT`；**响应带新的 `version`**（就地编辑要能连续提交同一行）                                                                                                                                                                                                                                                                                                                                                              |
-| `PUT /api/v1/admin/members/:id/roles`                    | `member:manage`           | 角色**全量集合** `{roles:[...]}`；撤销最后一个在册管理员 409 `MEMBER_LAST_ADMIN`                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `POST /api/v1/admin/members/batch`                       | `member:manage`           | `{memberIds, enabled}`，单次上限 50；**允许部分成功**，`failed` 带稳定错误码                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `POST /api/v1/admin/members/move`                        | `member:manage`           | `{memberIds: string[], beforeId: string \| null}`：把这几行（1–50，保持内部先后）整体拖到 `beforeId` 之前（`null` = 末尾）；整份重排写成稠密 `sortOrder`，落点没变则幂等（`moved: false`）且不写审计；任一位成员不存在 404 `RESOURCE_NOT_FOUND`                                                                                                                                                                                                                                                                  |
-| `GET /api/v1/admin/members/:id/stats`                    | `analytics:read_internal` | M5 个人统计口径的管理端入口；**已禁用成员的历史统计也可查**                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `GET /api/v1/admin/repairs`                              | `repair:read`             | 管理端维修列表：`page`/`pageSize`/`query`/`memberId`/`categoryId`/`status`/`result`/`repairDateFrom`/`repairDateTo`/`isDifficult`/`isTypical`/`flagged`/`sort`；`sort` 白名单：`repairDate`/`durationMinutes`/`status`/`result`/`memberName`/`categoryName`/`createdAt` —— 关联列按**名字**排（按 UUID 排没有意义）；`flagged=any`（典型案例 ∪ 疑难案例，issue #134）由成员案例库传入，管理端不传；未传 `status` 时默认排除 `DRAFT`（issue #220），显式 `status=DRAFT` 可查看草稿；导出**不读** `sort`，顺序固定 |
-| `PATCH /api/v1/admin/repairs/:id`                        | `repair:review`           | 修改异常数据：草稿字段 + `version` + **必填 `reason`**；**不改审核状态**                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `DELETE /api/v1/admin/repairs/:id`                       | `repair:delete`           | 软删除违规记录：`{reason}` 必填，复用 M2 `repairService.softDelete`                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `POST /api/v1/admin/repairs/batch-reviews`               | `repair:review`           | `{recordIds, decision, note?, idempotencyKey}`，单次上限 50；逐条复用单条审核，允许部分成功                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `GET /api/v1/admin/repair-categories`                    | `repair:category:manage`  | 管理端分类列表：**含已停用**，并带 `usedByRepairCount` 引用计数                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `POST /api/v1/admin/repair-categories/:id/activate`      | `repair:category:manage`  | 重新启用被误停用的分类                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| `GET /api/v1/admin/repairs/export`                       | `data:export`             | 导出：`format=csv\|xlsx` + 与列表完全相同的筛选参数；未传 `status` 时默认不导出草稿（issue #220），显式 `status=DRAFT` 可导出草稿；`fields`（逗号分隔或重复参数，白名单 `RepairExportField`）自选导出列，缺省保持原 12 列；姓名列一律真实姓名，昵称为可选列（`memberNickname` / `participantNicknames`）；返回附件流                                                                                                                                                                                             |
-| `GET /api/v1/admin/members/repair-stats`                 | `data:export`             | 成员维修统计导出的成员范围人数：与导出 SQL 同一谓词（全部未删除档案），返回 `{ total }`                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `GET /api/v1/admin/members/repair-stats/export`          | `data:export`             | 成员维修统计导出：`format=csv\|xlsx`、`repairDateFrom` / `repairDateTo`（上海自然日，按 `repairDate` 过滤）、`fields`（维度 + 指标白名单，缺省全部 9 列）；成员范围为全部未删除档案，无记录计 0；默认按参与维修次数降序、真实姓名升序；返回附件流                                                                                                                                                                                                                                                                |
-| `POST /api/v1/admin/repair-activities/attendance-export` | `data:export`             | 活动出勤统计导出（写接口走同源校验）：JSON 请求体 `{ activityIds, sheet1Fields?, sheet2Fields?, format? }`；仅 `format=xlsx`（其他格式 400 `EXPORT_FORMAT_INVALID`）；`activityIds` 至少 1 场、单次最多 200 场、不限活动状态（未删除即可）；`sheet1Fields` / `sheet2Fields` 为字段键数组，按 Sheet 分组自选字段；出勤成员排除已删除的成员档案；双 Sheet（按成员 / 按活动）；`X-Export-Row-Count` 为两 Sheet 行数之和，另附 `X-Export-Sheet1-Row-Count` / `X-Export-Sheet2-Row-Count`                             |
+| 端点                                                     | 权限                      | 说明                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| -------------------------------------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /api/v1/admin/members`                              | `member:manage`           | 成员列表：`page`/`pageSize`/`query`/`status`/`role`/`sort`；QQ 与手机号**只返回脱敏值**；含 `joinedAt` 与 `approvedRepairMinutes`（同口径维修总时长）；`sort` 白名单：`realName`/`nickname`/`studentId`/`className`/`status`/`joinedAt` —— 聚合列与关联列不可排序；`filter` 白名单：`status`(eq/neq)、`department`(eq/neq)、`realName`/`nickname`/`studentId`/`className`(contains)、`joinedAt`(gte/lte)                                                                             |
+| `GET /api/v1/admin/members/:id`                          | `member:manage`           | 成员详情：唯一返回 QQ / 手机号明文的端点，**每次读取写审计** `member.detail.viewed`                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `PATCH /api/v1/admin/members/:id`                        | `member:manage`           | 编辑实名 / 学号 / 班级 / 昵称；乐观锁 `version`，冲突 409 `MEMBER_PROFILE_VERSION_CONFLICT`；**响应带新的 `version`**（就地编辑要能连续提交同一行）                                                                                                                                                                                                                                                                                                                                  |
+| `PUT /api/v1/admin/members/:id/roles`                    | `member:manage`           | 角色**全量集合** `{roles:[...]}`；撤销最后一个在册管理员 409 `MEMBER_LAST_ADMIN`                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `POST /api/v1/admin/members/batch`                       | `member:manage`           | `{memberIds, enabled}`，单次上限 50；**允许部分成功**，`failed` 带稳定错误码                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `POST /api/v1/admin/members/move`                        | `member:manage`           | `{memberIds: string[], beforeId: string \| null}`：把这几行（1–50，保持内部先后）整体拖到 `beforeId` 之前（`null` = 末尾）；整份重排写成稠密 `sortOrder`，落点没变则幂等（`moved: false`）且不写审计；任一位成员不存在 404 `RESOURCE_NOT_FOUND`                                                                                                                                                                                                                                      |
+| `GET /api/v1/admin/members/:id/stats`                    | `analytics:read_internal` | M5 个人统计口径的管理端入口；**已禁用成员的历史统计也可查**                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `GET /api/v1/admin/repairs`                              | `repair:read`             | 管理端维修列表：`page`/`pageSize`/`query`/`memberId`/`categoryId`/`status`/`result`/`repairDateFrom`/`repairDateTo`/`sort`；`sort` 白名单：`repairDate`/`durationMinutes`/`status`/`result`/`memberName`/`categoryName`/`createdAt` —— 关联列按**名字**排（按 UUID 排没有意义）；状态只含 `PENDING` / `APPROVED` / `REJECTED`；导出**不读** `sort`，顺序固定                                                                                                                         |
+| `PATCH /api/v1/admin/repairs/:id`                        | `repair:review`           | 修改异常数据：表单字段 + `version` + **必填 `reason`**；**不改审核状态**                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `DELETE /api/v1/admin/repairs/:id`                       | `repair:delete`           | 软删除违规记录：`{reason}` 必填，复用 M2 `repairService.softDelete`                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `POST /api/v1/admin/repairs/batch-reviews`               | `repair:review`           | `{recordIds, decision, note?, idempotencyKey}`，单次上限 50；逐条复用单条审核，允许部分成功                                                                                                                                                                                                                                                                                                                                                                                          |
+| `GET /api/v1/admin/repair-categories`                    | `repair:category:manage`  | 管理端分类列表：**含已停用**，并带 `usedByRepairCount` 引用计数                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `POST /api/v1/admin/repair-categories/:id/activate`      | `repair:category:manage`  | 重新启用被误停用的分类                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `GET /api/v1/admin/repairs/export`                       | `data:export`             | 导出：`format=csv\|xlsx` + 与列表完全相同的筛选参数；`fields`（逗号分隔或重复参数，白名单 `RepairExportField`）自选导出列，缺省保持原 12 列；姓名列一律真实姓名，昵称为可选列（`memberNickname` / `participantNicknames`）；返回附件流                                                                                                                                                                                                                                               |
+| `GET /api/v1/admin/members/repair-stats`                 | `data:export`             | 成员维修统计导出的成员范围人数：与导出 SQL 同一谓词（全部未删除档案），返回 `{ total }`                                                                                                                                                                                                                                                                                                                                                                                              |
+| `GET /api/v1/admin/members/repair-stats/export`          | `data:export`             | 成员维修统计导出：`format=csv\|xlsx`、`repairDateFrom` / `repairDateTo`（上海自然日，按 `repairDate` 过滤）、`fields`（维度 + 指标白名单，缺省全部 9 列）；成员范围为全部未删除档案，无记录计 0；默认按参与维修次数降序、真实姓名升序；返回附件流                                                                                                                                                                                                                                    |
+| `POST /api/v1/admin/repair-activities/attendance-export` | `data:export`             | 活动出勤统计导出（写接口走同源校验）：JSON 请求体 `{ activityIds, sheet1Fields?, sheet2Fields?, format? }`；仅 `format=xlsx`（其他格式 400 `EXPORT_FORMAT_INVALID`）；`activityIds` 至少 1 场、单次最多 200 场、不限活动状态（未删除即可）；`sheet1Fields` / `sheet2Fields` 为字段键数组，按 Sheet 分组自选字段；出勤成员排除已删除的成员档案；双 Sheet（按成员 / 按活动）；`X-Export-Row-Count` 为两 Sheet 行数之和，另附 `X-Export-Sheet1-Row-Count` / `X-Export-Sheet2-Row-Count` |
 
 导出与批量操作的约定：
 
@@ -464,9 +448,6 @@ DELETE     /api/v1/admin/comments/:id
 - 导出筛选条件与 `GET /api/v1/admin/repairs` **同源**（复用同一个 `listWhere`），
   所以「筛选后导出」等于「界面所见即所得」；CSV 上限 20000 行、XLSX 上限 5000 行，超出返回 409
   `EXPORT_ROW_LIMIT_EXCEEDED` 而**不静默截断**。
-- 管理端列表与导出默认**不含草稿**（issue #220）：`status` 缺省时「全部」=
-  `PENDING`/`APPROVED`/`REJECTED`；显式 `status=DRAFT` 仍可查看与导出草稿（客服 / 异常处理用）。
-  成员列表不受影响（成员必须看到自己的草稿）；该默认只对持有 `repair:review` 的视图生效。
 - CSV 带 UTF-8 BOM 与 CRLF，并对 `=`/`+`/`-`/`@` 开头的单元格做公式注入防护；
   图片不嵌入表格，只输出记录 ID 与照片 URL。每次导出写审计 `repair.exported`。
 - 自选导出字段（issue #442 / #443 / #441）：三类导出都接受白名单字段参数，服务端校验
@@ -658,8 +639,8 @@ DELETE     /api/v1/admin/comments/:id
 
 ### 审核前补充照片（issue #226）
 
-- 照片上传 / 排序 / 删除的权限从 `DRAFT` / `REJECTED` 扩展到：**记录本人**且
-  （`DRAFT` / `REJECTED`，或 `PENDING` 且 `reviewedAt` 为空）。
+- 照片上传 / 排序 / 删除的权限从 `REJECTED` 扩展到：**记录本人**且
+  （`REJECTED`，或 `PENDING` 且 `reviewedAt` 为空）。
 - 仍要求 `repair:update`，仅记录本人；管理员不代传。审核通过后写入返回 `REPAIR_STATE_INVALID`；
   退回后按现有 `REJECTED` 可编辑规则继续补充。
 - 写接口在事务内 `SELECT ... FOR UPDATE` 锁定记录并复核状态与照片数；审核先完成时补传失败，
@@ -678,13 +659,6 @@ DELETE     /api/v1/admin/comments/:id
   `repairListInclude`，不再读取列表 DTO 不返回的审核记录与时间线及其关联用户；
   详情继续使用 `repairDetailInclude`。列表 DTO、照片元数据、参与人、排序筛选、机主电话
   权限与导出均不变；无 Schema / Migration / 索引变更。
-
-### 成员案例库准入规则（issue #134，前端页面，无新接口）
-
-`/member/cases` 取数复用 `GET /api/v1/repairs` 的既有筛选
-（`status=APPROVED` + `categoryId` / `query` + 分页），不单开接口 —— 普通成员本来就能看到他人的 `APPROVED` 记录，案例库只是换一种读法：只读、无状态动作、每页 12 条。分页沿用 `.repair-pagination` 的上一页 / 下一页。
-
-准入口径（issue #134）：案例库只收录**被标记**的已通过记录。「全部已标记」档传 `flagged=any` —— 列表新增参数，白名单仅 `any` 一个取值（空值不过滤、非法值 400 `VALIDATION_FAILED`），语义为「`isTypical` 或 `isDifficult` 之一」的**并集**，单条记录维度过滤（双标不重复）。`isTypical` / `isDifficult` 两个既有参数保持平铺 AND 语义不变（都传 = 要求两条都标），「典型案例」「疑难案例」两个单标记档继续沿用。管理端列表与导出不传 `flagged`，行为零变化。
 
 ### 仍由应用层表达的展示顺序
 
@@ -911,10 +885,7 @@ DELETE     /api/v1/admin/comments/:id
 - `POST /api/v1/member/repair-activities/:id/revert-serve` 只允许撤销「已接待、未建单」的接待：
   登记恢复到接待前状态（签过到回 `CHECKED_IN`，否则回 `REGISTERED`）；已建单 / 已提交 / 已审核
   的接待返回 409（属于审核流程）。审计 `repair_activity.registration_serve_reverted` 记录恢复状态。
-- **旧数据过渡**（PR #221 之前的接待草稿）：登记仍关联 `DRAFT` 且未提交时保留原撤销能力——
-  撤销会删除该草稿及照片，并清理评论 / 收藏 / 通知（#195），审计额外记录 `deletedRecordId`；
-  照片同时清理 display 与 thumbnail 两类文件（含已软删除照片，键去重），文件删除在事务提交后
-  进行，失败只记录服务端日志，不影响撤销结果。已提交 / 已审核仍返回 409。存量处置见 #223。
+  历史旧草稿兼容入口已随草稿功能下线：已创建维修记录的登记不能再按「撤销接待」删除记录。
 
 新增错误码：`ACTIVITY_SERVE_PENDING`(409)（取代 `ACTIVITY_SERVE_DRAFT_PENDING`）。
 
@@ -932,7 +903,7 @@ DELETE     /api/v1/admin/comments/:id
 - 列表搜索（`query`）增加机主姓名匹配；**机主电话不参与搜索**。
 - 导出列新增「机主姓名 / 机主电话」，位置在「维修成员」之后；导出限 `data:export` 且已有审计，
   不做掩码。
-- 摘要取值链（列表 / 案例库 / 通知 / 成员摘要）：`remark` 优先 → 老记录的 `content` 回退 →
+- 摘要取值链（列表 / 成员摘要）：`remark` 优先 → 老记录的 `content` 回退 →
   占位「未填写备注」。
 
 ### 维修表单的机型字段（issue #218）
@@ -941,7 +912,7 @@ DELETE     /api/v1/admin/comments/:id
   `deviceModel?: string | null`：去首尾空白、空串落 `null`，上限 60 字（与 `device_model VARCHAR(60)`
   对齐）；非字符串超限 400 `VALIDATION_FAILED`，`fieldErrors.deviceModel`。缺省表示「不动」。
 - **提交审核必填**（`POST /api/v1/repairs/:id/submit`，含退回后重提）：缺机型返回 400
-  `REPAIR_SUBMISSION_INCOMPLETE` 并定位 `fieldErrors.deviceModel`；草稿仍可暂时为空
+  `REPAIR_SUBMISSION_INCOMPLETE` 并定位 `fieldErrors.deviceModel`；保存阶段可暂时为空
   （活动落单可能还没有带出报名机型），填写后即受上限校验。
 - 历史记录**不回填**，`RepairView.deviceModel` 可为 `null`（详情显示「—」）；活动接待补单会把
   报名时填写的机型经预填带入维修记录（issue #221），成员可在表单里修改，保存以修改值为准。
@@ -964,11 +935,7 @@ DELETE     /api/v1/admin/comments/:id
   姓名或昵称输入框按已输入内容进行不区分大小写的包含匹配，直接选择候选成员添加；仅匹配既有
   可添加成员，已选成员和创建人不再列出。chip 旁「移除」删除，创建人 chip 固定不可移除。
   标题旁常驻已选人数与上限；满 9 人时输入框禁用并显示「已到达上限」，移除协作者后可继续添加。
-- 审核通知：`POST /api/v1/admin/repairs/:id/reviews`（含批量审核）的通知收件人从「创建人」
-  改为**全部参与者**，审核人本人若是参与者则剔除自己；通知表结构与类型不变。
-  通知列表、标已读响应与工作台摘要均继承现有记录可见性；通知事件保留，但当前收件人不可读取
-  记录时，`repairRecordId`、`commentId` 与 `repairExcerpt` 返回 `null`，界面不展示详情跳转。
-  额外参与者仍不能读取他人草稿 / 待审 / 退回记录；创建人与持 `repair:review` 者保留详情入口。
+- 审核结果不再写站内通知；额外参与者仍不能读取他人待审 / 退回记录；创建人与持 `repair:review` 者保留详情入口。
 - 统计口径：全部正式统计（成员列表计数、排行榜、分类分布、月度趋势、成员摘要）改为按
   **参与关系**——每名参与者各计一次、时长取记录上的同一值；列表可见性不变（本人创建任意
   状态 + 全部已通过）；管理端列表 `memberId` 筛选与 `query` 姓名搜索按「参与过」匹配。
@@ -1359,7 +1326,7 @@ API / 两个步骤页的自环，不做二次 decode，非法值回退角色默�
 - 分组白名单：members=status/department，repairs=status/result，join-applications=status/provisionStatus，invite-codes=status（派生生效状态），audit-logs=result/actorType。无其他统计指标、统计导出或新的导出权限。
 - `JoinApplicationSummary.approvedAt: string | null` 是既有 PASSED 审核记录最早的服务端 `createdAt`；补记备注不改变它，历史缺失保持 null。原 `lastReviewedAt` 继续表示填写的面试时间，列表分别显示两列。新增通过时间排序/日期筛选不新增列、不伪造历史时间；不改变公开回执与详情披露范围。
 - 报名列表/计数/分组/导出复用参数化 `joinQueryWhere`；通过时间派生式复用已有 `(application_id, created_at)` 索引定位审核记录。维修列表/导出继续共用 `listWhere`，并统一使用 `repairOrderBy`。两个导出保留原列/超限拒绝/权限与审计，不增加地址或统计列；新文本条件值和关键词不进入审计摘要。
-- 管理端维修默认排除草稿保持有效；显式 `status=DRAFT` 或列级 `status:eq:DRAFT` 才选择草稿，其他标记/条件不隐式解除默认限制。
+- 管理端维修状态筛选只含 `PENDING` / `APPROVED` / `REJECTED`。
 - 五个管理列表成功/失败均 `private, no-store`。共用客户端查询取消旧请求并丢弃旧结果，保留已有列表；不会悬停预取详情或按输入字符发请求。
 - 页面 URL 仅保留受控排序、日期与枚举条件，不带姓名、QQ、手机号、学号等文本。刷新/回退恢复可分享部分，从第一页重新读取；清除统一恢复查询默认值，列宽通过独立动作恢复。
 
@@ -1398,7 +1365,7 @@ QQ / 手机号沿用列表脱敏结果，不导出邮箱、凭据或内部账号
 | view       | 数据                                                                                                                           | 权限与读取                                                                                                                                                 |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | live       | 原 activity/attended/attendanceCheckedInAt/canAdmin/eligible/queue/pendingServeRegistration，另加 servedCount、attendanceCount | activity:staff；不查询 SERVED 明细、repairRecord 关系或出勤姓名关系。servedCount 管理员全场、成员本人；attendanceCount 成员为 null，管理员为本场出勤记录数 |
-| served     | `{ served: StaffServedRow[] }`                                                                                                 | activity:staff；成员在库层仅本人，管理员全场；保留排序、旧草稿兼容、canFill/canRevert 及脱敏                                                               |
+| served     | `{ served: StaffServedRow[] }`                                                                                                 | activity:staff；成员在库层仅本人，管理员全场；保留排序、canFill/canRevert 及脱敏                                                                           |
 | attendance | `{ attendanceMembers: StaffAttendanceMemberView[] }`                                                                           | activity:admin；复用 checkedInAt/id 升序与展示名回退，只含 memberProfileId/name/checkedInAt；成员 403，查询前拒绝                                          |
 
 live 用分组计数与最小字段读取替代历史/名单明细。管理员新增独立本人出勤与计数分支，

@@ -18,8 +18,8 @@ export type MemberNavGroup = {
 };
 
 /**
- * UX R3 / N1 · 口径 M-B：公开导航占 01–05，成员整段 +1 → 06–14，
- * 延续「公开 / 成员分段」历史约定（概览 06，维修 07–10，互动 11–13，账户 14）。
+ * 公开导航占 01–05，成员入口编号延续为 06–10：
+ * 概览 06，维修 07–09，账户 10。
  */
 export const memberNav: readonly MemberNavGroup[] = [
   {
@@ -64,44 +64,6 @@ export const memberNav: readonly MemberNavGroup[] = [
         href: "/member/repair-activities",
         icon: "calendar",
       },
-      {
-        index: "10",
-        label: "案例库",
-        shortLabel: "案例",
-        labelEn: "Case Library",
-        href: "/member/cases",
-        icon: "book",
-      },
-    ],
-  },
-  {
-    id: "community",
-    title: "互动",
-    items: [
-      {
-        index: "11",
-        label: "消息通知",
-        shortLabel: "消息",
-        labelEn: "Notifications",
-        href: "/member/notifications",
-        icon: "bell",
-      },
-      {
-        index: "12",
-        label: "我的收藏",
-        shortLabel: "收藏",
-        labelEn: "Favorites",
-        href: "/member/favorites",
-        icon: "heart",
-      },
-      {
-        index: "13",
-        label: "排行榜",
-        shortLabel: "排行",
-        labelEn: "Rankings",
-        href: "/member/rankings",
-        icon: "trophy",
-      },
     ],
   },
   {
@@ -109,7 +71,7 @@ export const memberNav: readonly MemberNavGroup[] = [
     title: "账户",
     items: [
       {
-        index: "14",
+        index: "10",
         label: "个人资料",
         shortLabel: "资料",
         labelEn: "Profile",
@@ -121,10 +83,7 @@ export const memberNav: readonly MemberNavGroup[] = [
 ] as const;
 
 /**
- * 窄屏底部标签栏（issue #334）。
- *
- * 「活动」直接进入 `/member/repair-activities`，替代原「消息」标签；
- * 消息入口保留在工作台快捷操作与桌面侧栏，底部栏不再重复。
+ * 窄屏底部标签栏（issue #334）：「活动」直接进入 `/member/repair-activities`。
  *
  * MemberNav 必须直接消费此数组；组件层暂无渲染测试基建，改回组件内局部数组
  * 时只能靠评审/注释把关。类型直接复用 ShellTab，ShellTab 增加必填字段会在这里
@@ -205,13 +164,11 @@ export const memberCopy = {
       evening: "晚上好",
     },
 
-    /** 待办数字带：四项全部指向可行动的列表 / 页面。 */
+    /** 待办数字带：两项全部指向可行动的列表。 */
     actionTitle: "待办",
     actionTag: "To-do",
-    actionDraft: "草稿待提交",
     actionPending: "等待审核",
     actionRejected: "退回待处理",
-    actionUnread: "未读消息",
     actionAllClear: "待办都处理完了，去登记一次新的维修吧",
 
     /** 活动接待完成后尚未建单的记录；入口复用现有预填维修表单。 */
@@ -236,7 +193,6 @@ export const memberCopy = {
 
     queueTitle: "待处理维修",
     queueTag: "Work Queue",
-    queueDraft: "草稿",
     queuePending: "待审核",
     queueRejected: "已退回",
     queueEmpty: "当前没有待处理的维修记录",
@@ -250,15 +206,8 @@ export const memberCopy = {
     quickAllDesc: "查看、筛选我的记录",
     quickActivities: "维修活动",
     quickActivitiesDesc: "报名与接待活动",
-    quickNotifications: "消息通知",
-    quickNotificationsDesc: "维修审核动态",
-    quickFavorites: "我的收藏",
-    quickFavoritesDesc: "收藏的案例记录",
     quickRankings: "排行榜",
     quickRankingsDesc: "本学年维修榜",
-    /** 案例库没有进窄屏底部标签栏，工作台快捷入口是它在手机上的主要入口。 */
-    quickCases: "案例库",
-    quickCasesDesc: "典型案例与疑难案例",
     quickProfile: "编辑个人资料",
     quickProfileDesc: "昵称、学号与班级",
 
@@ -266,12 +215,6 @@ export const memberCopy = {
     recentTag: "Recent Approved",
     recentEmpty: "暂时还没有已通过的维修记录",
     recentMore: "查看全部记录",
-
-    /** 工作台底部：M4 通知/收藏与 M5 排行均为真实数据 */
-    upcomingTitle: "交流与后续",
-    upcomingTag: "Community",
-    upcomingNotifications: "消息通知",
-    upcomingFavorites: "收藏",
 
     rankingTitle: "维修排行",
     rankingTag: "Rankings",
@@ -360,12 +303,9 @@ export const memberCopy = {
     recentEmpty: "该成员暂时还没有已通过的维修记录",
     selfAction: "这是你自己的主页，前往个人资料编辑",
     /** 明确说明他人视图的可见性边界 */
-    visibilityNote: "仅展示已通过的维修记录；草稿、待审核与已退回记录不可见",
+    visibilityNote: "仅展示已通过的维修记录；待审核与已退回记录不可见",
   },
 } as const;
-
-/** 通知列表标记已读 / 全部已读 / 删除成功后派发；成员端页面据此刷新自身状态 */
-export const MEMBER_NOTIFICATIONS_CHANGED_EVENT = "member:notifications-changed";
 
 /** 成员资料保存成功后派发；侧栏账号菜单据此刷新展示名（昵称可能变化） */
 export const MEMBER_PROFILE_UPDATED_EVENT = "member:profile-updated";

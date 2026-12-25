@@ -3,12 +3,7 @@ import { adminCopy, adminShared } from "@/config/admin";
 import { tableField } from "@/config/table-queries";
 import { formatDurationMinutes } from "@/config/member";
 import { formatShanghaiDate } from "@/lib/shanghai-date";
-import {
-  formatRepairParticipants,
-  repairCopy,
-  repairResultLabels,
-  repairStatusLabels,
-} from "@/config/repairs";
+import { formatRepairParticipants, repairResultLabels, repairStatusLabels } from "@/config/repairs";
 import { UNCATEGORIZED_LABEL } from "@/types/contracts";
 import type { RepairView } from "@/types/contracts";
 import type { TableViewSpec } from "@/types/table";
@@ -122,25 +117,12 @@ export const repairTableSpec: TableViewSpec<RepairView, RepairTableContext> = {
       label: copy.table.status,
       kind: "select",
       width: 156,
-      title: (record) =>
-        [
-          repairStatusLabels[record.status],
-          record.isDifficult ? repairCopy.list.difficult : "",
-          record.isTypical ? repairCopy.list.typical : "",
-        ]
-          .filter(Boolean)
-          .join("、"),
+      title: (record) => repairStatusLabels[record.status],
       render: (record) => (
         <span className="admin-tags">
           <span className={`repair-tag repair-tag--${record.status.toLowerCase()}`}>
             {repairStatusLabels[record.status]}
           </span>
-          {record.isDifficult ? (
-            <span className="admin-tag">{repairCopy.list.difficult}</span>
-          ) : null}
-          {record.isTypical ? (
-            <span className="admin-tag admin-tag--accent">{repairCopy.list.typical}</span>
-          ) : null}
         </span>
       ),
     },

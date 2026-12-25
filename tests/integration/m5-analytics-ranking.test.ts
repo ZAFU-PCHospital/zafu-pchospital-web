@@ -57,7 +57,7 @@ dbTest("#115 后台保存后首页读取实时统计：多人参与不放大设�
         createdAt: new Date(),
       },
     });
-    for (const status of ["DRAFT", "PENDING", "REJECTED"] as const) {
+    for (const status of ["PENDING", "REJECTED"] as const) {
       await seedRepair(a.memberProfileId, { date: CONTROLLED_DAY, status });
     }
     await seedRepair(a.memberProfileId, { date: CONTROLLED_DAY, deleted: true });
@@ -236,7 +236,7 @@ async function seedRepair(
   memberProfileId: string,
   options: {
     date: string;
-    status?: "DRAFT" | "PENDING" | "APPROVED" | "REJECTED";
+    status?: "PENDING" | "APPROVED" | "REJECTED";
     durationMinutes?: number | null;
     categoryId?: string | null;
     deleted?: boolean;
@@ -399,7 +399,6 @@ dbTest("M5 只有 APPROVED 且未软删除的记录进入统计与排行", async
   const inRange = `${current}-15`;
 
   await seedRepair(a.memberProfileId, { date: inRange, status: "APPROVED" });
-  await seedRepair(a.memberProfileId, { date: inRange, status: "DRAFT" });
   await seedRepair(a.memberProfileId, { date: inRange, status: "PENDING" });
   await seedRepair(a.memberProfileId, { date: inRange, status: "REJECTED" });
   await seedRepair(a.memberProfileId, { date: inRange, status: "APPROVED", deleted: true });

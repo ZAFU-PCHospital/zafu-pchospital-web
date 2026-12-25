@@ -112,10 +112,7 @@ Route、调用方、Contract、测试与文档；不能留下字段、Enum、错
 - 改密、密码重置和成员禁用必须在事务内撤销相关有效 Session。
 - 成员资料更新在 Serializable 事务内「读写版本 + 递增版本 + 写审计」，
   乐观锁失败重试至多 3 次；审计与业务行同事务提交或一同回滚。
-- 通知删除、收藏取消写 `deleted_at`，默认查询排除已删除行；评论已统一退役，历史删除标记保留。
-- `repair_favorites` 再次收藏恢复同一行并刷新 `created_at` / `updated_at`；
-  唯一约束 `(member_profile_id, repair_record_id)` 保证并发下不会产生重复关联。
-- 通知软删除不改 `status` / `read_at`。收藏增减与 `AuditLog` 同事务；审核通知仍与审核同事务写入。
+- 评论已统一退役，历史删除标记保留；收藏与站内通知功能已下线，表与列在阶段一暂保留、阶段二归档后删除。
 - 公开内容与展示策略是**单行配置**（`public_content_settings`，主键固定为 `public-content`），
   写入走 upsert 而不是 insert；表里没有行时按契约默认值（全部关闭 + 仅昵称）处理，
   读不到配置**不等于**可以公开。
@@ -139,6 +136,12 @@ M4 引入 `repair_comments`、`comment_mentions`、`repair_favorites`、`notific
 （Migration `20260918120000_p2_m4_community`）。四张表均为 InnoDB、`utf8mb4_unicode_ci`，
 外键指向 `member_profiles` / `repair_records` / `repair_comments`，`ON DELETE RESTRICT`，
 不含 QQ、手机号或学号。
+
+收藏、站内通知、案例库与典型/疑难标记已整体下线：成员/管理端界面、API、Service、权限、错误码、
+审核通知写入与测试已移除（阶段一）。`repair_favorites` / `notifications` 表与
+`repair_records.is_difficult` / `is_typical` 列在阶段一暂保留以支持代码回滚，阶段二部署前归档到
+`/opt/zafu-pchospital-backups/` 后由前向 Migration 删除。`repair_comments` / `comment_mentions`
+继续保留为历史兼容表。旧草稿退役脚本 `retire:repair-drafts` 已随草稿功能移除。
 
 M6 批次 2 引入 `public_content_settings`
 （Migration `20260923100000_p2_m6_public_content_settings`）：InnoDB、`utf8mb4_unicode_ci`，
@@ -335,9 +338,9 @@ repair_activities 1000 / login_throttles 800 / notifications 1200）：
 
 ## 评论退役与历史兼容（issue #198）
 
-评论 / 回复 / 提及及后台管理已下线；通知所有查询和单条 / 全部已读 / 删除操作仅开放 `REPAIR_APPROVED`、`REPAIR_REJECTED`。历史 `MENTIONED` / `REPAIR_COMMENTED` 行保留，不计入分页、未读数或工作台摘要，也不被全读改写。
+评论 / 回复 / 提及及后台管理已下线；站内通知与收藏功能也已下线，不再提供通知查询 / 已读 / 删除或收藏读写入口。历史 `notifications` 表在阶段一暂保留，阶段二归档后删除；历史评论行继续保留。
 
-本轮不修改 Schema / Migration，不清理历史数据。`repair_comments`、`comment_mentions`、`notifications.comment_id` 及 RESTRICT 关联继续存在；#195 的目标接待草稿撤销仍按通知 → 提及 → 回复 → 根评论等原顺序处理历史关联，不扩大清理范围。历史评论审计照常可读。
+阶段一不修改 Schema / Migration，不清理历史数据。`repair_comments`、`comment_mentions` 及 RESTRICT 关联继续存在；旧评论 API 仍只返回认证 / 同源 / 404 信封。历史评论审计照常可读。生产历史软删除 `DRAFT` 行在阶段二归档后统一清理。
 
 ---
 

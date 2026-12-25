@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { adminCopy, adminNav } from "../../src/config/admin";
 import type { RepairDetailView } from "../../src/types/contracts";
 
-test("#198 成员 / 管理详情移除评论，仍显示收藏、标记、备注、照片和审核操作", async (t) => {
+test("#198 成员 / 管理详情移除评论，仍显示备注、照片和审核操作", async (t) => {
   (globalThis as unknown as { React: typeof React }).React = React;
   const hooks = createRequire(import.meta.url)("react") as typeof React;
   const record = {
@@ -24,12 +24,8 @@ test("#198 成员 / 管理详情移除评论，仍显示收藏、标记、备注
     deviceModel: null,
     content: null,
     remark: "保留的维修备注",
-    isDifficult: true,
-    isTypical: true,
-    isFavorited: false,
     canEdit: false,
     canAttachPhotos: false,
-    canFlag: false,
     canReview: false,
     photoLimits: { maxBytes: 10 * 1024 * 1024, maxFiles: 9 },
     photos: [],
@@ -61,16 +57,11 @@ test("#198 成员 / 管理详情移除评论，仍显示收藏、标记、备注
       timelineLabels: {},
     }),
   );
-  assert.doesNotMatch(member, /交流讨论|发表评论|community-thread|community-composer/);
-  for (const text of [
-    "收藏",
-    "疑难案例",
-    "典型案例",
-    "保留的维修备注",
-    "维修照片",
-    "审核信息",
-    "记录时间线",
-  ])
+  assert.doesNotMatch(
+    member,
+    /交流讨论|发表评论|community-thread|community-composer|收藏|疑难案例|典型案例/,
+  );
+  for (const text of ["保留的维修备注", "维修照片", "审核信息", "记录时间线"])
     assert.ok(member.includes(text), text);
 
   memberRender = false;

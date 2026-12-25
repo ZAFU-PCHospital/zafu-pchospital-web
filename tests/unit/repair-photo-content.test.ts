@@ -196,7 +196,9 @@ test("缩略图文件缺失时 read 回退展示图，并用实际文件重算 E
 test("describe 仍保留权限校验：无读取权限的用户得到 REPAIR_NOT_FOUND", async () => {
   const service = createRepairPhotoService(fakeStorage({}));
   fakeDb(
-    photoRow({ record: { deletedAt: null, status: "DRAFT", memberProfile: { userId: OWNER_ID } } }),
+    photoRow({
+      record: { deletedAt: null, status: "PENDING", memberProfile: { userId: OWNER_ID } },
+    }),
   );
   await assert.rejects(
     () => service.describe("photo-1", other, "display"),

@@ -9,7 +9,6 @@ export const repairCopy = {
     quickFilters: {
       all: "全部",
       pending: "待审核",
-      draft: "草稿",
       rejected: "已退回",
     },
     filters: {
@@ -27,8 +26,6 @@ export const repairCopy = {
       allResults: "全部结果",
       more: "更多筛选",
       less: "收起筛选",
-      difficult: "仅看疑难案例",
-      typical: "仅看典型案例",
       submit: "搜索",
       reset: "清除",
     },
@@ -50,8 +47,6 @@ export const repairCopy = {
     missingDate: "日期待填",
     missingDeviceModel: "—",
     missingResult: "结果待填",
-    difficult: "疑难",
-    typical: "典型",
     view: "查看",
     previousPage: "上一页",
     nextPage: "下一页",
@@ -65,7 +60,7 @@ export const repairCopy = {
   edit: {
     title: "编辑维修记录",
     label: "Edit Repair",
-    lead: "保存草稿不会进入统计；提交后等待管理员审核",
+    lead: "提交后等待管理员审核",
   },
   detail: {
     title: "维修记录详情",
@@ -99,7 +94,6 @@ export const repairPhotoCopy = {
   zoomOut: "适应窗口",
 } as const;
 export const repairStatusLabels: Record<(typeof RepairStatus)[number], string> = {
-  DRAFT: "草稿",
   PENDING: "待审核",
   APPROVED: "已通过",
   REJECTED: "已退回",
@@ -150,13 +144,11 @@ export const repairEditorCopy = {
   participantsRemoveLabel: "移除参与成员 {name}",
   participantsCount: "已选 {count} / {limit} 人",
   participantsLimit: "已到达上限",
-  /** 表单是「先存草稿、再提交」两步，必填只针对提交那一刻。 */
-  requiredNote: "草稿可暂不填完必填项",
   dateHint: "默认今天；不得晚于今天",
   deviceModelLabel: "机型",
   deviceModelPlaceholder: "如：联想小新 Air 14",
   deviceModelHint: `必填，最多 ${repairFieldLimits.deviceModelMaxLength} 字；填写品牌 + 型号即可`,
-  /** 活动草稿会由接待落单带出报名机型。 */
+  /** 活动接待补单会由登记行带出报名机型。 */
   deviceModelActivityHint: "已自动带出客户预约时填写的机型，可直接修改",
   deviceModelRequired: "请填写机型",
   ownerNameLabel: "机主姓名",
@@ -165,7 +157,7 @@ export const repairEditorCopy = {
   ownerPhoneHint: "11 位中国大陆手机号",
   durationHint: `${repairFieldLimits.durationMinutesMin}–${repairFieldLimits.durationMinutesMax} 分钟，填写实际耗时`,
   remarkLabel: "备注",
-  remarkHint: `选填，最多 ${repairFieldLimits.remarkMaxLength} 字。备注会展示在案例库摘要中，请勿填写机主电话等敏感信息`,
+  remarkHint: `选填，最多 ${repairFieldLimits.remarkMaxLength} 字。请勿填写机主电话等敏感信息`,
   /** 「备注 + 照片」合并块：照片从提交必填降级为选填附件。 */
   attachmentsTitle: "备注与附件",
   /** 照片上限来自服务端（随详情下发），所以文案留占位符而不是写死数字。 */
@@ -225,12 +217,11 @@ export const repairEditorCopy = {
   resultLabel: "维修结果",
   /** 新建页从 sessionStorage 恢复未提交内容时的提示。 */
   createDraftRestored: "已恢复上次未提交的内容",
-  /** 活动接待补单：不落草稿，提交时才创建维修单。 */
+  /** 活动接待补单：提交时才创建维修单。 */
   serveStageAndBack: "暂存返回",
   serveSubmitNote: "未提交内容暂存在本机，可从「已接待」继续填写",
-  /** 维修结果默认值提示：编辑存量记录可保存草稿；新建 / 接待补单只有提交。 */
+  /** 维修结果默认值提示。 */
   resultDefaultHint: "维修结果默认为「{result}」",
-  resultDefaultHintSubmitOnly: "维修结果默认为「{result}」",
   photoTooLarge: "「{name}」有 {size}，超过单张 {limit} 的上限，请压缩或换一张",
   photoTooMany: "已上传 {count} 张，最多只能再传 {remain} 张",
 };
@@ -255,7 +246,7 @@ export function formatRepairParticipants(record: {
 /** 成员端不填写维修结果，缺省按「已完成」记录；管理员仍可在管理端改成「未完成」。 */
 export const defaultRepairResult: RepairResult = "COMPLETED";
 export const repairTimelineLabels = {
-  CREATED: "创建草稿",
+  CREATED: "创建记录",
   UPDATED: "修改记录",
   PHOTO_ADDED: "添加照片",
   PHOTO_REMOVED: "移除照片",
@@ -265,5 +256,4 @@ export const repairTimelineLabels = {
   APPROVED: "审核通过",
   REJECTED: "审核退回",
   DELETED: "软删除",
-  FLAG_CHANGED: "标记变化",
 } as const;

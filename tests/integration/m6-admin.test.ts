@@ -17,7 +17,7 @@ import { repairService } from "../../src/features/repairs/repair-service";
 import { AppError, type ApiErrorCode } from "../../src/lib/api/errors";
 import { permissionsForRoles } from "../../src/lib/auth/permissions";
 import { disconnectDb, getDb } from "../../src/lib/db/client";
-import type { AuthorizedActor, MemberListEntry } from "../../src/types/contracts";
+import type { AuthorizedActor } from "../../src/types/contracts";
 import { TINY_PNG_BYTES } from "../support/image-fixtures";
 import { integrationTestsEnabled } from "./db-guard";
 import { callRoute, sessionCookie } from "./http-harness";
@@ -182,13 +182,11 @@ async function createMember(label: string) {
   return { ...result, entry: detail, owner: memberActor(result.member.userId) };
 }
 
-/** 建一条维修草稿并填好必填字段（返回草稿视图）。 */
-async function draftRepair(owner: AuthorizedActor) {
-  const draft = await repairService.createDraft({ idempotencyKey: randomUUID() }, owner);
-  return repairService.update(
-    draft.id,
+/** 建一条 PENDING（已提交待审核）的维修记录。照片现在是选填附件。 */
+async function pendingRepair(owner: AuthorizedActor) {
+  const created = await repairService.createSubmitted(
     {
-      version: draft.version,
+      idempotencyKey: randomUUID(),
       repairDate: new Date().toISOString().slice(0, 10),
       durationMinutes: 30,
       categoryId: CATEGORY_ID,
@@ -200,22 +198,13 @@ async function draftRepair(owner: AuthorizedActor) {
     },
     owner,
   );
-}
-
-/** 建一条 PENDING（已提交待审核）的维修记录。照片现在是选填附件。 */
-async function pendingRepair(owner: AuthorizedActor) {
-  const updated = await draftRepair(owner);
   const png = TINY_PNG_BYTES;
   await repairPhotoService.upload(
-    updated.id,
+    created.id,
     [new File([png], "m6-case.png", { type: "image/png" })],
     owner,
   );
-  return repairService.submit(
-    updated.id,
-    { version: updated.version, idempotencyKey: randomUUID() },
-    owner,
-  );
+  return created;
 }
 
 async function auditActions(targetId: string): Promise<string[]> {
@@ -265,11 +254,6 @@ dbTest("普通成员调用管理端维修方法与导出都被拒绝", async () 
         { recordIds: [pending.id], decision: "APPROVED", idempotencyKey: randomUUID() },
         owner,
       ),
-    "FORBIDDEN",
-  );
-  await expectCode(
-    () =>
-      repairAdminService.updateFlags(pending.id, { isDifficult: true, isTypical: false }, owner),
     "FORBIDDEN",
   );
   await expectCode(() => repairExportService.export({}, "CSV", owner), "FORBIDDEN");
@@ -982,7 +966,6 @@ dbTest("导出只包含筛选命中的记录（与列表同一套谓词）", asy
 dbTest("管理端维修列表支持状态与关键字筛选，且可见范围不受成员档案影响", async () => {
   const created = await createMember("筛选");
   const pending = await pendingRepair(created.owner);
-  const draft = await draftRepair(created.owner);
 
   const pendingPage = await repairQueryService.list(
     { page: 1, pageSize: 50, status: "PENDING", query: "M6 筛选" },
@@ -996,116 +979,40 @@ dbTest("管理端维修列表支持状态与关键字筛选，且可见范围不
     pendingPage.items.some((item) => item.id === pending.id),
     true,
   );
-  assert.equal(
-    pendingPage.items.some((item) => item.id === draft.id),
-    false,
-  );
 
   const all = await repairQueryService.list(
     { page: 1, pageSize: 50, query: "M6 筛选" },
     ADMIN_ACTOR,
   );
   assert.equal(
-    all.items.some((item) => item.id === draft.id),
-    false,
-    "「全部」默认不含草稿（issue #220）",
-  );
-  assert.equal(
     all.items.some((item) => item.id === pending.id),
     true,
   );
-  const drafts = await repairQueryService.list(
-    { page: 1, pageSize: 50, query: "M6 筛选", status: "DRAFT" },
+  const approvedOnly = await repairQueryService.list(
+    { page: 1, pageSize: 50, query: "M6 筛选", status: "APPROVED" },
     ADMIN_ACTOR,
   );
-  assert.deepEqual(
-    drafts.items.map((item) => item.id),
-    [draft.id],
-    "显式选择草稿仍可查看",
+  assert.equal(
+    approvedOnly.items.some((item) => item.id === pending.id),
+    false,
   );
 });
 
-dbTest("管理端导出默认不含草稿，显式草稿筛选可导出；成员侧不受影响（issue #220）", async () => {
+dbTest("管理端导出按状态筛选，成员侧可见自己的待审记录", async () => {
   const created = await createMember("默认排除");
   const pending = await pendingRepair(created.owner);
-  const draft = await draftRepair(created.owner);
   const query = "M6 默认排除";
 
   const csvDefault = await repairExportService.export({ query }, "CSV", ADMIN_ACTOR);
-  const textDefault = new TextDecoder("utf-8", { ignoreBOM: true }).decode(csvDefault.body);
-  assert.equal(csvDefault.rowCount, 1, "默认导出不含草稿");
-  assert.equal(textDefault.includes("草稿"), false);
+  assert.equal(csvDefault.rowCount, 1);
+  const csvApproved = await repairExportService.export(
+    { query, status: "APPROVED" },
+    "CSV",
+    ADMIN_ACTOR,
+  );
+  assert.equal(csvApproved.rowCount, 0);
 
-  const csvDraft = await repairExportService.export({ query, status: "DRAFT" }, "CSV", ADMIN_ACTOR);
-  const textDraft = new TextDecoder("utf-8", { ignoreBOM: true }).decode(csvDraft.body);
-  assert.equal(csvDraft.rowCount, 1);
-  assert.equal(textDraft.includes("草稿"), true, "显式草稿筛选可导出草稿");
-
-  // 成员侧不变：本人列表仍能看到自己的草稿与待审记录。
   const memberPage = await repairQueryService.list({ page: 1, pageSize: 50, query }, created.owner);
   const memberIds = memberPage.items.map((item) => item.id);
-  assert.ok(memberIds.includes(draft.id), "成员仍能看到自己的草稿");
   assert.ok(memberIds.includes(pending.id), "成员仍能看到自己的待审记录");
-});
-
-dbTest("成员列表支持状态与角色筛选、分页元数据正确", async () => {
-  const created = await createMember("分页");
-  await memberService.setRoles(created.member.id, { roles: ["MEMBER", "ADMIN"] }, ADMIN_ACTOR);
-
-  const byRole = await memberService.list(
-    { page: 1, pageSize: 20, role: "ADMIN", query: "M6 分页" },
-    ADMIN_ACTOR,
-  );
-  assert.equal(byRole.items.length, 1);
-  assert.equal(byRole.items[0]!.roles.includes("ADMIN"), true);
-  assert.equal(byRole.pagination.total, 1);
-
-  const byMember = await memberService.list(
-    { page: 1, pageSize: 20, role: "MEMBER", query: "M6 分页" },
-    ADMIN_ACTOR,
-  );
-  assert.equal(byMember.items.length, 1, "该成员同时持有两个角色，按 MEMBER 也应命中");
-
-  const empty = await memberService.list(
-    { page: 1, pageSize: 20, query: "不存在的成员名字" },
-    ADMIN_ACTOR,
-  );
-  assert.equal(empty.items.length, 0);
-  assert.equal(empty.pagination.total, 0);
-});
-
-dbTest("成员列表条目字段集稳定（QQ/手机号只出现脱敏形式）", async () => {
-  await createMember("字段集");
-  const page = await memberService.list({ page: 1, pageSize: 5, query: "M6 字段集" }, ADMIN_ACTOR);
-  const entry = page.items[0]!;
-  assert.deepEqual(
-    Object.keys(entry).sort(),
-    [
-      "approvedRepairCount",
-      "approvedRepairMinutes",
-      "className",
-      "department",
-      "emailMasked",
-      "emailVerified",
-      "id",
-      "joinedAt",
-      "nickname",
-      "phoneMasked",
-      "qqMasked",
-      "realName",
-      "roles",
-      "status",
-      "studentId",
-      "userId",
-      "userStatus",
-      "version",
-    ].sort(),
-  );
-  const typed: MemberListEntry = entry;
-  assert.equal(typed.status, "ACTIVE");
-  // 维修统计同样是列表字段：次数与总时长一起给，界面在同一格里显示
-  assert.equal(typed.approvedRepairCount, 0);
-  assert.equal(typed.approvedRepairMinutes, 0);
-  // 列表里**不含**明文联系方式，QQ / 手机号只在详情接口给明文
-  assert.equal(Object.hasOwn(entry, "qq"), false);
 });

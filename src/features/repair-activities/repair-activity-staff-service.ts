@@ -23,7 +23,6 @@ import {
 } from "@/features/repair-activities/repair-activity-validation";
 import { resolveDisplayName } from "@/features/analytics/analytics-policy";
 import { createServedRepairRecord } from "@/features/repairs/repair-service";
-import { localRepairPhotoStorage } from "@/features/repairs/repair-photo-storage";
 import { repairRepository } from "@/features/repairs/repair-repository";
 import { toRepairView } from "@/features/repairs/repair-view";
 import { AppError } from "@/lib/api/errors";
@@ -94,10 +93,8 @@ export type StaffPendingServe = {
   activityTitle: string;
 };
 
-/** 存量接待草稿撤销时会删除未提交草稿及照片。 */
 export type RevertServeResultView = {
   registration: StaffRegistrationView;
-  deletedRecordId?: string;
 };
 
 /**
@@ -159,7 +156,7 @@ const registrationSelect = {
   repairRecordId: true,
   createdAt: true,
 } as const;
-const servedRecordSelect = { id: true, status: true, submittedAt: true, deletedAt: true } as const;
+const servedRecordSelect = { id: true, status: true, deletedAt: true } as const;
 type ServedRegistration = Prisma.RepairActivityRegistrationGetPayload<{
   include: { repairRecord: { select: typeof servedRecordSelect } };
 }> & { servedBy?: { realName: string } | null };
@@ -180,15 +177,13 @@ function servedRows(
           ? (row.repairRecord.status as RepairStatus)
           : null;
       const pendingRecord = row.repairRecordId === null;
-      const legacyDraft =
-        row.repairRecordId !== null && recordStatus === "DRAFT" && !row.repairRecord?.submittedAt;
       return {
         ...toStaffReg(row),
         recordStatus,
         ...(canAdmin ? { servedByName: row.servedBy?.realName.trim() || null } : {}),
         canRevert:
           memberId !== null &&
-          (pendingRecord || legacyDraft) &&
+          pendingRecord &&
           (canAdmin || row.servedByMemberProfileId === memberId),
         canFill: memberId !== null && pendingRecord && row.servedByMemberProfileId === memberId,
       };
@@ -889,11 +884,7 @@ export const repairActivityStaffService = {
   /**
    * 撤销接待：把接错客户的已接待报名恢复成接待前状态。
    *
-   * - 新流程（登记未建单）：直接恢复，没有维修记录 / 照片需要删除；
-   * - **旧数据过渡**（之前的接待草稿，登记仍关联 `repairRecordId`）：保留原撤销能力，
-   *   仅当记录仍是 `DRAFT` 且未提交时删除草稿及照片，并清理评论 / 收藏 / 通知；
-   *   已提交 / 已审核 / 已撤回的接待不能撤销（属于审核流程）。
-   *
+   * 只有尚未建单的接待可以撤销；已创建维修记录（无论状态）不能通过此入口删除记录。
    * 权限：接待者本人或活动管理员（`activity:admin`）。每一步都写审计。
    */
   async revertServe(
@@ -907,7 +898,7 @@ export const repairActivityStaffService = {
       throw new AppError("VALIDATION_FAILED", "报名 ID 无效");
     }
     const isAdmin = actor.permissions.includes("activity:admin");
-    const { cleanup, ...result } = await inSerializableTransaction(async (tx) => {
+    const updated = await inSerializableTransaction(async (tx) => {
       const reg = await tx.repairActivityRegistration.findFirst({
         where: { id: registrationId, activityId, deletedAt: null },
       });
@@ -916,84 +907,12 @@ export const repairActivityStaffService = {
         throw new AppError("ACTIVITY_REGISTRATION_STATE_INVALID", "该报名当前不是已接待状态");
       if (!isAdmin && reg.servedByMemberProfileId !== member.id)
         throw new AppError("FORBIDDEN", "只有接待者本人或活动管理员可以撤销接待");
+      if (reg.repairRecordId !== null)
+        throw new AppError("ACTIVITY_REGISTRATION_STATE_INVALID", "维修记录已创建，不能撤销接待");
 
       // 接待前的具体状态没有单独留存，用「是否签过到」还原：签过到回排队，否则回待签到。
       const restoredStatus = reg.checkedInAt ? "CHECKED_IN" : "REGISTERED";
-      let deleted: {
-        id: string;
-        photos: number;
-        comments: number;
-        favorites: number;
-        notifications: number;
-      } | null = null;
-      let cleanup: { recordId: string | null; keys: string[] } = { recordId: null, keys: [] };
-
-      if (reg.repairRecordId) {
-        const record = await tx.repairRecord.findFirst({
-          where: { id: reg.repairRecordId, deletedAt: null },
-          select: { id: true, status: true, submittedAt: true },
-        });
-        // 已撤回审核的草稿（submittedAt 非空）曾进入审核流程，不允许按「撤销接待」整条删除。
-        if (!record || record.status !== "DRAFT" || record.submittedAt)
-          throw new AppError(
-            "ACTIVITY_REGISTRATION_STATE_INVALID",
-            "维修记录已提交或不存在，不能撤销接待",
-          );
-        const photos = await tx.repairPhoto.findMany({
-          where: { repairRecordId: record.id },
-          select: { storageKey: true, thumbnailKey: true },
-        });
-        // 社区与通知子表以 RESTRICT 引用记录：作者能读自己的 DRAFT，就可能留下
-        // 评论 / 收藏 / 通知，不先清掉删记录会撞外键、把撤销打成 500。
-        const commentIds = (
-          await tx.repairComment.findMany({
-            where: { repairRecordId: record.id },
-            select: { id: true },
-          })
-        ).map((row) => row.id);
-        const favoritesDeleted = await tx.repairFavorite.deleteMany({
-          where: { repairRecordId: record.id },
-        });
-        const notificationsDeleted = await tx.notification.deleteMany({
-          where: { OR: [{ repairRecordId: record.id }, { commentId: { in: commentIds } }] },
-        });
-        await tx.commentMention.deleteMany({ where: { commentId: { in: commentIds } } });
-        const repliesDeleted = await tx.repairComment.deleteMany({
-          where: { repairRecordId: record.id, parentCommentId: { not: null } },
-        });
-        const topCommentsDeleted = await tx.repairComment.deleteMany({
-          where: { repairRecordId: record.id },
-        });
-        // 先解除登记对草稿的 RESTRICT 外键，再按外键顺序硬删草稿子表。
-        await tx.repairActivityRegistration.update({
-          where: { id: reg.id },
-          data: { repairRecordId: null },
-        });
-        await tx.repairRecordParticipant.deleteMany({ where: { repairRecordId: record.id } });
-        await tx.repairPhoto.deleteMany({ where: { repairRecordId: record.id } });
-        await tx.repairTimelineEvent.deleteMany({ where: { repairRecordId: record.id } });
-        await tx.repairRecord.delete({ where: { id: record.id } });
-        // 事务只返回最终成功结果的文件键；重试时不会把已回滚尝试写入的键也删掉。
-        cleanup = {
-          recordId: record.id,
-          keys: [
-            ...new Set(
-              photos
-                .flatMap((photo) => [photo.storageKey, photo.thumbnailKey])
-                .filter((key): key is string => Boolean(key)),
-            ),
-          ],
-        };
-        deleted = {
-          id: record.id,
-          photos: photos.length,
-          comments: repliesDeleted.count + topCommentsDeleted.count,
-          favorites: favoritesDeleted.count,
-          notifications: notificationsDeleted.count,
-        };
-      }
-
-      const updated = await tx.repairActivityRegistration.update({
+      const saved = await tx.repairActivityRegistration.update({
         where: { id: reg.id },
         data: {
           status: restoredStatus,
@@ -1010,39 +929,12 @@ export const repairActivityStaffService = {
         targetType: "RepairActivityRegistration",
         targetId: reg.id,
         result: "SUCCESS",
-        before: deleted ? { status: "SERVED", repairRecordId: deleted.id } : { status: "SERVED" },
-        after: {
-          status: restoredStatus,
-          memberProfileId: member.id,
-          ...(deleted
-            ? {
-                deletedRecordId: deleted.id,
-                photosDeleted: deleted.photos,
-                commentsDeleted: deleted.comments,
-                favoritesDeleted: deleted.favorites,
-                notificationsDeleted: deleted.notifications,
-              }
-            : {}),
-        },
+        before: { status: "SERVED" },
+        after: { status: restoredStatus, memberProfileId: member.id },
       });
-      return {
-        registration: toStaffReg(updated),
-        ...(deleted ? { deletedRecordId: deleted.id } : {}),
-        cleanup,
-      };
+      return saved;
     });
-    // 事务提交后再删磁盘文件：回滚时不会删掉仍被引用的照片。
-    await Promise.all(
-      cleanup.keys.map((key) =>
-        localRepairPhotoStorage.delete(key).catch((error) => {
-          console.error(
-            `[repairs] 撤销接待清理照片失败 record=${cleanup.recordId ?? "none"} key=${key}`,
-            error,
-          );
-        }),
-      ),
-    );
-    return result;
+    return { registration: toStaffReg(updated) };
   },
 
   /**
@@ -1135,7 +1027,7 @@ export const repairActivityStaffService = {
   /**
    * 提交即建单：接待者本人补完表单后，创建 PENDING 维修记录并关联登记。
    *
-   * 不落草稿：整个「建记录 + 参与人 + 时间线 + 关联登记」在一条事务里，
+   * 整个「建记录 + 参与人 + 时间线 + 关联登记」在一条事务里，
    * 并发 / 重试由 `createServedRepairRecord` 的行锁与幂等键兜底。
    */
   async createServeRecord(

@@ -5,16 +5,9 @@ import {
   loadMemberOverview,
   type MemberOverviewResult,
 } from "@/features/member-dashboard/member-overview-provider";
-import { summarizeFavorites } from "@/features/community/favorite-service";
-import { summarizeNotifications } from "@/features/community/notification-service";
 import { rankingService } from "@/features/analytics/ranking-service";
 import { listPendingServesForMember } from "@/features/repair-activities/repair-activity-staff-service";
-import {
-  settleCommunity,
-  toFavoriteSummary,
-  toNotificationSummary,
-  toRankingPreview,
-} from "@/features/member-dashboard/community-summary";
+import { settleCommunity, toRankingPreview } from "@/features/member-dashboard/community-summary";
 import type {
   AuthorizedActor,
   MemberDashboard,
@@ -26,7 +19,7 @@ import type {
 import { MEMBER_RECENT_REPAIR_LIMIT } from "@/types/contracts";
 
 /**
- * 成员工作台聚合服务（M3 任务书 §6.3、§9、§12.1；M4 接入通知与收藏摘要）。
+ * 成员工作台聚合服务（M3 任务书 §6.3、§9、§12.1）。
  *
  * 只接受 actor 推导出的身份，**不接受客户端传入 memberProfileId**。
  * M5 起排行接入位返回真实的本学年维修数量榜预览（`ranking`）。
@@ -38,14 +31,12 @@ export const memberDashboardService: MemberDashboardServiceContract = {
     // 工作台标题区要展示档案摘要，因此一次取回摘要所需字段；其余自助操作只取 id。
     const row = await memberProfileRepository.findActiveByUserId(actor.userId);
 
-    const [overview, notifications, favorites, ranking, pendingServes] = await Promise.all([
+    const [overview, ranking, pendingServes] = await Promise.all([
       loadMemberOverview({
         memberProfileId: row.id,
         now,
         recentLimit: MEMBER_RECENT_REPAIR_LIMIT,
       }),
-      settleCommunity(summarizeNotifications(row.id, actor)),
-      settleCommunity(summarizeFavorites(row.id)),
       settleCommunity(rankingService.getYearPreview(row.id, actor, now)),
       settleCommunity(listPendingServesForMember(row.id)),
     ]);
@@ -62,12 +53,8 @@ export const memberDashboardService: MemberDashboardServiceContract = {
       degraded: [
         ...degradedSections(overview),
         ...(pendingServes.status === "failed" ? (["pendingServes"] as const) : []),
-        ...(notifications.status === "failed" ? (["notifications"] as const) : []),
-        ...(favorites.status === "failed" ? (["favorites"] as const) : []),
         ...(ranking.status === "failed" ? (["ranking"] as const) : []),
       ],
-      notifications: toNotificationSummary(notifications),
-      favorites: toFavoriteSummary(favorites),
       ranking: toRankingPreview(ranking),
     };
   },
@@ -88,7 +75,7 @@ const EMPTY_SUMMARY: MemberRepairSummary = {
   generatedAt: new Date(0).toISOString(),
 };
 
-const EMPTY_QUEUE: MemberWorkQueue = { draftCount: 0, pendingCount: 0, rejectedCount: 0 };
+const EMPTY_QUEUE: MemberWorkQueue = { pendingCount: 0, rejectedCount: 0 };
 
 /** 列出失败的区块名，供页面做局部错误展示。 */
 function degradedSections(overview: MemberOverviewResult): MemberDashboardDegraded[] {
