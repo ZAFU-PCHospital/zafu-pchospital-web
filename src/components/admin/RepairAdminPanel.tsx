@@ -19,7 +19,6 @@ import { adminCopy, adminShared } from "@/config/admin";
 import { repairStatusLabels } from "@/config/repairs";
 import { adminFetch } from "@/features/admin/admin-client";
 import { createIdempotencyKey } from "@/lib/idempotency-key";
-import { AdminBatchTools } from "@/components/admin/AdminBatchTools";
 import { AdminListToolbar } from "@/components/admin/AdminListToolbar";
 import { AdminListEnd, useAdminList } from "@/components/admin/useAdminList";
 import { AdminToast } from "@/components/admin/AdminToast";
@@ -74,7 +73,6 @@ export function RepairAdminPanel({ canReview = false }: { canReview?: boolean } 
   const sortRules = query.value.sort;
   const setSortRules = query.setSort;
   const [selected, setSelected] = useState<string[]>([]);
-  const [completedBatch, setCompletedBatch] = useState(0);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [reviewTarget, setReviewTarget] = useState<{
     record: RepairView;
@@ -191,7 +189,6 @@ export function RepairAdminPanel({ canReview = false }: { canReview?: boolean } 
       const failedIds = new Set(result.data.failed.map((item) => item.recordId));
       setSelected((current) => current.filter((id) => failedIds.has(id)));
       await list.refreshLoaded();
-      if (result.data.failed.length === 0) setCompletedBatch((value) => value + 1);
     } catch (error) {
       const message = error instanceof Error ? error.message : adminShared.operationFailed;
       if (decision === "REJECTED") setRejectProblem(message);
@@ -202,6 +199,16 @@ export function RepairAdminPanel({ canReview = false }: { canReview?: boolean } 
   }
 
   const allSelected = items.length > 0 && items.every((item) => selected.includes(item.id));
+  const selectAll = {
+    checked: allSelected,
+    indeterminate: selected.length > 0 && !allSelected,
+    disabled: busy || list.refreshing || items.length === 0,
+    label: selected.length > 0 ? copy.batch.clear : copy.table.selectAll,
+    onChange: () => {
+      if (busy || list.refreshing) return;
+      setSelected((current) => (current.length > 0 ? [] : items.map((item) => item.id)));
+    },
+  };
 
   return (
     <div className="admin-workspace__content">
@@ -270,108 +277,95 @@ export function RepairAdminPanel({ canReview = false }: { canReview?: boolean } 
       ) : null}
 
       {state === "ready" ? (
-        <div className="admin-list admin-list--repairs">
-          <AdminListToolbar
-            count={pagination?.total ?? items.length}
-            refreshing={list.refreshing}
-            previous={Boolean(list.problem)}
-            selection={{
-              count: selected.length,
-              completed: completedBatch,
-              disabled: busy || list.refreshing,
-              onClear: () => setSelected([]),
-              renderTools: (onCancel) => (
-                <AdminBatchTools
-                  allSelected={allSelected}
-                  selectAllLabel={copy.table.selectAll}
-                  onSelectAll={(checked) => {
-                    if (!busy && !list.refreshing)
-                      setSelected(checked ? items.map((item) => item.id) : []);
-                  }}
-                  count={selected.length}
-                  selectedLabel={copy.batch.selected}
-                  noneLabel={copy.batch.none}
-                  clearLabel={copy.batch.clear}
-                  onClear={onCancel}
-                  disabled={busy || list.refreshing}
-                  empty={items.length === 0}
-                  actions={
-                    <>
-                      <Button
-                        disabled={busy || list.refreshing || selected.length === 0}
-                        icon="check"
-                        onClick={() => void runBatch("APPROVED")}
-                      >
-                        {copy.batch.approve}
-                      </Button>
-                      <Button
-                        disabled={busy || list.refreshing || selected.length === 0}
-                        onClick={() => {
-                          setRejectProblem("");
-                          setRejecting(true);
-                        }}
-                      >
-                        {copy.batch.reject}
-                      </Button>
-                    </>
-                  }
-                />
-              ),
-            }}
-          >
-            <AdminTableExport
-              path="/api/v1/admin/repairs/export"
-              params={() => query.params(1)}
-              disabled={
-                busy ||
-                list.refreshing ||
-                Boolean(list.problem) ||
-                (pagination?.total ?? items.length) === 0
-              }
-              onError={setProblem}
-              onDone={(text) => setToast({ text, tone: "success" })}
-            />
-          </AdminListToolbar>
-          {/* 列宽与渲染来自同一份 spec；复用成员表的竖线拖动、键盘调整与本地偏好。 */}
-          <AdminTable
-            spec={repairTableSpec}
-            items={items}
-            renderContext={repairContext}
-            sort={sortRules}
-            onSortChange={setSortRules}
-            empty={
-              <AdminEmptyState
-                filtered={hasActiveTableFilters(query.value)}
-                busy={list.refreshing}
-                onClearFilters={query.reset}
-                onReload={() => void list.reload()}
+        <>
+          <div className="admin-list-tools">
+            <AdminListToolbar
+              count={pagination?.total ?? items.length}
+              refreshing={list.refreshing}
+              previous={Boolean(list.problem)}
+              persistentSelection={{
+                count: selected.length,
+                selectedLabel: copy.batch.selected,
+                selectAll,
+              }}
+            >
+              <Button
+                disabled={busy || list.refreshing || selected.length === 0}
+                icon="check"
+                aria-label={copy.batch.approve}
+                onClick={() => void runBatch("APPROVED")}
+              >
+                {copy.action.approve}
+              </Button>
+              <Button
+                disabled={busy || list.refreshing || selected.length === 0}
+                icon="close"
+                aria-label={copy.batch.reject}
+                onClick={() => {
+                  setRejectProblem("");
+                  setRejecting(true);
+                }}
+              >
+                {copy.action.reject}
+              </Button>
+              <AdminTableExport
+                path="/api/v1/admin/repairs/export"
+                params={() => query.params(1)}
+                disabled={
+                  busy ||
+                  list.refreshing ||
+                  Boolean(list.problem) ||
+                  (pagination?.total ?? items.length) === 0
+                }
+                onError={setProblem}
+                onDone={(text) => setToast({ text, tone: "success" })}
               />
-            }
-            widths={resize.widths}
-            colRefs={resize.colRefs}
-            tableRef={resize.tableRef}
-            wrapClassName="admin-table-wrap admin-table-wrap--resizable"
-            className="admin-table admin-table--resizable admin-table--repairs"
-            overlay={
-              <div className="admin-colgrid">
-                {resize.boundaries.map((boundary) => (
-                  <span
-                    key={boundary.id}
-                    style={{ insetInlineStart: `${boundary.x}px` }}
-                    {...resize.lineProps(boundary.id, boundary.label)}
-                  />
-                ))}
-              </div>
-            }
-          />
-          <AdminListEnd
-            pagination={pagination}
-            loaded={items.length}
-            busy={loadingMore}
-            onLoadMore={list.loadMore}
-            labels={adminShared.listEnd}
-          />
-        </div>
+            </AdminListToolbar>
+          </div>
+
+          <div className="admin-list admin-list--repairs">
+            {/* 列宽与渲染来自同一份 spec；复用成员表的竖线拖动、键盘调整与本地偏好。 */}
+            <AdminTable
+              spec={repairTableSpec}
+              items={items}
+              renderContext={repairContext}
+              selectAll={selectAll}
+              sort={sortRules}
+              onSortChange={setSortRules}
+              empty={
+                <AdminEmptyState
+                  filtered={hasActiveTableFilters(query.value)}
+                  busy={list.refreshing}
+                  onClearFilters={query.reset}
+                  onReload={() => void list.reload()}
+                />
+              }
+              widths={resize.widths}
+              colRefs={resize.colRefs}
+              tableRef={resize.tableRef}
+              wrapClassName="admin-table-wrap admin-table-wrap--resizable"
+              className="admin-table admin-table--resizable admin-table--repairs"
+              overlay={
+                <div className="admin-colgrid">
+                  {resize.boundaries.map((boundary) => (
+                    <span
+                      key={boundary.id}
+                      style={{ insetInlineStart: `${boundary.x}px` }}
+                      {...resize.lineProps(boundary.id, boundary.label)}
+                    />
+                  ))}
+                </div>
+              }
+            />
+            <AdminListEnd
+              pagination={pagination}
+              loaded={items.length}
+              busy={loadingMore}
+              onLoadMore={list.loadMore}
+              labels={adminShared.listEnd}
+            />
+          </div>
+        </>
       ) : null}
 
       {reviewTarget ? (
@@ -383,8 +377,6 @@ export function RepairAdminPanel({ canReview = false }: { canReview?: boolean } 
             list.patch(saved.id, saved);
             const remaining = selected.filter((id) => id !== saved.id);
             setSelected(remaining);
-            if (selected.length > 0 && remaining.length === 0)
-              setCompletedBatch((value) => value + 1);
             setToast({
               text: saved.status === "APPROVED" ? copy.review.approved : copy.review.rejected,
               tone: saved.status === "APPROVED" ? "success" : "neutral",

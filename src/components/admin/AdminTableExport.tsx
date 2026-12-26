@@ -2,7 +2,6 @@
 
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { ActionMenu } from "@/components/ui/ActionMenu";
 import { tableCopy } from "@/config/admin-tables";
 
 export function AdminTableExport({
@@ -68,28 +67,24 @@ export function AdminTableExport({
   }
   return (
     <span className="admin-actions admin-table-export">
-      {(["csv", "xlsx"] as const).map((format) => (
-        <Button
-          className="admin-toolbar__desktop-only"
-          key={format}
-          icon="download"
-          disabled={disabled || busy}
-          onClick={() => void download(format)}
-        >
-          {tableCopy.exportCurrent} {format.toUpperCase()}
-        </Button>
-      ))}
-      <ActionMenu
-        className="admin-toolbar__mobile-only"
-        label={tableCopy.exportShort}
+      <Button
+        variant="outline"
+        icon="download"
         title={tableCopy.exportScope}
         disabled={disabled || busy}
-        items={(["csv", "xlsx"] as const).map((format) => ({
-          label: format.toUpperCase(),
-          icon: "download",
-          onSelect: () => void download(format),
-        }))}
-      />
+        onClick={() => void download("csv")}
+      >
+        {tableCopy.exportCsv}
+      </Button>
+      <Button
+        variant="outline"
+        icon="download"
+        title={tableCopy.exportScope}
+        disabled={disabled || busy}
+        onClick={() => void download("xlsx")}
+      >
+        {tableCopy.exportXlsx}
+      </Button>
     </span>
   );
 }

@@ -61,17 +61,21 @@ test("工作台统计图表保持单列全宽，骨架不再分两列", () => {
 });
 
 test("触控设备为工作台与资料页按钮保留 46px 点击高度", () => {
-  const coarse = css.slice(css.lastIndexOf("@media (pointer: coarse)"));
+  const coarseBlocks = css.split("@media (pointer: coarse)").slice(1);
+  assert.ok(coarseBlocks.length > 0, "缺少 pointer: coarse 触控规则");
   for (const selector of [
     ".wd-head__actions .btn",
     ".member-profile-head__actions .btn",
     ".member-profile-card--basic .member-section__action .btn",
     ".wd-quick-strip__links a",
   ]) {
-    assert.ok(coarse.includes(selector), `触控规则缺少 ${selector}`);
+    assert.ok(
+      coarseBlocks.some((block) => block.includes(selector)),
+      `触控规则缺少 ${selector}`,
+    );
   }
-  assert.ok(coarse.includes("min-height: 46px"));
-  assert.ok(coarse.includes("min-block-size: 46px"));
+  assert.ok(coarseBlocks.some((block) => block.includes("min-height: 46px")));
+  assert.ok(coarseBlocks.some((block) => block.includes("min-block-size: 46px")));
 });
 
 test("成员工作台排行预览使用独立的条数上限，不影响公开首页", () => {

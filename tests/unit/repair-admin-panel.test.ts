@@ -101,6 +101,11 @@ async function panel(t: TestContext, canReview = true, batchFailure = false) {
     element(mounted.view(), (e) => e.type === AdminListToolbar).props as Parameters<
       typeof AdminListToolbar
     >[0];
+  const action = (label: string) =>
+    element(
+      element(mounted.view(), (e) => e.type === AdminListToolbar).props.children as React.ReactNode,
+      (e) => e.props["aria-label"] === label,
+    );
   const end = () =>
     element(mounted.view(), (e) => e.type === AdminListEnd).props as Parameters<
       typeof AdminListEnd
@@ -125,6 +130,7 @@ async function panel(t: TestContext, canReview = true, batchFailure = false) {
     reads,
     table,
     toolbar,
+    action,
     end,
     dialog,
     view: mounted.view,
@@ -148,13 +154,9 @@ async function panel(t: TestContext, canReview = true, batchFailure = false) {
 test("批量退回失败在窗口内显示错误并恢复按钮", async (t) => {
   const ui = await panel(t, true, true);
   ui.select(["one"]);
-  const tools = ui.toolbar().selection!.renderTools(() => {});
-  const batch = element(tools, (el) => !!el.props.actions);
-  const button = element(
-    batch.props.actions as React.ReactNode,
-    (el) => text(el.props.children as React.ReactNode) === adminCopy.repairs.batch.reject,
-  );
-  (button.props.onClick as () => void)();
+  const reject = ui.action(adminCopy.repairs.batch.reject);
+  assert.equal(reject.props.disabled, false);
+  (reject.props.onClick as () => void)();
   const modal = () => element(ui.view(), (el) => el.type === AdminModal);
   const input = element(modal().props.children as React.ReactNode, (el) => el.type === "input");
   (input.props.onChange as (event: unknown) => void)({ currentTarget: { value: "退回原因" } });
@@ -176,7 +178,6 @@ test("维修列表：行内审核打开弹层，应用服务端快照并保留�
   const m = await panel(t);
   m.select(["one", "three"]);
   const before = m.table().items;
-  const completed = m.toolbar().selection!.completed;
   m.review("one", "通过");
   assert.equal(m.dialog().record.id, "one");
   assert.equal(m.dialog().decision, "APPROVED");
@@ -188,7 +189,7 @@ test("维修列表：行内审核打开弹层，应用服务端快照并保留�
   assert.strictEqual(after.items[1], before[1]);
   assert.strictEqual(after.items[2], before[2]);
   assert.deepEqual(after.renderContext.selected, ["three"]);
-  assert.equal(m.toolbar().selection!.completed, completed);
+  assert.equal(m.toolbar().persistentSelection!.count, 1);
   assert.equal(m.end().loaded, 3);
   assert.equal(m.end().pagination!.page, 2);
   assert.deepEqual(m.reads, [1, 2]);
@@ -199,29 +200,28 @@ test("维修列表：行内审核打开弹层，应用服务端快照并保留�
   assert.equal(toast.text, "已审核通过。");
 });
 
-test("维修列表：最后一条勾选记录单条退回成功后发出退出选择态信号", async (t) => {
+test("维修列表：最后一条勾选记录单条退回成功后清空选择", async (t) => {
   const m = await panel(t);
   m.select(["three"]);
-  const completed = m.toolbar().selection!.completed!;
   m.review("three", "退回");
   assert.equal(m.dialog().decision, "REJECTED");
   m.dialog().onReviewed({ ...m.dialog().record, status: "REJECTED", version: 4 });
   assert.deepEqual(m.table().renderContext.selected, []);
-  assert.equal(m.toolbar().selection!.completed, completed + 1);
+  assert.equal(m.toolbar().persistentSelection!.count, 0);
 });
 
-test("维修列表：取消审核保留勾选；审核未勾选行不结束选择态", async (t) => {
+test("维修列表：取消审核保留勾选；审核未勾选行不改变原有选择", async (t) => {
   const m = await panel(t);
   m.select(["three"]);
-  const completed = m.toolbar().selection!.completed;
   m.review("three", "退回");
   m.dialog().onClose();
   assert.deepEqual(m.table().renderContext.selected, ["three"]);
   assert.equal(m.table().items[2].status, "PENDING");
+  assert.equal(m.toolbar().persistentSelection!.count, 1);
   m.review("one", "通过");
   m.dialog().onReviewed({ ...m.dialog().record, status: "APPROVED", version: 4 });
   assert.deepEqual(m.table().renderContext.selected, ["three"]);
-  assert.equal(m.toolbar().selection!.completed, completed);
+  assert.equal(m.toolbar().persistentSelection!.count, 1);
 });
 
 test("维修列表：无审核权限时不能打开单条审核弹层", async (t) => {

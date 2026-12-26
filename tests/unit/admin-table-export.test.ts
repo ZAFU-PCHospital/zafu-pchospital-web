@@ -13,12 +13,10 @@ type ExportView = ReactElement<{ children: ReactNode }>;
 function downloadActions(view: ExportView) {
   const children = React.Children.toArray(view.props.children) as ReactElement<{
     onClick: () => void;
-    items: { onSelect: () => void }[];
   }>[];
   return {
-    desktopCsv: children[0].props.onClick,
-    mobileCsv: children[2].props.items[0].onSelect,
-    mobileXlsx: children[2].props.items[1].onSelect,
+    csv: children[0].props.onClick,
+    xlsx: children[1].props.onClick,
   };
 }
 
@@ -47,7 +45,7 @@ test("导出计数缺失或非法时拒绝下载，不误报空结果或 NaN；�
       onError: (message) => errors.push(message),
       onDone: (message) => successes.push(message),
     }) as ExportView;
-    downloadActions(view).mobileCsv();
+    downloadActions(view).csv();
     await setImmediate();
     assert.equal(blobReads, 0);
     assert.deepEqual(successes, []);
@@ -85,12 +83,12 @@ test("成员导出使用已应用的完整查询，剔除分页与分组，重�
     onDone: () => assert.fail("失败响应不应报告成功"),
   }) as ExportView;
   const actions = downloadActions(view);
-  actions.desktopCsv();
-  actions.mobileCsv();
+  actions.csv();
+  actions.csv();
   await setImmediate();
   assert.equal(urls.length, 1, "在途点击不应重复请求");
   assert.equal(errors.at(-1), "请缩小筛选范围");
-  actions.mobileXlsx();
+  actions.xlsx();
   await setImmediate();
   assert.equal(urls.length, 2);
   for (const [index, url] of urls.entries()) {
@@ -122,9 +120,9 @@ test("导出禁用时桌面和手机入口都不发请求", async (t) => {
       onDone: () => assert.fail("禁用时不应报告成功"),
     }),
   );
-  actions.desktopCsv();
-  actions.mobileCsv();
-  actions.mobileXlsx();
+  actions.csv();
+  actions.csv();
+  actions.xlsx();
   await setImmediate();
   assert.equal(fetch.mock.callCount(), 0);
 });

@@ -2,13 +2,11 @@
 
 import { useTableQuery } from "@/components/admin/useTableQuery";
 import { tableQueryOptions } from "@/config/table-queries";
-import { tableCopy } from "@/config/admin-tables";
 
 import { useCallback, useEffect, useState } from "react";
 import { AdminTableQuery } from "@/components/admin/AdminTableQuery";
 import { AdminTableExport } from "@/components/admin/AdminTableExport";
 
-import { AdminBatchTools } from "@/components/admin/AdminBatchTools";
 import { AdminListEnd, useAdminList } from "@/components/admin/useAdminList";
 import { AdminListToolbar } from "@/components/admin/AdminListToolbar";
 import { AdminModal } from "@/components/admin/AdminModal";
@@ -78,7 +76,6 @@ export function MemberAdminPanel() {
   const sortRules = query.value.sort;
   const setSortRules = query.setSort;
   const [selected, setSelected] = useState<string[]>([]);
-  const [completedBatch, setCompletedBatch] = useState(0);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [emailOpen, setEmailOpen] = useState(false);
@@ -231,7 +228,6 @@ export function MemberAdminPanel() {
     const failedIds = new Set(result.data.failed.map((item) => item.memberId));
     setSelected((current) => current.filter((id) => failedIds.has(id)));
     await list.refreshLoaded();
-    if (result.data.failed.length === 0) setCompletedBatch((value) => value + 1);
   }
 
   /* 「重置密码」仍然只在成员详情窗口里做（先看到人、再重置；列表里再放一个等于
@@ -240,6 +236,16 @@ export function MemberAdminPanel() {
      成员列表里根本没有这一行，所以它必须常驻在列表外面。 */
 
   const allSelected = items.length > 0 && items.every((item) => selected.includes(item.id));
+  const selectAll = {
+    checked: allSelected,
+    indeterminate: selected.length > 0 && !allSelected,
+    disabled: busy || list.refreshing || items.length === 0,
+    label: selected.length > 0 ? copy.batch.clear : copy.table.selectAll,
+    onChange: () => {
+      if (busy || list.refreshing) return;
+      setSelected((current) => (current.length > 0 ? [] : items.map((item) => item.id)));
+    },
+  };
 
   return (
     <div className="admin-workspace__content">
@@ -249,14 +255,21 @@ export function MemberAdminPanel() {
             {copy.title}
           </h1>
         </div>
-        <Button
-          className="admin-toolbar__mobile-only"
-          variant="solid"
-          icon="plus"
-          onClick={() => setCreating(true)}
-        >
-          {copy.create.title}
-        </Button>
+        <div className="admin-workspace__actions">
+          <ActionMenu
+            label={copy.account.tools}
+            title={copy.account.toolsTitle}
+            variant="outline"
+            icon="shield"
+            items={[
+              { label: accountEmailCopy.adminTitle, onSelect: () => setEmailOpen(true) },
+              { label: copy.account.action, icon: "key", onSelect: () => setRecovering(true) },
+            ]}
+          />
+          <Button variant="solid" icon="plus" onClick={() => setCreating(true)}>
+            {copy.create.title}
+          </Button>
+        </div>
       </div>
 
       <AdminToast toast={toast} onDismiss={() => setToast(null)} />
@@ -309,137 +322,97 @@ export function MemberAdminPanel() {
       ) : null}
 
       {state === "ready" ? (
-        <div className="admin-list">
-          <AdminListToolbar
-            count={pagination?.total ?? items.length}
-            refreshing={list.refreshing}
-            previous={Boolean(list.problem)}
-            selection={{
-              count: selected.length,
-              completed: completedBatch,
-              disabled: busy || list.refreshing,
-              onClear: () => setSelected([]),
-              renderTools: (onCancel) => (
-                <AdminBatchTools
-                  allSelected={allSelected}
-                  selectAllLabel={copy.table.selectAll}
-                  onSelectAll={(checked) => {
-                    if (!busy && !list.refreshing)
-                      setSelected(checked ? items.map((item) => item.id) : []);
-                  }}
-                  count={selected.length}
-                  selectedLabel={copy.batch.selected}
-                  noneLabel={copy.batch.none}
-                  clearLabel={copy.batch.clear}
-                  onClear={onCancel}
-                  disabled={busy || list.refreshing}
-                  empty={items.length === 0}
-                  actions={
-                    <>
-                      <Button
-                        disabled={busy || list.refreshing || selected.length === 0}
-                        onClick={() => void runBatch(true)}
-                      >
-                        {copy.batch.enable}
-                      </Button>
-                      <Button
-                        disabled={busy || list.refreshing || selected.length === 0}
-                        onClick={() => void runBatch(false)}
-                      >
-                        {copy.batch.disable}
-                      </Button>
-                    </>
-                  }
-                />
-              ),
-            }}
-          >
-            <AdminTableExport
-              path="/api/v1/admin/members/export"
-              params={() => query.params(1)}
-              disabled={
-                busy ||
-                !query.ready ||
-                list.refreshing ||
-                Boolean(list.problem) ||
-                (pagination?.total ?? items.length) === 0
-              }
-              onError={setProblem}
-              onDone={(text) => setToast({ text, tone: "success" })}
-            />
-            <ActionMenu
-              className="admin-toolbar__mobile-only"
-              label={tableCopy.moreActions}
-              items={[
-                { label: accountEmailCopy.adminTitle, onSelect: () => setEmailOpen(true) },
-                { label: copy.account.action, icon: "key", onSelect: () => setRecovering(true) },
-              ]}
-            />
-            <Button className="admin-toolbar__desktop-only" onClick={() => setEmailOpen(true)}>
-              {accountEmailCopy.adminTitle}
-            </Button>
-            <Button
-              className="admin-toolbar__desktop-only"
-              icon="key"
-              onClick={() => setRecovering(true)}
+        <>
+          <div className="admin-list-tools">
+            <AdminListToolbar
+              count={pagination?.total ?? items.length}
+              refreshing={list.refreshing}
+              previous={Boolean(list.problem)}
+              persistentSelection={{
+                count: selected.length,
+                selectedLabel: copy.batch.selected,
+                selectAll,
+              }}
             >
-              {copy.account.action}
-            </Button>
-            <Button
-              className="admin-toolbar__desktop-only"
-              variant="solid"
-              icon="plus"
-              onClick={() => setCreating(true)}
-            >
-              {copy.create.title}
-            </Button>
-          </AdminListToolbar>
-          {/* 列定义由 spec 提供，跨列编辑行由 renderRow 接管。 */}
-          <AdminTable
-            spec={memberTableSpec}
-            items={items}
-            renderContext={renderContext}
-            sort={sortRules}
-            onSortChange={setSortRules}
-            empty={
-              <AdminEmptyState
-                filtered={hasActiveTableFilters(query.value)}
-                busy={list.refreshing}
-                onClearFilters={query.reset}
-                onReload={() => void list.reload()}
+              <Button
+                disabled={busy || list.refreshing || selected.length === 0}
+                aria-label={copy.batch.enable}
+                onClick={() => void runBatch(true)}
+              >
+                {copy.action.enable}
+              </Button>
+              <Button
+                disabled={busy || list.refreshing || selected.length === 0}
+                aria-label={copy.batch.disable}
+                onClick={() => void runBatch(false)}
+              >
+                {copy.action.disable}
+              </Button>
+              <AdminTableExport
+                path="/api/v1/admin/members/export"
+                params={() => query.params(1)}
+                disabled={
+                  busy ||
+                  !query.ready ||
+                  list.refreshing ||
+                  Boolean(list.problem) ||
+                  (pagination?.total ?? items.length) === 0
+                }
+                onError={setProblem}
+                onDone={(text) => setToast({ text, tone: "success" })}
               />
-            }
-            widths={resize.widths}
-            colRefs={resize.colRefs}
-            tableRef={resize.tableRef}
-            wrapClassName="admin-table-wrap admin-table-wrap--resizable"
-            className="admin-table admin-table--resizable"
-            rowProps={(member) => ({
-              "data-row-id": member.id,
-              // 正在拖的行半透明、落点行画一条指示线（`useRowDragSort`）。
-              className: sort.rowClass(member.id),
-              ...sort.rowProps(member.id),
-            })}
-            overlay={
-              <div className="admin-colgrid">
-                {resize.boundaries.map((boundary) => (
-                  <span
-                    key={boundary.id}
-                    style={{ insetInlineStart: `${boundary.x}px` }}
-                    {...resize.lineProps(boundary.id, boundary.label)}
-                  />
-                ))}
-              </div>
-            }
-          />
-          <AdminListEnd
-            pagination={pagination}
-            loaded={items.length}
-            busy={loadingMore}
-            onLoadMore={list.loadMore}
-            labels={adminShared.listEnd}
-          />
-        </div>
+            </AdminListToolbar>
+          </div>
+
+          <div className="admin-list">
+            {/* 列定义由 spec 提供，跨列编辑行由 renderRow 接管。 */}
+            <AdminTable
+              spec={memberTableSpec}
+              items={items}
+              renderContext={renderContext}
+              selectAll={selectAll}
+              sort={sortRules}
+              onSortChange={setSortRules}
+              empty={
+                <AdminEmptyState
+                  filtered={hasActiveTableFilters(query.value)}
+                  busy={list.refreshing}
+                  onClearFilters={query.reset}
+                  onReload={() => void list.reload()}
+                />
+              }
+              widths={resize.widths}
+              colRefs={resize.colRefs}
+              tableRef={resize.tableRef}
+              wrapClassName="admin-table-wrap admin-table-wrap--resizable"
+              className="admin-table admin-table--resizable"
+              rowProps={(member) => ({
+                "data-row-id": member.id,
+                // 正在拖的行半透明、落点行画一条指示线（`useRowDragSort`）。
+                className: sort.rowClass(member.id),
+                ...sort.rowProps(member.id),
+              })}
+              overlay={
+                <div className="admin-colgrid">
+                  {resize.boundaries.map((boundary) => (
+                    <span
+                      key={boundary.id}
+                      style={{ insetInlineStart: `${boundary.x}px` }}
+                      {...resize.lineProps(boundary.id, boundary.label)}
+                    />
+                  ))}
+                </div>
+              }
+            />
+            <AdminListEnd
+              pagination={pagination}
+              loaded={items.length}
+              busy={loadingMore}
+              onLoadMore={list.loadMore}
+              labels={adminShared.listEnd}
+            />
+          </div>
+        </>
       ) : null}
 
       {detailId ? (

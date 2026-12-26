@@ -1,14 +1,29 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type RefObject } from "react";
 
-import { AdminFilterDialog } from "@/components/admin/AdminFilterDialog";
+import { AdminFilterDialogBody } from "@/components/admin/AdminFilterDialog";
 import { AdminModal } from "@/components/admin/AdminModal";
+import { AdminPopover } from "@/components/admin/AdminPopover";
 import { Button } from "@/components/ui/Button";
+import { Icon } from "@/components/ui/Icon";
 import { adminShared } from "@/config/admin";
 import { tableCopy } from "@/config/admin-tables";
 import { tableField, tableSortLabel, type TableQueryOptions } from "@/config/table-queries";
+import { MAX_FILTER_RULES } from "@/lib/api/list-filter";
 import type { TableQueryState } from "@/lib/table/query-state";
+import {
+  addDraftRow,
+  changeDraftField,
+  changeDraftOp,
+  changeDraftValue,
+  draftFromRules,
+  draftToRules,
+  emptyDraft,
+  isDraftComplete,
+  removeDraftRow,
+  type FilterDraftRow,
+} from "@/lib/table/filter-draft";
 import {
   applyQuickFields,
   clearFilterConditions,
@@ -32,8 +47,8 @@ type ConditionChip = {
 /**
  * 后台列表查询工具栏（方案 D）。
  *
- * 状态页签直接切换最常用的状态字段；关键字默认收起，更多筛选只放其余快捷字段，
- * 高级条件、排序与分组仍走原有弹层。这样首屏先看到列表，条件和摘要也不会因收起而消失。
+ * 状态页签直接切换最常用的状态字段；搜索框常驻工具栏；筛选入口合并了快捷字段与自定义条件，
+ * 排序/分组收进同一面板的折叠区，避免「筛选」和「高级」两个入口语义重叠。
  * 条件 chips 一律来自已提交查询，输入中的草稿不会进入摘要。
  */
 export function AdminTableQuery<F extends Record<string, string>>({
@@ -62,19 +77,16 @@ export function AdminTableQuery<F extends Record<string, string>>({
   problem?: string;
 }) {
   const { search, fields: moreFields } = splitQuickFields(quick, statusTabs?.key);
-  const [advancedOpen, setAdvancedOpen] = useState(false);
-  const [moreOpen, setMoreOpen] = useState(false);
-  const [searchOpen, setSearchOpen] = useState(false);
+  const [filterOpen, setFilterOpen] = useState(false);
   const [showAllConditions, setShowAllConditions] = useState(false);
   const [condition, setCondition] = useState<ConditionChip | null>(null);
   const [searchDraft, setSearchDraft] = useState(() =>
     search ? (value.fixed[search.key] ?? "") : "",
   );
   const composing = useRef(false);
-  const searchInput = useRef<HTMLInputElement>(null);
-  const searchToggle = useRef<HTMLButtonElement>(null);
   const actionsRef = useRef<HTMLDivElement>(null);
-  const searchPanelId = useId();
+  const filterAnchorRef = useRef<HTMLSpanElement>(null);
+  const filterPanelId = useId();
   const committedSearch = search ? (value.fixed[search.key] ?? "") : "";
   const committedSearchRef = useRef(committedSearch);
 
@@ -83,10 +95,6 @@ export function AdminTableQuery<F extends Record<string, string>>({
     committedSearchRef.current = committedSearch;
     setSearchDraft(committedSearch);
   }, [committedSearch]);
-
-  useEffect(() => {
-    if (searchOpen) searchInput.current?.focus();
-  }, [searchOpen]);
 
   const quickChips: ConditionChip[] = quick.flatMap((field) => {
     const raw = value.fixed[field.key];
@@ -144,11 +152,6 @@ export function AdminTableQuery<F extends Record<string, string>>({
       : statusTabs.options
     : [];
 
-  function closeSearch() {
-    setSearchOpen(false);
-    searchToggle.current?.focus();
-  }
-
   function removeCondition() {
     if (!condition) return;
     condition.onRemove();
@@ -156,18 +159,20 @@ export function AdminTableQuery<F extends Record<string, string>>({
     // 条件 chip 会随移除消失，不能把焦点还给已卸载的触发元素。
     if (typeof window !== "undefined") {
       window.requestAnimationFrame(() => {
-        (
-          searchToggle.current ?? actionsRef.current?.querySelector<HTMLButtonElement>("button")
-        )?.focus();
+        actionsRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
       });
     }
   }
+
+  const activeFilterCount =
+    moreFields.filter((field) => Boolean(value.fixed[field.key])).length + value.filters.length;
 
   function submitSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!search || composing.current) return;
     const next = searchDraft.trim();
     setSearchDraft(next);
+    if (next === committedSearch) return;
     onChange(withFixedValue(value, search.key, next));
   }
 
@@ -216,41 +221,16 @@ export function AdminTableQuery<F extends Record<string, string>>({
               </>
             ) : null}
 
-            <div className="admin-query__actions" ref={actionsRef}>
-              {search ? (
-                <button
-                  ref={searchToggle}
-                  type="button"
-                  className="btn btn--ghost admin-query__toggle"
-                  aria-expanded={searchOpen}
-                  aria-controls={searchPanelId}
-                  onClick={() => setSearchOpen((open) => !open)}
-                >
-                  <span>{tableCopy.search}</span>
-                </button>
-              ) : null}
-              {moreFields.length > 0 ? (
-                <Button variant="ghost" icon="filter" onClick={() => setMoreOpen(true)}>
-                  {tableCopy.more}
-                </Button>
-              ) : null}
-              <Button variant="ghost" onClick={() => setAdvancedOpen(true)}>
-                {tableCopy.advancedShort}
-              </Button>
-            </div>
-          </div>
-
-          {search ? (
-            <div className="admin-query__search" id={searchPanelId} hidden={!searchOpen}>
-              <label className="field">
-                <span className="field__label">{search.label}</span>
+            {search ? (
+              <div className="admin-query__searchbox">
+                <Icon name="search" />
                 <input
-                  ref={searchInput}
-                  className="field__input"
+                  className="admin-query__searchinput"
                   name={search.key}
                   value={searchDraft}
                   maxLength={search.maxLength ?? 64}
                   placeholder={search.placeholder ?? search.label}
+                  aria-label={search.label}
                   autoComplete="off"
                   onChange={(event) => setSearchDraft(event.target.value)}
                   onCompositionStart={() => {
@@ -260,10 +240,7 @@ export function AdminTableQuery<F extends Record<string, string>>({
                     composing.current = false;
                   }}
                   onKeyDown={(event) => {
-                    if (event.key === "Escape") {
-                      event.preventDefault();
-                      closeSearch();
-                    } else if (
+                    if (
                       event.key === "Enter" &&
                       (composing.current || event.nativeEvent.isComposing)
                     ) {
@@ -271,10 +248,32 @@ export function AdminTableQuery<F extends Record<string, string>>({
                     }
                   }}
                 />
-              </label>
-              <Button type="submit">{tableCopy.search}</Button>
+                <button type="submit" className="admin-query__searchbtn">
+                  {tableCopy.search}
+                </button>
+              </div>
+            ) : null}
+
+            <div className="admin-query__actions" ref={actionsRef}>
+              <span ref={filterAnchorRef} className="admin-query__filter-anchor">
+                <Button
+                  variant="outline"
+                  icon="filter"
+                  aria-haspopup="dialog"
+                  aria-expanded={filterOpen}
+                  aria-controls={filterOpen ? filterPanelId : undefined}
+                  onClick={() => setFilterOpen((open) => !open)}
+                >
+                  {tableCopy.filter}
+                  {activeFilterCount > 0 ? (
+                    <span className="admin-query__badge" aria-hidden="true">
+                      {activeFilterCount}
+                    </span>
+                  ) : null}
+                </Button>
+              </span>
             </div>
-          ) : null}
+          </div>
         </fieldset>
       </form>
 
@@ -344,7 +343,7 @@ export function AdminTableQuery<F extends Record<string, string>>({
             </>
           ) : null}
           {value.groupBy ? (
-            <Button variant="ghost" onClick={() => setAdvancedOpen(true)}>
+            <Button variant="ghost" onClick={() => setFilterOpen(true)}>
               {tableCopy.group}：{tableField(options.id, value.groupBy).label}
             </Button>
           ) : null}
@@ -354,27 +353,21 @@ export function AdminTableQuery<F extends Record<string, string>>({
         </div>
       ) : null}
 
-      {moreOpen ? (
-        <QuickFiltersDialog
-          fields={moreFields}
-          value={value}
-          onApply={(values) => {
-            onChange(applyQuickFields(value, moreFields, values));
-            setMoreOpen(false);
-          }}
-          onClose={() => setMoreOpen(false)}
-        />
-      ) : null}
-
-      {advancedOpen ? (
-        <QueryDialog
+      {filterOpen ? (
+        <TableFilterPanel
+          quickFields={moreFields}
           value={value}
           options={options}
           summary={summary}
           refreshing={refreshing}
           problem={problem}
-          onChange={onChange}
-          onClose={() => setAdvancedOpen(false)}
+          anchorRef={filterAnchorRef}
+          panelId={filterPanelId}
+          onApply={(next) => {
+            onChange(next);
+            setFilterOpen(false);
+          }}
+          onClose={() => setFilterOpen(false)}
           onResetColumns={onResetColumns}
         />
       ) : null}
@@ -399,217 +392,279 @@ export function AdminTableQuery<F extends Record<string, string>>({
   );
 }
 
-function QuickFiltersDialog<F extends Record<string, string>>({
-  fields,
-  value,
-  onApply,
-  onClose,
-}: {
-  fields: readonly QuickField[];
-  value: TableQueryState<F>;
-  onApply: (values: Record<string, string>) => void;
-  onClose: () => void;
-}) {
-  const [draft, setDraft] = useState<Record<string, string>>(() => {
-    const initial: Record<string, string> = {};
-    for (const field of fields) initial[field.key] = value.fixed[field.key] ?? "";
-    return initial;
-  });
-
-  return (
-    <AdminModal title={tableCopy.more} size="compact" onClose={onClose}>
-      <form
-        className="admin-query__editor"
-        onSubmit={(event) => {
-          event.preventDefault();
-          onApply(draft);
-        }}
-      >
-        {fields.map((field) => (
-          <label className="field" key={field.key}>
-            <span className="field__label">{field.label}</span>
-            {field.options ? (
-              <select
-                className="field__input"
-                value={draft[field.key] ?? ""}
-                onChange={(event) =>
-                  setDraft((current) => ({ ...current, [field.key]: event.target.value }))
-                }
-              >
-                <option value="">{tableCopy.all}</option>
-                {field.options.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <input
-                className="field__input"
-                value={draft[field.key] ?? ""}
-                maxLength={field.maxLength ?? 64}
-                placeholder={field.placeholder}
-                onChange={(event) =>
-                  setDraft((current) => ({ ...current, [field.key]: event.target.value }))
-                }
-              />
-            )}
-          </label>
-        ))}
-        <div className="admin-actions">
-          <Button type="submit" variant="solid" icon="check">
-            {adminShared.filters.apply}
-          </Button>
-          <Button variant="ghost" onClick={onClose}>
-            {adminShared.cancel}
-          </Button>
-        </div>
-      </form>
-    </AdminModal>
-  );
-}
-
-function QueryDialog<F extends Record<string, string>>({
+function TableFilterPanel<F extends Record<string, string>>({
+  quickFields,
   value,
   options,
-  onChange,
-  onClose,
   summary,
   refreshing,
-  onResetColumns,
   problem,
+  anchorRef,
+  panelId,
+  onApply,
+  onClose,
+  onResetColumns,
 }: {
+  quickFields: readonly QuickField[];
   value: TableQueryState<F>;
   options: TableQueryOptions;
-  onChange: (value: TableQueryState<F>) => void;
-  onClose: () => void;
   summary?: TableGroupSummary;
   refreshing: boolean;
-  onResetColumns?: () => void;
   problem?: string;
+  anchorRef: RefObject<HTMLSpanElement | null>;
+  panelId: string;
+  onApply: (next: TableQueryState<F>) => void;
+  onClose: () => void;
+  onResetColumns?: () => void;
 }) {
+  const [quickDraft, setQuickDraft] = useState<Record<string, string>>(() => {
+    const initial: Record<string, string> = {};
+    for (const field of quickFields) initial[field.key] = value.fixed[field.key] ?? "";
+    return initial;
+  });
+  const [draft, setDraft] = useState<FilterDraftRow[]>(() => draftFromRules(value.filters));
   const [sort, setSort] = useState<SortRule[]>(value.sort);
   const [groupBy, setGroupBy] = useState(value.groupBy);
+  const [advancedOpen, setAdvancedOpen] = useState(value.sort.length > 0 || Boolean(value.groupBy));
+  const complete = isDraftComplete(draft);
+  const advancedCount = sort.length + (groupBy ? 1 : 0);
+  const hasDraftFilters =
+    quickFields.some((field) => (quickDraft[field.key] ?? "") !== "") || draft.length > 0;
 
-  return (
-    <AdminFilterDialog
-      title={tableCopy.advanced}
-      fields={options.filters}
-      rules={value.filters}
-      onClose={onClose}
-      keepOpenOnApply={Boolean(groupBy)}
-      onApply={(filters) => onChange({ ...value, filters, sort, groupBy })}
-    >
-      <section className="admin-query__section" aria-label={tableCopy.sort}>
-        <h3>{tableCopy.sort}</h3>
-        <p className="admin-conditions__hint">{tableCopy.sortHint}</p>
-        {sort.map((rule, index) => (
-          <div className="admin-query__sortrow" key={index}>
+  function apply() {
+    if (!complete) return;
+    let next = value;
+    if (quickFields.length > 0) next = applyQuickFields(next, quickFields, quickDraft);
+    onApply({ ...next, filters: draftToRules(draft), sort, groupBy });
+  }
+
+  function clearDraft() {
+    const emptyQuick: Record<string, string> = {};
+    for (const field of quickFields) emptyQuick[field.key] = "";
+    setQuickDraft(emptyQuick);
+    setDraft(emptyDraft());
+  }
+
+  const panel = (
+    <div className="admin-filter-panel">
+      {quickFields.length > 0 ? (
+        <section className="admin-query__section" aria-label={tableCopy.quickFilterSection}>
+          <h3>{tableCopy.quickFilterSection}</h3>
+          <div className="admin-filter-quickgrid">
+            {quickFields.map((field) => (
+              <label className="field" key={field.key}>
+                <span className="field__label">{field.label}</span>
+                {field.options ? (
+                  <select
+                    className="field__input"
+                    value={quickDraft[field.key] ?? ""}
+                    onChange={(event) =>
+                      setQuickDraft((current) => ({
+                        ...current,
+                        [field.key]: event.target.value,
+                      }))
+                    }
+                  >
+                    <option value="">{tableCopy.all}</option>
+                    {field.options.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    className="field__input"
+                    value={quickDraft[field.key] ?? ""}
+                    maxLength={field.maxLength ?? 64}
+                    placeholder={field.placeholder}
+                    onChange={(event) =>
+                      setQuickDraft((current) => ({
+                        ...current,
+                        [field.key]: event.target.value,
+                      }))
+                    }
+                  />
+                )}
+              </label>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      <section className="admin-query__section" aria-label={tableCopy.conditionsSection}>
+        <h3>{tableCopy.conditionsSection}</h3>
+        <AdminFilterDialogBody
+          fields={options.filters}
+          draft={draft}
+          atLimit={draft.length >= MAX_FILTER_RULES}
+          onAdd={() => setDraft((current) => addDraftRow(current, options.filters))}
+          onRemove={(index) => setDraft((current) => removeDraftRow(current, index))}
+          onChangeField={(index, fieldKey) =>
+            setDraft((current) => changeDraftField(current, index, fieldKey, options.filters))
+          }
+          onChangeOp={(index, op) => setDraft((current) => changeDraftOp(current, index, op))}
+          onChangeValue={(index, next) =>
+            setDraft((current) => changeDraftValue(current, index, next))
+          }
+        />
+      </section>
+
+      <details
+        className="admin-filter-advanced"
+        open={advancedOpen}
+        onToggle={(event) => setAdvancedOpen(event.currentTarget.open)}
+      >
+        <summary>
+          {tableCopy.sortAndGroup}
+          {advancedCount > 0 ? ` · ${advancedCount}` : ""}
+        </summary>
+        <div className="admin-filter-advanced__body">
+          <section className="admin-query__section" aria-label={tableCopy.sort}>
+            <h3>{tableCopy.sort}</h3>
+            <p className="admin-conditions__hint">{tableCopy.sortHint}</p>
+            {sort.map((rule, index) => (
+              <div className="admin-query__sortrow" key={index}>
+                <label className="field">
+                  <span className="field__label">
+                    {index + 1}. {adminShared.filters.field}
+                  </span>
+                  <select
+                    className="field__input"
+                    value={rule.field}
+                    onChange={(event) =>
+                      setSort(
+                        sort.map((entry, i) =>
+                          i === index ? { ...entry, field: event.target.value } : entry,
+                        ),
+                      )
+                    }
+                  >
+                    {options.sortable.map((field) => (
+                      <option
+                        key={field}
+                        value={field}
+                        disabled={
+                          field !== rule.field && sort.some((entry) => entry.field === field)
+                        }
+                      >
+                        {tableSortLabel(options.id, field)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="field">
+                  <span className="field__label">{tableCopy.sort}</span>
+                  <select
+                    className="field__input"
+                    value={rule.direction}
+                    onChange={(event) =>
+                      setSort(
+                        sort.map((entry, i) =>
+                          i === index
+                            ? { ...entry, direction: event.target.value as SortRule["direction"] }
+                            : entry,
+                        ),
+                      )
+                    }
+                  >
+                    <option value="asc">{tableCopy.sortAsc}</option>
+                    <option value="desc">{tableCopy.sortDesc}</option>
+                  </select>
+                </label>
+                <Button variant="ghost" onClick={() => setSort(sort.filter((_, i) => i !== index))}>
+                  {tableCopy.remove}
+                </Button>
+              </div>
+            ))}
+            <Button
+              disabled={sort.length >= 3 || sort.length >= options.sortable.length}
+              onClick={() => {
+                const field = options.sortable.find(
+                  (field) => !sort.some((rule) => rule.field === field),
+                );
+                if (field) setSort([...sort, { field, direction: "asc" }]);
+              }}
+            >
+              {adminShared.filters.add}
+            </Button>
+            {onResetColumns ? (
+              <Button variant="ghost" onClick={onResetColumns}>
+                {tableCopy.restoreColumns}
+              </Button>
+            ) : null}
+          </section>
+
+          <section className="admin-query__section" aria-label={tableCopy.group}>
             <label className="field">
-              <span className="field__label">
-                {index + 1}. {adminShared.filters.field}
-              </span>
+              <span className="field__label">{tableCopy.group}</span>
               <select
                 className="field__input"
-                value={rule.field}
-                onChange={(event) =>
-                  setSort(
-                    sort.map((entry, i) =>
-                      i === index ? { ...entry, field: event.target.value } : entry,
-                    ),
-                  )
-                }
+                value={groupBy}
+                onChange={(event) => setGroupBy(event.target.value)}
               >
-                {options.sortable.map((field) => (
-                  <option
-                    key={field}
-                    value={field}
-                    disabled={field !== rule.field && sort.some((entry) => entry.field === field)}
-                  >
-                    {tableSortLabel(options.id, field)}
+                <option value="">{tableCopy.groupNone}</option>
+                {options.groups.map((field) => (
+                  <option key={field} value={field}>
+                    {tableField(options.id, field).label}
                   </option>
                 ))}
               </select>
             </label>
-            <label className="field">
-              <span className="field__label">{tableCopy.sort}</span>
-              <select
-                className="field__input"
-                value={rule.direction}
-                onChange={(event) =>
-                  setSort(
-                    sort.map((entry, i) =>
-                      i === index
-                        ? { ...entry, direction: event.target.value as SortRule["direction"] }
-                        : entry,
-                    ),
-                  )
-                }
-              >
-                <option value="asc">{tableCopy.sortAsc}</option>
-                <option value="desc">{tableCopy.sortDesc}</option>
-              </select>
-            </label>
-            <Button variant="ghost" onClick={() => setSort(sort.filter((_, i) => i !== index))}>
-              {tableCopy.remove}
-            </Button>
-          </div>
-        ))}
-        <Button
-          disabled={sort.length >= 3 || sort.length >= options.sortable.length}
-          onClick={() => {
-            const field = options.sortable.find(
-              (field) => !sort.some((rule) => rule.field === field),
-            );
-            if (field) setSort([...sort, { field, direction: "asc" }]);
-          }}
-        >
-          {adminShared.filters.add}
+            <p className="admin-conditions__hint">{tableCopy.groupHint}</p>
+            {problem ? (
+              <p className="admin-status admin-status--error" role="alert">
+                {problem}
+              </p>
+            ) : refreshing ? (
+              <p role="status">{tableCopy.updating}</p>
+            ) : groupBy && summary?.field === groupBy ? (
+              <dl className="admin-query__groups" aria-busy={refreshing}>
+                {summary.counts.map((entry) => (
+                  <div key={entry.value ?? "null"}>
+                    <dt>
+                      {entry.value === null
+                        ? adminShared.none
+                        : (tableField(options.id, groupBy).labels?.[entry.value] ?? entry.value)}
+                    </dt>
+                    <dd>{entry.count}</dd>
+                  </div>
+                ))}
+              </dl>
+            ) : null}
+          </section>
+        </div>
+      </details>
+
+      <div className="admin-actions admin-conditions__actions">
+        <Button variant="solid" icon="check" disabled={!complete} onClick={apply}>
+          {adminShared.filters.apply}
         </Button>
-        {onResetColumns ? (
-          <Button variant="ghost" onClick={onResetColumns}>
-            {tableCopy.restoreColumns}
-          </Button>
-        ) : null}
-      </section>
-      <section className="admin-query__section" aria-label={tableCopy.group}>
-        <label className="field">
-          <span className="field__label">{tableCopy.group}</span>
-          <select
-            className="field__input"
-            value={groupBy}
-            onChange={(event) => setGroupBy(event.target.value)}
-          >
-            <option value="">{tableCopy.groupNone}</option>
-            {options.groups.map((field) => (
-              <option key={field} value={field}>
-                {tableField(options.id, field).label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <p className="admin-conditions__hint">{tableCopy.groupHint}</p>
-        {problem ? (
-          <p className="admin-status admin-status--error" role="alert">
-            {problem}
+        <Button variant="ghost" onClick={onClose}>
+          {adminShared.cancel}
+        </Button>
+        <Button variant="ghost" disabled={!hasDraftFilters} onClick={clearDraft}>
+          {adminShared.filters.reset}
+        </Button>
+        {complete ? null : (
+          <p className="admin-conditions__hint" role="status">
+            {adminShared.filters.incomplete}
           </p>
-        ) : refreshing ? (
-          <p role="status">{tableCopy.updating}</p>
-        ) : groupBy && summary?.field === groupBy ? (
-          <dl className="admin-query__groups" aria-busy={refreshing}>
-            {summary.counts.map((entry) => (
-              <div key={entry.value ?? "null"}>
-                <dt>
-                  {entry.value === null
-                    ? adminShared.none
-                    : (tableField(options.id, groupBy).labels?.[entry.value] ?? entry.value)}
-                </dt>
-                <dd>{entry.count}</dd>
-              </div>
-            ))}
-          </dl>
-        ) : null}
-      </section>
-    </AdminFilterDialog>
+        )}
+      </div>
+    </div>
+  );
+
+  return (
+    <AdminPopover
+      anchorRef={anchorRef}
+      id={panelId}
+      title={tableCopy.filter}
+      subtitle={adminShared.filters.lead}
+      wide
+      onClose={onClose}
+    >
+      {panel}
+    </AdminPopover>
   );
 }

@@ -95,7 +95,7 @@ test("复合成员列明确区分创建人排序与任一参与人筛选", async
   assert.match(html, /参与成员姓名/);
 });
 
-test("共用查询界面：搜索默认收起，条件与排序摘要来自已提交查询", async () => {
+test("共用查询界面：搜索常驻、条件与排序摘要来自已提交查询", async () => {
   (globalThis as unknown as { React: typeof React }).React = React;
   const { AdminTableQuery } = await import("../../src/components/admin/AdminTableQuery");
   const html = renderToStaticMarkup(
@@ -116,9 +116,11 @@ test("共用查询界面：搜索默认收起，条件与排序摘要来自已�
   assert.match(html, /method="post"/);
   assert.match(html, /<fieldset[^>]*disabled/);
   assert.match(html, /重置查询/);
-  assert.match(html, /高级/);
+  assert.match(html, /筛选/);
+  assert.doesNotMatch(html, /高级/);
   assert.match(html, /搜索/);
-  assert.match(html, /hidden=""/);
+  assert.match(html, /class="admin-query__searchinput"/);
+  assert.doesNotMatch(html, /hidden=""/);
   assert.match(html, /通过时间/);
   assert.match(html, /面试通过/);
   assert.match(html, /清除筛选/);
@@ -175,9 +177,10 @@ test("维修状态页签：桌面页签与窄屏选择器同源，条件可逐�
   assert.match(html, /aria-pressed="true"[^>]*>待审核</);
   assert.doesNotMatch(html, />草稿</);
   assert.doesNotMatch(html, /value="DRAFT"/);
-  assert.match(html, /class="field__label">机主姓名 \/ 内容 \/ 备注 \/ 成员</);
-  // 页签字段不再重复出现在「更多筛选」里，按钮只保留非状态字段。
-  assert.equal((html.match(/>更多筛选</g) ?? []).length, 1);
+  assert.match(html, /aria-label="机主姓名 \/ 内容 \/ 备注 \/ 成员"/);
+  // 搜索框与状态页签常驻工具栏，不再出现单独的「更多筛选」入口。
+  assert.equal((html.match(/>更多筛选</g) ?? []).length, 0);
+  assert.match(html, /筛选<span class="admin-query__badge" aria-hidden="true">1<\/span>/);
   assert.ok(html.includes("审核状态：待审核"));
   assert.ok(html.includes("故障分类：软件问题"));
   assert.ok(html.includes("查看完整条件"));

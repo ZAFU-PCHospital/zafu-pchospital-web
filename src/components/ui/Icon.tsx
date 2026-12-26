@@ -32,6 +32,7 @@ export type IconName =
   | "edit"
   | "trash"
   | "download"
+  | "search"
   | "check"
   | "grip"
   /**
@@ -111,6 +112,12 @@ const shapes: Record<IconName, ReactNode> = {
       <path d="M12 3v12" />
       <path d="m7 10 5 5 5-5" />
       <path d="M4 20h16" />
+    </>
+  ),
+  search: (
+    <>
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-3.5-3.5" />
     </>
   ),
   check: (

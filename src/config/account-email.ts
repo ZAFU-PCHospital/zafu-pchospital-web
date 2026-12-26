@@ -27,6 +27,7 @@ export const accountEmailCopy = {
   loading: "正在读取邮箱状态…",
   current: "当前邮箱",
   unbound: "未绑定",
+  unverified: "未验证",
   verified: "已验证",
   target: "目标邮箱",
   password: "当前密码",

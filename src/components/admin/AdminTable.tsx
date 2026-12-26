@@ -1,7 +1,15 @@
 "use client";
 
 import { getCoreRowModel, useReactTable, type ColumnDef } from "@tanstack/react-table";
-import { useMemo, useState, type ComponentPropsWithoutRef, type ReactNode, type Ref } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentPropsWithoutRef,
+  type ReactNode,
+  type Ref,
+} from "react";
 
 import { ariaSortOf, cycleSortRule } from "@/lib/api/list-query";
 import { defaultNumeric, isFieldSortable, sortKeyOf } from "@/lib/table/field-spec";
@@ -11,6 +19,14 @@ import type { CellEdit, FieldSpec, SortRule, TableViewSpec } from "@/types/table
 
 /** 行属性：`data-row-id` 显式列出 —— 六个列表都用它做「写操作后按 id 重新定位」。 */
 type AdminRowProps = ComponentPropsWithoutRef<"tr"> & { "data-row-id"?: string };
+
+export type AdminTableSelectAll = {
+  checked: boolean;
+  indeterminate: boolean;
+  disabled?: boolean;
+  label: string;
+  onChange: (checked: boolean) => void;
+};
 
 export type AdminTableProps<T, C = unknown> = {
   spec: TableViewSpec<T, C>;
@@ -26,6 +42,8 @@ export type AdminTableProps<T, C = unknown> = {
   renderContext: C;
   /** 空列表内容（由页面提供文案与下一步动作）。 */
   empty: ReactNode;
+  /** 表头全选复选框（批量选择由勾选行触发，不再有独立「批量选择」按钮）。 */
+  selectAll?: AdminTableSelectAll;
   /** 当前排序规则。 */
   sort?: readonly SortRule[];
   /** 表头点击后的新排序（三态循环）；不传则不渲染排序控件。 */
@@ -68,11 +86,36 @@ export type AdminTableProps<T, C = unknown> = {
   renderRow?: (item: T, index: number, context: C) => ReactNode;
 };
 
+export function SelectAllCheckbox({
+  checked,
+  indeterminate,
+  disabled,
+  label,
+  onChange,
+}: AdminTableSelectAll) {
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (ref.current) ref.current.indeterminate = indeterminate;
+  }, [indeterminate]);
+  return (
+    <input
+      ref={ref}
+      type="checkbox"
+      className="admin-check admin-selectall"
+      aria-label={label}
+      checked={checked}
+      disabled={disabled}
+      onChange={(event) => onChange(event.currentTarget.checked)}
+    />
+  );
+}
+
 export function AdminTable<T, C = unknown>({
   spec,
   items,
   renderContext,
   empty,
+  selectAll,
   sort,
   onSortChange,
   widths,
@@ -162,7 +205,7 @@ export function AdminTable<T, C = unknown>({
         ) : null}
         <thead>
           <tr>
-            {visibleColumns.map((column) => {
+            {visibleColumns.map((column, columnIndex) => {
               const field = fieldByKey.get(column.id);
               if (!field) return null;
               return (
@@ -172,6 +215,11 @@ export function AdminTable<T, C = unknown>({
                   className={field.headClassName}
                   aria-sort={ariaSortOf(rules, sortKeyOf(field))}
                 >
+                  {columnIndex === 0 && selectAll ? (
+                    <span className="admin-th__select">
+                      <SelectAllCheckbox {...selectAll} />
+                    </span>
+                  ) : null}
                   {onSortChange && isFieldSortable(field) ? (
                     <button
                       type="button"

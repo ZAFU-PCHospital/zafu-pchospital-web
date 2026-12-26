@@ -134,7 +134,7 @@ export const memberTableSpec: TableViewSpec<MemberListEntry, MemberTableContext>
       key: "studentId",
       label: adminCopy.members.table.studentId,
       kind: "text",
-      width: 92,
+      width: 104,
       // 学号按「包含」筛（记得住前几位就够了），不做 `eq`：一个字打错就变成 0 条，
       // 而这种「什么都没有」最难判断是筛错了还是真没有。
       filter: { ops: ["contains"], input: { kind: "text" } },
@@ -167,7 +167,7 @@ export const memberTableSpec: TableViewSpec<MemberListEntry, MemberTableContext>
       key: "roles",
       label: adminCopy.members.table.roles,
       kind: "multiSelect",
-      width: 96,
+      width: 120,
       sortable: false,
       render: (member) => (
         <span className="admin-tags">
@@ -230,7 +230,7 @@ export const memberTableSpec: TableViewSpec<MemberListEntry, MemberTableContext>
       key: "repairs",
       label: adminCopy.members.table.repairs,
       kind: "readonly",
-      width: 132,
+      width: 156,
       numeric: false,
       sortable: false,
       // 维修次数与总时长合成一格：同一个统计口径（已通过且未删除），分成两列反而要
@@ -267,8 +267,11 @@ export const memberTableSpec: TableViewSpec<MemberListEntry, MemberTableContext>
           <span>{member.qqMasked ?? adminShared.none}</span>
           <span>{member.phoneMasked ?? adminShared.none}</span>
           <span>
-            {member.emailMasked ?? accountEmailCopy.unbound} ·{" "}
-            {member.emailVerified ? accountEmailCopy.verified : accountEmailCopy.unbound}
+            {member.emailMasked
+              ? `${member.emailMasked} · ${
+                  member.emailVerified ? accountEmailCopy.verified : accountEmailCopy.unverified
+                }`
+              : accountEmailCopy.unbound}
           </span>
         </span>
       ),
