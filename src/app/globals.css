@@ -10699,6 +10699,15 @@ body:has(.member-dashboard, .member-profile-content) .member-shell__main {
     min-block-size: 0;
     flex-direction: column;
   }
+  .wd-panel--ranking .ranking-list {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+  }
+  .wd-panel--ranking .ranking-row {
+    flex: 1 1 0;
+    max-block-size: 4rem;
+  }
   .wd-panel--ranking .ranking-preview > .ranking-preview__mine {
     margin-block-start: auto;
   }

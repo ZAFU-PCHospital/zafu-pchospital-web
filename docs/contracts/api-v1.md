@@ -382,7 +382,7 @@ GET   /api/v1/members/:memberProfileId/profile     # 他人内部主页（字段
   页面必须标注「内部可见」；
 - 他人主页对不存在、已软删除、非有效成员与无权访问统一返回 `MEMBER_PROFILE_NOT_FOUND` 404，
   避免成员枚举；
-- 工作台 `ranking` 为本学年维修数量榜预览（`available: true`），失败时降级为 `available: false`；
+- 工作台 `ranking` 为本学年维修数量榜前 5 名预览（`available: true`），失败时降级为 `available: false`；
   通知与收藏功能已整体下线，响应不再包含 `notifications` / `favorites`。
 
 局部降级与日期口径：

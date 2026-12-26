@@ -7,6 +7,7 @@ import { permissionsForRoles, rolePermissions } from "../../src/lib/auth/permiss
 import {
   ANALYTICS_TREND_MONTHS,
   AnalyticsScope,
+  MEMBER_RANKING_PREVIEW_LIMIT,
   RANKING_PAGE_SIZE_DEFAULT,
   RANKING_PAGE_SIZE_MAX,
   RANKING_PREVIEW_LIMIT,
@@ -55,6 +56,7 @@ test("M5 数量边界常量固定为契约值", () => {
   assert.equal(RANKING_PAGE_SIZE_DEFAULT, 20);
   assert.equal(RANKING_PAGE_SIZE_MAX, 100);
   assert.equal(RANKING_PREVIEW_LIMIT, 3);
+  assert.equal(MEMBER_RANKING_PREVIEW_LIMIT, 5);
   assert.equal(ANALYTICS_TREND_MONTHS, 12);
   assert.equal(UNCATEGORIZED_LABEL, "未分类");
 });

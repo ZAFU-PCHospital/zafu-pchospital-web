@@ -345,7 +345,8 @@ Repository / Service 的默认读取必须加 `deletedAt: null`。身份采用�
   `PublicHomeAnalytics` 是独立公开 DTO，不包含成员 ID、头像、账号、联系方式及配置修改人；
   关闭的区块返回 `null`，辅助开关关闭时不查询或下发 `details`。
   总量按 M5 的正式谓词对维修记录聚合，每条记录计一次，不累加多人参与贡献；
-  本学年榜单复用 M5 的数据库排名（前 `RANKING_PREVIEW_LIMIT` 条，即 3 条）。
+  本学年榜单复用 M5 的数据库排名（前 `RANKING_PREVIEW_LIMIT` 条，即 3 条）；
+  成员工作台的排行预览使用 `MEMBER_RANKING_PREVIEW_LIMIT`（前 5 名），与公开首页互不影响。
   学年区间固定为 9/1 → 次年 9/1（issue #178，不依赖环境变量），因此学年指标恒为真实值；
   DTO 同时下发 `academicYear.label`（如「2026–2027 学年」），标题与注脚必须与数据同源。
   `NICKNAME` 仅使用昵称、`REAL_NAME` 仅使用实名，缺失时使用中性名「成员」，

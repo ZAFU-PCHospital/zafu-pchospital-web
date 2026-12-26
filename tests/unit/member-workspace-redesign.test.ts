@@ -11,6 +11,11 @@ import test from "node:test";
 
 const dashboardSource = readFileSync("src/components/member/MemberDashboard.tsx", "utf8");
 const profileSource = readFileSync("src/components/member/MemberProfileView.tsx", "utf8");
+const rankingServiceSource = readFileSync("src/features/analytics/ranking-service.ts", "utf8");
+const publicHomeServiceSource = readFileSync(
+  "src/features/analytics/public-home-service.ts",
+  "utf8",
+);
 const css = readFileSync("src/app/globals.css", "utf8");
 
 test("图表只挂在成员工作台，个人资料页不重复统计与记录", () => {
@@ -67,4 +72,11 @@ test("触控设备为工作台与资料页按钮保留 46px 点击高度", () =>
   }
   assert.ok(coarse.includes("min-height: 46px"));
   assert.ok(coarse.includes("min-block-size: 46px"));
+});
+
+test("成员工作台排行预览使用独立的条数上限，不影响公开首页", () => {
+  assert.ok(rankingServiceSource.includes("MEMBER_RANKING_PREVIEW_LIMIT"));
+  assert.ok(rankingServiceSource.includes("pageSize: MEMBER_RANKING_PREVIEW_LIMIT"));
+  assert.ok(publicHomeServiceSource.includes("RANKING_PREVIEW_LIMIT"));
+  assert.equal(publicHomeServiceSource.includes("MEMBER_RANKING_PREVIEW_LIMIT"), false);
 });
