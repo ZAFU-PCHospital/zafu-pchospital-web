@@ -4,6 +4,11 @@ import { requirePermission } from "@/lib/auth/permissions";
 import { getDb } from "@/lib/db/client";
 import { inSerializableTransaction } from "@/lib/db/transaction";
 import { resolveDisplayName } from "@/features/analytics/analytics-policy";
+import {
+  dbDateToSemesterDate,
+  isValidSemesterDate,
+  semesterDateToDbDate,
+} from "@/lib/school-calendar";
 import { RankingDisplayNameMode } from "@/types/contracts";
 import type {
   AuthorizedActor,
@@ -33,6 +38,7 @@ export const PUBLIC_CONTENT_SETTINGS_DEFAULTS: UpdatePublicContentSettingsInput 
   publicRepairStatsDetailEnabled: false,
   publicRankingsEnabled: false,
   rankingDisplayName: "REAL_NAME",
+  semesterStartDate: null,
 };
 
 /**
@@ -64,6 +70,9 @@ export const publicContentSettingsService: PublicContentSettingsServiceContract 
       publicRepairStatsDetailEnabled:
         input.publicRepairStatsEnabled && input.publicRepairStatsDetailEnabled,
     };
+    const semesterStartDate = normalized.semesterStartDate
+      ? semesterDateToDbDate(normalized.semesterStartDate)
+      : null;
     const before = await read();
     const now = new Date();
     await inSerializableTransaction(async (tx) => {
@@ -74,11 +83,17 @@ export const publicContentSettingsService: PublicContentSettingsServiceContract 
         create: {
           id: PUBLIC_CONTENT_SETTINGS_ID,
           ...normalized,
+          semesterStartDate,
           updatedByUserId: actor.userId ?? null,
           createdAt: now,
           updatedAt: now,
         },
-        update: { ...normalized, updatedByUserId: actor.userId ?? null, updatedAt: now },
+        update: {
+          ...normalized,
+          semesterStartDate,
+          updatedByUserId: actor.userId ?? null,
+          updatedAt: now,
+        },
       });
       await appendAuditLog(tx, {
         actor,
@@ -93,6 +108,7 @@ export const publicContentSettingsService: PublicContentSettingsServiceContract 
           publicRepairStatsDetailEnabled: before.publicRepairStatsDetailEnabled,
           publicRankingsEnabled: before.publicRankingsEnabled,
           rankingDisplayName: before.rankingDisplayName,
+          semesterStartDate: before.semesterStartDate,
         },
         after: normalized,
       });
@@ -122,6 +138,7 @@ async function read(): Promise<PublicContentSettings> {
     publicRepairStatsDetailEnabled: row.publicRepairStatsDetailEnabled,
     publicRankingsEnabled: row.publicRankingsEnabled,
     rankingDisplayName: row.rankingDisplayName as RankingMode,
+    semesterStartDate: row.semesterStartDate ? dbDateToSemesterDate(row.semesterStartDate) : null,
     updatedAt: row.updatedAt.toISOString(),
     updatedBy: row.updatedBy
       ? {
@@ -146,5 +163,11 @@ function validate(input: UpdatePublicContentSettingsInput): void {
   }
   if (!(RankingDisplayNameMode as readonly string[]).includes(input.rankingDisplayName)) {
     throw new AppError("PUBLIC_SETTINGS_INVALID", "排行榜展示名只能是实名、昵称或隐藏");
+  }
+  if (
+    input.semesterStartDate !== null &&
+    (typeof input.semesterStartDate !== "string" || !isValidSemesterDate(input.semesterStartDate))
+  ) {
+    throw new AppError("PUBLIC_SETTINGS_INVALID", "开学时间必须是有效日期或留空");
   }
 }

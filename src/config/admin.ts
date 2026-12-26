@@ -137,9 +137,9 @@ export const adminNavGroups: readonly AdminNavGroup[] = [
       },
       {
         index: ADMIN_SECTION_INDEX.settings,
-        label: "公开统计",
-        shortLabel: "统计",
-        labelEn: "Public Stats",
+        label: "设置",
+        shortLabel: "设置",
+        labelEn: "Settings",
         href: "/admin/settings",
         icon: "sliders",
       },
@@ -307,7 +307,7 @@ export const adminCopy = {
       "/admin/tools": "维护 /tools 工具索引页的分类与网址",
       "/admin/export": "三类导出：维修记录明细、成员维修统计、活动出勤统计",
       "/admin/audit": "检索重要操作的留痕（只读）",
-      "/admin/settings": "决定官网首页对外展示的统计",
+      "/admin/settings": "设置开学时间与官网首页公开统计",
     } as Record<string, string>,
   },
   members: {
@@ -1174,12 +1174,19 @@ export const adminCopy = {
       InviteCode: "邀请码",
       JoinApplication: "报名记录",
       AccountProvision: "账号发放",
-      PublicContentSetting: "公开统计设置",
+      PublicContentSetting: "设置",
     },
   },
   settings: {
     label: "Settings",
-    title: "公开统计",
+    title: "设置",
+    calendar: {
+      title: "开学时间",
+      label: "开学时间",
+      hint: "用于判断当前学期第 3–12 周记录期和招募批次；留空时按兜底规则自动取值。",
+      fallbackHint:
+        "兜底规则：8–12 月取当年 9 月 1 日，1 月取上一年 9 月 1 日，2–7 月取当年元宵节后一周。",
+    },
     stats: {
       title: "首页维修数据",
       enabled: "展示累计维修设备数",
@@ -1203,30 +1210,8 @@ export const adminCopy = {
       },
     },
     submit: "保存设置",
-    saved: "公开统计设置已保存",
+    saved: "设置已保存",
     updatedAt: "上次修改：{time} · {name}",
-    never: "尚未修改过，当前为默认值（统计关闭，排行榜展示实名）",
-    /* 首页展示预览使用示意数据。 */
-    preview: {
-      title: "首页预览",
-      note: "以下为示意数据，保存后在首页生效",
-      statsOff: "首页不展示维修统计",
-      statsTotal: "累计服务",
-      statsTotalUnit: "台设备",
-      statsTerm: "{academicYear}维修",
-      statsTermUnit: "台",
-      statsDuration: "累计维修时长",
-      statsDurationUnit: "小时",
-      placeholder: "—",
-      rankingsOff: "首页不展示排行榜",
-      rankingsTitle: "{academicYear}维修排行",
-      rankingsHidden: "已隐藏",
-      /** 示意用的名次与数量（需求 §32 的例子），不是真实数据。 */
-      rankingCounts: [26, 21, 18],
-      rankingNames: {
-        REAL_NAME: ["张三", "李四", "王五"],
-        NICKNAME: ["小张同学", "阿李", "老王"],
-      },
-    },
+    never: "尚未修改过，当前为默认值（统计关闭，排行榜展示实名，开学时间未设置）",
   },
 } as const;

@@ -67,7 +67,7 @@ docker compose -f compose.greatsql.yml logs greatsql
 - `AUTH_SECRET`：Session 令牌 HMAC 密钥，至少 32 个随机字节；轮换会使现有登录失效。
 - `INVITE_CODE_PEPPER`：邀请码 HMAC pepper；轮换前必须设计兼容方案。
 - `PII_AUDIT_PEPPER`：IP、User-Agent 等审计摘要 pepper。
-- `RECRUITMENT_CYCLE`：M0 服务端权威招募批次；生命周期产品化见 Issue #23。
+- 招募批次：由服务端按当前日期与校历推导（8/1–次年 1/31 为 `${年份}-autumn`，2/1–7/31 为 `${年份}-spring`），不再依赖环境变量；历史报名批次保持不变。
 
 生产环境至少分离应用 DML 账户和 Migration 部署账户。应用账户不授予 DDL、用户管理或
 全局权限；Migration 账户只在部署窗口使用。连接串通过部署平台 Secret 注入。
@@ -114,8 +114,8 @@ Route、调用方、Contract、测试与文档；不能留下字段、Enum、错
   乐观锁失败重试至多 3 次；审计与业务行同事务提交或一同回滚。
 - 评论已统一退役，历史删除标记保留；收藏与站内通知功能已下线，相关表与标记列已归档删除。
 - 公开内容与展示策略是**单行配置**（`public_content_settings`，主键固定为 `public-content`），
-  写入走 upsert 而不是 insert；表里没有行时按契约默认值（全部关闭 + 仅昵称）处理，
-  读不到配置**不等于**可以公开。
+  写入走 upsert 而不是 insert；表里没有行时按契约默认值（全部关闭 + 展示实名 + 未设置开学时间）处理，
+  读不到配置**不等于**可以公开。`semester_start_date` 为可空 DATE，供后台设置页和公开校历接口使用。
 - 邮箱验证码挑战与重置授权只存摘要（挑战码绑定 userId / 用途 / 邮箱的上下文 HMAC，
   授权令牌独立 HMAC），明文只在签发返回值出现一次。重发会先把旧的
   `PENDING / ACTIVE` 挑战置为 `INVALIDATED`（含目标地址变化）；发送结果回写只在

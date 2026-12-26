@@ -983,6 +983,8 @@ export type PublicContentSettings = {
   publicRankingsEnabled: boolean;
   /** 排行榜展示名：真实姓名 / 仅昵称 / 隐藏（需求 §74）。 */
   rankingDisplayName: RankingDisplayNameMode;
+  /** 当前学期开学日期（YYYY-MM-DD）；null 时使用校历兜底。 */
+  semesterStartDate: string | null;
   updatedAt: string | null;
   updatedBy: { userId: string; name: string } | null;
 };
@@ -992,6 +994,17 @@ export type UpdatePublicContentSettingsInput = {
   publicRepairStatsDetailEnabled: boolean;
   publicRankingsEnabled: boolean;
   rankingDisplayName: RankingDisplayNameMode;
+  semesterStartDate: string | null;
+};
+
+/** 公开校历状态（`GET /api/v1/school-calendar`）。 */
+export type SchoolCalendarStatus = {
+  /** 解析后的当前学期开学日期（YYYY-MM-DD，Asia/Shanghai）。 */
+  startDate: string;
+  /** `CONFIGURED` 手动配置有效；`FALLBACK` 未配置或配置过期自动回退。 */
+  source: "CONFIGURED" | "FALLBACK";
+  /** 当前上海自然日是否处于自然周第 3–12 周记录期。 */
+  recording: boolean;
 };
 
 /** 首页专用公开 DTO：不携带成员 ID、头像、联系方式或后台配置修改人。 */

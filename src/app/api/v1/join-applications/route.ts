@@ -9,6 +9,7 @@ import {
   normalizeEmail,
 } from "@/lib/security/normalization";
 import { joinApplicationService } from "@/features/recruitment/join-application-service";
+import { resolveRecruitmentCycle } from "@/lib/school-calendar";
 
 export const runtime = "nodejs";
 
@@ -21,7 +22,7 @@ export async function POST(request: Request) {
     const body = (await request.json()) as Record<string, unknown>;
     const receipt = await joinApplicationService.submit(
       {
-        recruitmentCycle: process.env.RECRUITMENT_CYCLE ?? "configure-before-opening",
+        recruitmentCycle: resolveRecruitmentCycle(new Date()),
         realName: String(body.realName ?? ""),
         qq: String(body.qq ?? ""),
         phone: String(body.phone ?? ""),

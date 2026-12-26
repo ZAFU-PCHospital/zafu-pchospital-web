@@ -528,6 +528,7 @@ model PublicContentSetting {
   publicRepairStatsDetailEnabled Boolean  @default(false) @map("public_repair_stats_detail_enabled")
   publicRankingsEnabled          Boolean  @default(false) @map("public_rankings_enabled")
   rankingDisplayName             String   @default("REAL_NAME") @map("ranking_display_name") @db.VarChar(16)
+  semesterStartDate              DateTime? @map("semester_start_date") @db.Date
   updatedByUserId                String?  @map("updated_by_user_id") @db.Char(36)
   createdAt                      DateTime @map("created_at") @db.DateTime(3)
   updatedAt                      DateTime @updatedAt @map("updated_at") @db.DateTime(3)

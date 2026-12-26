@@ -8,6 +8,7 @@ import {
   publicContentSettingsService,
 } from "../../src/features/admin/public-content-settings-service";
 import { auditLogService } from "../../src/features/admin/audit-log-service";
+import { getSchoolCalendarStatus } from "../../src/features/school-calendar/school-calendar-service";
 import { joinApplicationExportService } from "../../src/features/admin/join-application-export-service";
 import { inviteCodeService } from "../../src/features/invitations/invite-code-service";
 import { memberService } from "../../src/features/members/member-service";
@@ -177,6 +178,7 @@ after(async () => {
         publicRepairStatsDetailEnabled: settingsBackup.publicRepairStatsDetailEnabled,
         publicRankingsEnabled: settingsBackup.publicRankingsEnabled,
         rankingDisplayName: settingsBackup.rankingDisplayName,
+        semesterStartDate: settingsBackup.semesterStartDate,
         updatedByUserId: settingsBackup.updatedByUserId,
         createdAt: settingsBackup.createdAt,
         updatedAt: new Date(),
@@ -537,14 +539,21 @@ dbTest("公开统计设置：默认全关且展示实名、单行 upsert、辅�
       publicRepairStatsDetailEnabled: true,
       publicRankingsEnabled: true,
       rankingDisplayName: "REAL_NAME",
+      semesterStartDate: "2026-09-01",
     },
     ADMIN_ACTOR,
   );
   assert.equal(saved.publicRepairStatsDetailEnabled, true);
   assert.equal(saved.rankingDisplayName, "REAL_NAME");
+  assert.equal(saved.semesterStartDate, "2026-09-01");
   assert.ok(saved.updatedAt);
   assert.equal(saved.updatedBy?.userId, ADMIN_USER_ID);
   assert.equal(saved.updatedBy?.name, "M6B Admin");
+  assert.deepEqual(await getSchoolCalendarStatus(new Date("2026-10-15T04:00:00.000Z")), {
+    startDate: "2026-09-01",
+    source: "CONFIGURED",
+    recording: true,
+  });
 
   // 关掉主开关时辅助数据必须一起归零，而不是留下一个「开着但不会生效」的项。
   const off = await publicContentSettingsService.update(
@@ -553,6 +562,7 @@ dbTest("公开统计设置：默认全关且展示实名、单行 upsert、辅�
       publicRepairStatsDetailEnabled: true,
       publicRankingsEnabled: false,
       rankingDisplayName: "HIDDEN",
+      semesterStartDate: null,
     },
     ADMIN_ACTOR,
   );
@@ -569,6 +579,22 @@ dbTest("公开统计设置：默认全关且展示实名、单行 upsert、辅�
           publicRepairStatsDetailEnabled: false,
           publicRankingsEnabled: false,
           rankingDisplayName: "QQ" as never,
+          semesterStartDate: null,
+        },
+        ADMIN_ACTOR,
+      ),
+    (error) => hasCode(error, "PUBLIC_SETTINGS_INVALID"),
+  );
+
+  await assert.rejects(
+    () =>
+      publicContentSettingsService.update(
+        {
+          publicRepairStatsEnabled: true,
+          publicRepairStatsDetailEnabled: false,
+          publicRankingsEnabled: false,
+          rankingDisplayName: "REAL_NAME",
+          semesterStartDate: "2026-02-30",
         },
         ADMIN_ACTOR,
       ),
