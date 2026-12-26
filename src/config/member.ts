@@ -237,11 +237,13 @@ export const memberCopy = {
     recentTitle: "最近已通过维修",
     recentTag: "Recent Approved",
 
-    /** M5：分类分布（环形饼图 + 文字图例）与 12 个月趋势（折线图）；不引入图表库 */
+    /** M5：分类分布（SVG 环形图 + 交互图例）与 12 个月趋势（折线图）；不引入图表库 */
     distributionTitle: "故障分类分布",
     distributionTag: "Categories",
     distributionEmpty: "暂无已通过的维修记录，因此没有分类分布",
-    distributionAriaLabel: "故障分类分布环形饼图，按数量占比切分，具体数值见下方图例",
+    distributionAriaLabel: "故障分类分布环形图，按数量占比切分，具体数值见图例",
+    distributionTotalLabel: "已通过维修",
+    distributionHint: "悬停或点击分类查看详情",
     distributionDetails: "查看分类明细表",
     distributionTableCaption: "按故障分类统计的已通过维修数量与时长",
     distributionUnitCount: "次",
