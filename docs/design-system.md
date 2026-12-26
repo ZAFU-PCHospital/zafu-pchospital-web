@@ -77,7 +77,8 @@
 所有中性色统一带 **95° 微暖色相**，与信号黄同源，避免灰得发蓝。
 
 调色板刻意只保留**一个强调色**（`--accent*`）。新增第二种强调色需要先经过设计确认。
-审核 / 列表用的 Success / Warning / Danger / Neutral 属于 **§1.5 状态语义色**，不是第二套强调色。
+审核 / 列表用的 Success / Warning / Danger / Neutral 属于 **§1.5 状态语义色**，不是第二套强调色；
+图表分类色（§1.6）属于**数据图形色板**，只用于数据图形填充，不参与 UI 强调或业务状态语义。
 
 ### 1.1 背景与表面
 
@@ -245,6 +246,35 @@ Warning 色相刻意偏琥珀（远离 accent 的信号黄 / 钴蓝），避免�
    **不迁移**到 `--status-danger`。状态色的作用域是审核 / 列表 / 队列徽章，不是表单校验。
 5. 成功反馈浮层（`.admin-toast`）在未单独立项前可继续用中性面板 + accent 图标；
    若要改色，必须另开任务并同步本节，不得只在组件里改。
+
+### 1.6 数据图形分类色（仅图表）
+
+图表需要并列区分多个分类时，单靠强调色的深浅无法辨认小份额，因此主题层提供
+8 个数据分类色 `--chart-1…--chart-8`。它们属于**数据图形色板**，不是第二套强调色：
+只允许用于图表切片、图例色块、占比微条等数据图形填充，不得用于按钮、链接、焦点环、
+导航选中态或业务状态标签。`--chart-1` 跟随当前主题的强调色，保证主分布与站点主色一致。
+
+| 令牌        | normal / `swiss-cobalt` | dark / `black-yellow` |
+| ----------- | ----------------------- | --------------------- |
+| `--chart-1` | `#2457ff`               | `oklch(85% 0.175 99)` |
+| `--chart-2` | `#d97706`               | `oklch(74% 0.14 235)` |
+| `--chart-3` | `#0f8a7e`               | `oklch(74% 0.16 38)`  |
+| `--chart-4` | `#c43b78`               | `oklch(76% 0.12 180)` |
+| `--chart-5` | `#4f8a32`               | `oklch(76% 0.14 350)` |
+| `--chart-6` | `#7a52d6`               | `oklch(78% 0.13 150)` |
+| `--chart-7` | `#0b7aa8`               | `oklch(76% 0.13 295)` |
+| `--chart-8` | `#b3562a`               | `oklch(78% 0.13 70)`  |
+
+**使用规则：**
+
+1. 组件只通过 `var(--chart-N)` 使用，禁止写死色值；分类超过 8 个时按顺序循环使用。
+2. 颜色永远不是唯一线索：每个分类必须同时提供分类名、次数、时长与占比的文字
+   （交互图例 + 可展开明细表），图形提供 `aria-label`，图例按钮可键盘聚焦与触发。
+3. 令牌已在 `globals.css` 注册为 `@property` 并列入 `html` 的总过渡列表，
+   SVG 填充直接引用变量即可随主题切换平滑过渡。文档站不渲染统计图表，
+   `ZAFU-PCHospital-Doc/theme/pc-hospital.css` 不复制这组分类色；`pnpm lint` 的语义令牌校验仍为 16 项。
+4. 当前用于 `MemberCategoryDistribution`（个人主页与管理端成员详情复用）；
+   调整色板时同步本表，并确认明暗主题下相邻分类仍可区分。
 
 ---
 
@@ -1157,6 +1187,7 @@ return <DarkAboutPage />;
 | 状态·待审      | `--status-warning` / `-deep` / `-on` / `-wash` / `-line` | `text-status-warning` / `bg-status-warning-wash` 等       |
 | 状态·退回      | `--status-danger` / `-deep` / `-on` / `-wash` / `-line`  | `text-status-danger` / `bg-status-danger-wash` 等         |
 | 状态·中性      | `--status-neutral` / `-deep` / `-on` / `-wash` / `-line` | `text-status-neutral` / `bg-status-neutral-wash` 等       |
+| 数据图形色     | `--chart-1` … `--chart-8`（仅图表填充，见 §1.6）         | 无 Tailwind 映射，直接 `var(--chart-N)`                   |
 | 描边           | `--line` / `--line-soft` / `--line-strong`               | `border-line` / `border-line-soft` / `border-line-strong` |
 
 **禁止**：
@@ -1217,8 +1248,8 @@ border-color: var(--line);
 | `--accent-on`   | `#ffffff`               | `oklch(17% 0.03 99)`         |
 | `color-scheme`  | `light`                 | `dark`                       |
 
-状态语义色（`--status-*`）的双主题取值见 **§1.5**，不在本表重复；CSS 落地时与上表同一段落写入
-`:root` / `html[data-theme="black-yellow"]`。
+状态语义色（`--status-*`）的双主题取值见 **§1.5**，图表分类色（`--chart-*`）见 **§1.6**，
+均不在本表重复；CSS 落地时与上表同一段落写入 `:root` / `html[data-theme="black-yellow"]`。
 
 `swiss-cobalt` 取自实验分支 `style-about-editorial-test` 已验证的
 「暖白 + 炭黑 + 钴蓝 · Swiss Editorial / Technical Editorial」方向。
