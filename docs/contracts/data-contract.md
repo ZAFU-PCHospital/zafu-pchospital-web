@@ -331,7 +331,8 @@ Repository / Service 的默认读取必须加 `deletedAt: null`。身份采用�
   明文联系方式，所以必须留痕。
 - **公开内容与展示策略**：`public_content_settings` 是**单行**配置表（主键固定
   `public-content`），字段为 `public_repair_stats_enabled`、
-  `public_repair_stats_detail_enabled`、`public_rankings_enabled`、`ranking_display_name`。
+  `public_repair_stats_detail_enabled`、`public_rankings_enabled`、`ranking_display_name`、
+  `semester_start_date`（可空 `DATE`，手动设置的当前学期开学日期；未设置或过期时服务端按校历兜底）。
   表里没有行时按契约默认值处理（三个开关全关、展示名 `REAL_NAME`，issue #330）——
   读不到配置不等于可以公开；只有管理员明确打开排行榜后才展示实名。
   迁移 `20261102000000_public_ranking_real_name_default` 会把旧的默认 `NICKNAME`

@@ -241,6 +241,7 @@ test("公开统计的默认值是「全部关闭 + 真实姓名」", () => {
     publicRepairStatsDetailEnabled: false,
     publicRankingsEnabled: false,
     rankingDisplayName: "REAL_NAME",
+    semesterStartDate: null,
   });
   assert.equal(PUBLIC_CONTENT_SETTINGS_ID, "public-content");
   assert.deepEqual([...RankingDisplayNameMode], ["REAL_NAME", "NICKNAME", "HIDDEN"]);

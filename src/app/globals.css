@@ -6526,6 +6526,26 @@ html[data-theme="black-yellow"] {
     gap: var(--s-3);
   }
 
+  /* 设置页：信息密集、没有预览卡，压缩表单与面板间距。 */
+  .admin-workspace__content.admin-settings-page {
+    gap: var(--s-3);
+  }
+  .admin-settings-page .admin-panel {
+    gap: var(--s-3);
+    padding: clamp(1rem, 2vw, 1.25rem);
+  }
+  .admin-settings-page .admin-form,
+  .admin-settings-page .admin-form__grid {
+    gap: var(--s-3);
+  }
+  .admin-settings-page .admin-section {
+    gap: var(--s-1);
+  }
+  .admin-settings-page .admin-checkrow {
+    min-height: 0;
+    gap: var(--s-1);
+  }
+
   /* ------------------------------------------------ 数据导出（三类自选字段） */
   /* 类型页签不复用 .admin-query__tabs：那条容器在窄屏被隐藏，而导出页没有下拉替代入口。 */
   .export-type-tabs {
@@ -7416,57 +7436,6 @@ html[data-theme="black-yellow"] {
   .admin-plain-list > li {
     overflow-wrap: anywhere;
   }
-  /* 设置页的「首页预览」：一块**模拟官网渲染结果**的小面板。
-     底色取 `--surface-2`（比设置表单的 `--surface-1` 更深），让「这是预览、不是设置项」
-     一眼可分；不加投影、不加新色板。 */
-  .admin-preview {
-    display: grid;
-    gap: var(--s-3);
-    padding: var(--s-4);
-    border: 1px solid var(--line);
-    border-radius: var(--r-mid);
-    background: var(--surface-2);
-  }
-  .admin-preview__title {
-    margin: 0;
-    font-size: var(--t-sm);
-    font-weight: 700;
-    color: var(--ink);
-  }
-  .admin-preview__list {
-    margin: 0;
-    padding: 0;
-    display: grid;
-    gap: 0.4rem;
-    list-style: none;
-  }
-  /* 名次 / 名称 / 数量三列：数字列用等宽数字对齐，名字过长时省略而不是撑破面板。 */
-  .admin-preview__row {
-    display: grid;
-    grid-template-columns: 2rem minmax(0, 1fr) auto;
-    gap: var(--s-3);
-    align-items: baseline;
-    font-size: var(--t-sm);
-    color: var(--ink-2);
-  }
-  .admin-preview__rank {
-    font-family: var(--font-latin);
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-    color: var(--ink-3);
-  }
-  .admin-preview__name {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .admin-preview__count {
-    font-family: var(--font-latin);
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-    color: var(--ink);
-  }
-
   /* 侧栏：宽屏常驻在左侧并跟随滚动（`position: sticky`），窄屏退回顶部一条横向可滚动导航。
      1100px 是站点既有断点 —— 后台表格本身也要到 1100px 才够宽。 */
   @media (min-width: 1100px) {

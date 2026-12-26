@@ -654,7 +654,6 @@ round 端点）。后台需要新图标时按同样规则补 `Icon.tsx` 的 `sha
 | `.admin-comment__body`    | 评论管理列表里的正文块：`-webkit-line-clamp: 4` 截断，不把表格行撑成十几行高   |
 | `.admin-comments*`        | 记录窗口里的评论列表：作者 + 时间 + 正文 + 删除，回复缩进一层                  |
 | `.admin-json`             | 审计变更摘要：JSON 原样展示（`--surface-2` 底 + 细描边），不做代码高亮         |
-| `.admin-preview*`         | 设置页的「首页预览」面板：底色比设置表单更深，表明这是渲染结果而非设置项       |
 | `.admin-plain-list`       | 窗口与设置页里的普通条目列表：一行一条 + 缩进，不再套第二层卡片                |
 | `.admin-skeleton*`        | 首次加载的骨架（`app/admin/loading.tsx` 与详情窗口首屏），不做动效             |
 | `.admin-drag`             | 表格行首的拖动手柄（六点图标），配合 `useRowDragSort` 做拖动排序               |

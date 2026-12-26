@@ -30,6 +30,10 @@ const customerBlacklistMigrationPath = new URL(
   "../../prisma/migrations/20261102010000_repair_activity_customer_blacklist/migration.sql",
   import.meta.url,
 );
+const semesterStartDateMigrationPath = new URL(
+  "../../prisma/migrations/20261226000000_semester_start_date/migration.sql",
+  import.meta.url,
+);
 
 test("初始 Migration 固定 GreatSQL 字符集、引擎与邀请码计数约束", async () => {
   const sql = await readFile(migrationPath, "utf8");
@@ -109,6 +113,19 @@ test("M6 批次 2 Migration 建立公开内容设置单行表并约束展示策�
     .filter((line) => !line.trim().startsWith("--"))
     .join("\n");
   assert.doesNotMatch(ddl, /qq|phone|student_id/i);
+});
+
+test("校历 Migration 仅补充可空的开学日期列", async () => {
+  const sql = await readFile(semesterStartDateMigrationPath, "utf8");
+  assert.match(
+    sql,
+    /ALTER TABLE `public_content_settings` ADD COLUMN `semester_start_date` DATE NULL/,
+  );
+  const ddl = sql
+    .split("\n")
+    .filter((line) => !line.trim().startsWith("--"))
+    .join("\n");
+  assert.doesNotMatch(ddl, /\b(?:DROP|MODIFY|CHANGE|TRUNCATE|UPDATE)\b/i);
 });
 
 test("issue #330 Migration 把排行榜默认展示名改为真实姓名并保留旧行升级", async () => {

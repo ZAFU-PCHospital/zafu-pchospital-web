@@ -10,7 +10,6 @@ const valid: NodeJS.ProcessEnv = {
   INVITE_CODE_PEPPER: "test-invite",
   PII_AUDIT_PEPPER: "test-audit",
   APP_BASE_URL: "https://example.invalid",
-  RECRUITMENT_CYCLE: "2026-autumn",
 };
 
 test("生产启动要求配置显式齐全，错误只包含变量名，不读取数据库", () => {
@@ -26,9 +25,9 @@ test("生产启动要求配置显式齐全，错误只包含变量名，不读�
       },
     );
   }
-  assert.throws(
-    () => validateProductionEnv({ ...valid, RECRUITMENT_CYCLE: "configure-before-opening" }),
-    /RECRUITMENT_CYCLE/,
+  // 招募批次已改为按校历推导，不再要求 RECRUITMENT_CYCLE；旧值残留也不影响启动。
+  assert.doesNotThrow(() =>
+    validateProductionEnv({ ...valid, RECRUITMENT_CYCLE: "configure-before-opening" }),
   );
 });
 
@@ -70,7 +69,6 @@ test("CI/E2E 逃生阀只放行本机 HTTP 站点源，生产默认仍拒绝", (
     validateProductionEnv({
       ...valid,
       APP_BASE_URL: "http://localhost:3311",
-      RECRUITMENT_CYCLE: "e2e-smoke",
       ALLOW_INSECURE_APP_BASE_URL: "true",
     }),
   );
@@ -101,9 +99,9 @@ test("CI/E2E 逃生阀只放行本机 HTTP 站点源，生产默认仍拒绝", (
         ...valid,
         APP_BASE_URL: "http://localhost:3311",
         ALLOW_INSECURE_APP_BASE_URL: "true",
-        RECRUITMENT_CYCLE: "configure-before-opening",
+        AUTH_SECRET: "  ",
       }),
-    /RECRUITMENT_CYCLE/,
+    /AUTH_SECRET/,
   );
 });
 

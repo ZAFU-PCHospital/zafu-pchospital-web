@@ -41,6 +41,7 @@ dbTest("#115 后台保存后首页读取实时统计：多人参与不放大设�
       publicRepairStatsDetailEnabled: true,
       publicRankingsEnabled: true,
       rankingDisplayName: "NICKNAME" as const,
+      semesterStartDate: null,
     };
     await publicContentSettingsService.update(policy, admin);
     const baseline = await publicHomeService.get(CONTROLLED_NOW);

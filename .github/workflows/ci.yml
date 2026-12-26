@@ -165,7 +165,6 @@ jobs:
           INVITE_CODE_PEPPER: ci-only-invite-pepper-at-least-32-bytes
           PII_AUDIT_PEPPER: ci-only-audit-pepper-at-least-32-bytes
           APP_BASE_URL: https://pchospital-ci.invalid
-          RECRUITMENT_CYCLE: ci-smoke
         run: |
           set -euo pipefail
           pnpm start --port 3311 > /tmp/next-start.log 2>&1 &

@@ -11,9 +11,7 @@ const REQUIRED_SERVER_ENV = [
 /** 生产进程启动校验；只读配置，不建立数据库连接，也不要求构建机持有生产凭据。 */
 export function validateProductionEnv(env: NodeJS.ProcessEnv = process.env): void {
   if (env.NODE_ENV !== "production") return;
-  const missing = [...REQUIRED_SERVER_ENV, "APP_BASE_URL", "RECRUITMENT_CYCLE"].filter(
-    (name) => !env[name]?.trim(),
-  );
+  const missing = [...REQUIRED_SERVER_ENV, "APP_BASE_URL"].filter((name) => !env[name]?.trim());
   if (missing.length) throw new AppError("INTERNAL_ERROR", `启动配置缺失：${missing.join(", ")}`);
   let base: URL;
   try {
@@ -44,8 +42,6 @@ export function validateProductionEnv(env: NodeJS.ProcessEnv = process.env): voi
     !hasCredentialsOrPath;
   if (!strictOk && !allowInsecureLocal)
     throw new AppError("INTERNAL_ERROR", "启动配置 APP_BASE_URL 必须是非本机的 HTTPS 站点源地址");
-  if (env.RECRUITMENT_CYCLE!.trim() === "configure-before-opening")
-    throw new AppError("INTERNAL_ERROR", "启动配置 RECRUITMENT_CYCLE 必须填写实际招募批次");
 }
 
 export type ServerEnv = Record<(typeof REQUIRED_SERVER_ENV)[number], string> & {

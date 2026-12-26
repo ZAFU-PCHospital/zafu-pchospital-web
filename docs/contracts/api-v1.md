@@ -88,12 +88,21 @@ zone 的 60 次 / 分钟一致，反向代理必须覆写客户端 IP 头。
 和 `commit`。`commit` 为当前构建的完整 Git SHA，与后台版本显示同源。缺少完整 SHA 时返回
 `null`。响应设置 `Cache-Control: no-store`，供巡检读取当前运行版本。
 
+### `GET /api/v1/school-calendar`
+
+公开只读接口，无需鉴权，响应 `Cache-Control: no-store`。返回当前校历状态：
+
+- `startDate`：解析后的当前学期开学日期（`YYYY-MM-DD`，`Asia/Shanghai`）；有效手动配置优先，
+  否则回退兜底（8–12 月取当年 9 月 1 日，1 月取上一年 9 月 1 日，2–7 月取当年元宵节后一周）。
+- `source`：`CONFIGURED`（手动配置有效）或 `FALLBACK`（未配置/过期自动回退）。
+- `recording`：按自然周（周一 00:00 至下周一 00:00）计算，当前是否处于第 3–12 周。
+
 ### `POST /api/v1/join-applications`
 
 请求字段：`realName`、`qq`、`phone`、必填 `email`、`studentId`、`className`、可选 `selfIntroduction`、
-可选 `preferredDirection`、`privacyConsent: true`。招募批次由服务端
-`RECRUITMENT_CYCLE` 配置，不接受客户端指定。学号与班级为必填（issue #147，见下方
-「学号与班级」一节）。
+可选 `preferredDirection`、`privacyConsent: true`。招募批次由服务端按当前日期与校历推导
+（8 月 1 日起至次年 1 月 31 日为 `${年份}-autumn`，2 月 1 日至 7 月 31 日为 `${年份}-spring`），
+不接受客户端指定。学号与班级为必填（issue #147，见下方「学号与班级」一节）。
 
 首次创建返回 201；同一批次相同规范化 QQ 或手机号的重复有效提交返回原回执和 200，
 `data.duplicate=true`；重复提交不更新原记录的通知邮箱，仍不按邮箱去重。该公开入口保留独立的公开报名限流，并且与其他写接口一样执行
@@ -179,7 +188,7 @@ Cookie 的 `Expires` 与数据库 Session 的 `expiresAt` 一致。改密轮换 
 Issue #176 的报名管理约定：
 
 - `recruitmentCycle` 去首尾空白后精确匹配，最长 32 字符，空白不筛选；支持任意历史批次，
-  不受当前 `RECRUITMENT_CYCLE` 配置限制。列表和 CSV / XLSX 导出共用同一筛选谓词。
+  不受当前校历推导批次限制。列表和 CSV / XLSX 导出共用同一筛选谓词。
 - `DELETE` 要求登录、同源与 `join:review`，所有报名状态均可软删除；不存在或已删除返回
   404 `RESOURCE_NOT_FOUND`。写 `join.application.deleted` 审计，不删除成员、账号、面试历史、
   发放或通知任务。删除后默认列表、详情与导出不可见，审核、发放和通知重试不可操作。
@@ -508,22 +517,22 @@ DELETE     /api/v1/admin/comments/:id
 同样要求 `ADMIN` 角色对应的权限码，未登录 401、普通成员 403。列表型端点一律返回标准分页信封
 （条目在 `data`，分页在 `meta.pagination`）。
 
-| 端点                                                                    | 权限                     | 说明                                                                                                    |
-| ----------------------------------------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------- |
-| `POST /api/v1/admin/repair-categories/:id/reorder`                      | `repair:category:manage` | 同上，上移 / 下移一格                                                                                   |
-| `POST /api/v1/admin/repair-categories/:id/move`                         | `repair:category:manage` | 同上，拖动排序（`{beforeId}`）                                                                          |
-| `GET /api/v1/admin/comments`                                            | —（已退役）              | 认证 / 账号访问检查后统一 404 `RESOURCE_NOT_FOUND`，不查询评论。                                        |
-| `DELETE /api/v1/admin/comments/:id`                                     | —（已退役）              | 同源 / 认证 / 账号访问检查后统一 404，不删除历史行。                                                    |
-| `GET /api/v1/admin/invite-codes`                                        | `invite:read`            | 分页 + `status`（**生效状态**）+ `query`（明文前缀 / 绑定 QQ / 手机号，精确匹配）；绑定信息只给脱敏值   |
-| `GET /api/v1/admin/audit-logs`                                          | `audit:read`             | 审计查询：`action`、`result`、`actorUserId`、`targetType`、`targetId`、`requestId`、日期区间            |
-| `GET /api/v1/admin/audit-logs/actions`                                  | `audit:read`             | 动作清单（带出现次数，降序），供筛选下拉使用                                                            |
-| `GET /api/v1/admin/settings/public-content`                             | `settings:manage`        | 读取公开内容与展示策略（单行配置，缺行时返回契约默认值）                                                |
-| `PUT /api/v1/admin/settings/public-content`                             | `settings:manage`        | 整体替换四个字段；缺字段 400 `VALIDATION_FAILED`，非法展示名 400 `PUBLIC_SETTINGS_INVALID`              |
-| `GET /api/v1/admin/repair-activities/customer-blacklist`                | `activity:admin`         | 本学年 no-show 事件与客户封锁；**读取有写副作用**（按需补齐当前学年历史与自动封锁），手机号仅管理员可见 |
-| `POST /api/v1/admin/repair-activities/customer-blacklist`               | `activity:admin`         | `{name, phone, reason}` 人工加入黑名单，封到本学年结束，写审计                                          |
-| `POST /api/v1/admin/repair-activities/customer-blacklist/:blockId/lift` | `activity:admin`         | `{reason?}` 解除封锁；已解除幂等，写审计                                                                |
-| `POST /api/v1/admin/repair-activities/no-show-events/:eventId/exempt`   | `activity:admin`         | `{note?}` 豁免单次 no-show；无其它确认事件时自动解除自动封锁，写审计                                    |
-| `GET /api/v1/admin/join-applications/export`                            | `data:export`            | 报名导出：`format=csv\|xlsx` + 与报名列表同源的筛选参数；返回附件流                                     |
+| 端点                                                                    | 权限                     | 说明                                                                                                                                           |
+| ----------------------------------------------------------------------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/v1/admin/repair-categories/:id/reorder`                      | `repair:category:manage` | 同上，上移 / 下移一格                                                                                                                          |
+| `POST /api/v1/admin/repair-categories/:id/move`                         | `repair:category:manage` | 同上，拖动排序（`{beforeId}`）                                                                                                                 |
+| `GET /api/v1/admin/comments`                                            | —（已退役）              | 认证 / 账号访问检查后统一 404 `RESOURCE_NOT_FOUND`，不查询评论。                                                                               |
+| `DELETE /api/v1/admin/comments/:id`                                     | —（已退役）              | 同源 / 认证 / 账号访问检查后统一 404，不删除历史行。                                                                                           |
+| `GET /api/v1/admin/invite-codes`                                        | `invite:read`            | 分页 + `status`（**生效状态**）+ `query`（明文前缀 / 绑定 QQ / 手机号，精确匹配）；绑定信息只给脱敏值                                          |
+| `GET /api/v1/admin/audit-logs`                                          | `audit:read`             | 审计查询：`action`、`result`、`actorUserId`、`targetType`、`targetId`、`requestId`、日期区间                                                   |
+| `GET /api/v1/admin/audit-logs/actions`                                  | `audit:read`             | 动作清单（带出现次数，降序），供筛选下拉使用                                                                                                   |
+| `GET /api/v1/admin/settings/public-content`                             | `settings:manage`        | 读取公开内容、展示策略与开学时间（单行配置，缺行时返回契约默认值）                                                                             |
+| `PUT /api/v1/admin/settings/public-content`                             | `settings:manage`        | 整体替换五个字段（含可空 `semesterStartDate`）；缺字段、非法类型或空串 400 `VALIDATION_FAILED`，非法展示名或日期 400 `PUBLIC_SETTINGS_INVALID` |
+| `GET /api/v1/admin/repair-activities/customer-blacklist`                | `activity:admin`         | 本学年 no-show 事件与客户封锁；**读取有写副作用**（按需补齐当前学年历史与自动封锁），手机号仅管理员可见                                        |
+| `POST /api/v1/admin/repair-activities/customer-blacklist`               | `activity:admin`         | `{name, phone, reason}` 人工加入黑名单，封到本学年结束，写审计                                                                                 |
+| `POST /api/v1/admin/repair-activities/customer-blacklist/:blockId/lift` | `activity:admin`         | `{reason?}` 解除封锁；已解除幂等，写审计                                                                                                       |
+| `POST /api/v1/admin/repair-activities/no-show-events/:eventId/exempt`   | `activity:admin`         | `{note?}` 豁免单次 no-show；无其它确认事件时自动解除自动封锁，写审计                                                                           |
+| `GET /api/v1/admin/join-applications/export`                            | `data:export`            | 报名导出：`format=csv\|xlsx` + 与报名列表同源的筛选参数；返回附件流                                                                            |
 
 批次 2 的约定：
 

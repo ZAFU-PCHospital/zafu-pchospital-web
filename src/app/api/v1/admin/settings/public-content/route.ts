@@ -1,4 +1,4 @@
-import { bodyBool, bodyOneOf } from "@/features/admin/admin-http";
+import { bodyBool, bodyNullableString, bodyOneOf } from "@/features/admin/admin-http";
 import { publicContentSettingsService } from "@/features/admin/public-content-settings-service";
 import { apiFailure, apiSuccess } from "@/lib/api/response";
 import { getRequestId } from "@/lib/api/request-id";
@@ -19,7 +19,7 @@ export async function GET(request: Request) {
 }
 
 /**
- * 整体替换语义（四个字段一起提交）：这是**一份策略**，不是可局部打补丁的字段集合。
+ * 整体替换语义（五个字段一起提交）：这是**一份策略**，不是可局部打补丁的字段集合。
  * 缺字段一律 400，避免「只改展示名」的调用把三个开关悄悄关掉。
  */
 export async function PUT(request: Request) {
@@ -34,6 +34,7 @@ export async function PUT(request: Request) {
         publicRepairStatsDetailEnabled: bodyBool(body, "publicRepairStatsDetailEnabled"),
         publicRankingsEnabled: bodyBool(body, "publicRankingsEnabled"),
         rankingDisplayName: bodyOneOf(body, "rankingDisplayName", RankingDisplayNameMode),
+        semesterStartDate: bodyNullableString(body, "semesterStartDate"),
       },
       actor,
     );
