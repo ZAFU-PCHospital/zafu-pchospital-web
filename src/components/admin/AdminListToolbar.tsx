@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
+import { SelectAllCheckbox, type AdminTableSelectAll } from "@/components/admin/AdminTable";
 import { Button } from "@/components/ui/Button";
 import { tableCopy } from "@/config/admin-tables";
 import { cn } from "@/lib/utils";
@@ -13,12 +14,23 @@ export function AdminListToolbar({
   refreshing = false,
   previous = false,
   selection,
+  persistentSelection,
 }: {
   /** 默认操作：导出与页面已有入口。 */
   children?: ReactNode;
   count: number;
   refreshing?: boolean;
   previous?: boolean;
+  /**
+   * 常驻工具栏（QQ 邮箱式）：操作按钮与已选数量始终可见，勾选行时只更新数量，
+   * 不替换整条工具栏、不挤动操作按钮；解除选择由表头全选复选框完成。
+   * 窄屏卡片模式表头隐藏时，工具栏显示等价的全选/清空控件。
+   */
+  persistentSelection?: {
+    count: number;
+    selectedLabel: string;
+    selectAll?: AdminTableSelectAll;
+  };
   selection?: {
     count: number;
     /** 仅在整批操作成功后递增，不将零选择误判为完成。 */
@@ -72,6 +84,41 @@ export function AdminListToolbar({
       if (selectButton.current?.getClientRects().length)
         selectButton.current.focus({ preventScroll: true });
     });
+  }
+
+  if (persistentSelection) {
+    const hasSelection = persistentSelection.count > 0;
+    return (
+      <div className={cn("admin-toolbar", hasSelection && "admin-toolbar--selected")}>
+        <div className="admin-toolbar__actions">
+          <div className="admin-toolbar__selection">
+            {persistentSelection.selectAll ? (
+              <label className="admin-toolbar__selectall">
+                <SelectAllCheckbox {...persistentSelection.selectAll} />
+                <span>{persistentSelection.selectAll.label}</span>
+              </label>
+            ) : null}
+            <span
+              className={cn(
+                "admin-toolbar__selected-label",
+                !hasSelection && "admin-toolbar__selected-label--empty",
+              )}
+              aria-live="polite"
+            >
+              {persistentSelection.selectedLabel.replace(
+                "{count}",
+                String(persistentSelection.count),
+              )}
+            </span>
+          </div>
+          <div className="admin-toolbar__browse">{children}</div>
+        </div>
+        <p className="admin-toolbar__count" aria-label={label} title={label}>
+          <span className="admin-toolbar__desktop-only">{label}</span>
+          <span className="admin-toolbar__mobile-only">{shortLabel}</span>
+        </p>
+      </div>
+    );
   }
 
   return (

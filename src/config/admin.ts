@@ -431,6 +431,8 @@ export const adminCopy = {
      * 所以入口常驻在工具栏、按 QQ 精确查询，不依赖成员列表里有没有这一行。
      */
     account: {
+      tools: "账号工具",
+      toolsTitle: "账号相关操作",
       action: "账号恢复",
       title: "账号恢复",
       lead: "输入完整 QQ 号查找账号",

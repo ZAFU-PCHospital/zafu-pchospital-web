@@ -57,18 +57,6 @@ function clickable(node: ReactNode, label: string): Element {
   return element;
 }
 
-function clickableByClass(node: ReactNode, className: string): Element {
-  const element = findElement(
-    node,
-    (candidate) =>
-      typeof candidate.props.onClick === "function" &&
-      typeof candidate.props.className === "string" &&
-      candidate.props.className.includes(className),
-  );
-  assert.ok(element, `找不到 .${className}`);
-  return element;
-}
-
 const quick: readonly QuickField[] = [
   { key: "query", label: "机主姓名 / 内容 / 备注 / 成员", placeholder: "搜索维修记录" },
   {
@@ -172,21 +160,11 @@ async function mount(t: TestContext, initial: TableQueryState<Record<string, str
   return { view, changes, clearCount: () => clearCount };
 }
 
-test("搜索：展开、Esc 归还焦点、提交 trim，输入法合成期不提交", async (t) => {
+test("搜索常驻、提交 trim，输入法合成期不提交", async (t) => {
   const mounted = await mount(t, baseValue());
   let tree = mounted.view();
-  const toggle = clickableByClass(tree, "admin-query__toggle");
-  let toggleFocused = 0;
-  (toggle.props.ref as { current: { focus(): void } }).current = {
-    focus() {
-      toggleFocused++;
-    },
-  };
-  (toggle.props.onClick as () => void)();
-  tree = mounted.view();
-
   let input = findElement(tree, (element) => element.type === "input");
-  assert.ok(input);
+  assert.ok(input, "搜索框应常驻显示");
   (input.props.onChange as (event: { target: { value: string } }) => void)({
     target: { value: " 屏幕 " },
   });
@@ -204,16 +182,6 @@ test("搜索：展开、Esc 归还焦点、提交 trim，输入法合成期不�
   (input.props.onCompositionEnd as () => void)();
   submit({ preventDefault() {} });
   assert.equal(mounted.changes.at(-1)?.fixed.query, "屏幕");
-
-  tree = mounted.view();
-  input = findElement(tree, (element) => element.type === "input");
-  assert.ok(input);
-  (input.props.onKeyDown as (event: unknown) => void)({
-    key: "Escape",
-    preventDefault() {},
-    nativeEvent: { isComposing: false },
-  });
-  assert.equal(toggleFocused, 1, "Esc 收起后焦点应回到搜索入口");
 });
 
 test("状态页签只改 status，选项只含现行状态", async (t) => {
@@ -234,7 +202,7 @@ test("状态页签只改 status，选项只含现行状态", async (t) => {
   );
 });
 
-test("条件 chip、完整条件弹窗与更多筛选都只修改对应字段", async (t) => {
+test("条件 chip、完整条件弹窗与筛选面板都只修改对应字段", async (t) => {
   const initial = emptyTableQuery<Record<string, string>>({
     query: "",
     status: "PENDING",
@@ -274,18 +242,30 @@ test("条件 chip、完整条件弹窗与更多筛选都只修改对应字段", 
   assert.equal(mounted.changes.at(-1)?.fixed.categoryId, "");
 
   tree = mounted.view();
-  (clickable(tree, "更多筛选").props.onClick as () => void)();
+  (clickable(tree, "筛选").props.onClick as () => void)();
   tree = mounted.view();
-  const moreDialog = findElement(
+  const filterPanel = findElement(
     tree,
-    (element) => (element.type as { name?: string }).name === "QuickFiltersDialog",
+    (element) => (element.type as { name?: string }).name === "TableFilterPanel",
   );
-  assert.ok(moreDialog);
-  (moreDialog.props.onApply as (values: Record<string, string>) => void)({
-    categoryId: "cat-1",
+  assert.ok(filterPanel);
+  assert.deepEqual(
+    (filterPanel.props.quickFields as { key: string }[]).map((field) => field.key),
+    ["categoryId"],
+    "快捷筛选不重复放搜索框与状态页签字段",
+  );
+  const panelValue = filterPanel.props.value as TableQueryState<Record<string, string>>;
+  (filterPanel.props.onApply as (next: TableQueryState<Record<string, string>>) => void)({
+    ...panelValue,
+    sort: [{ field: "repairDate", direction: "desc" }],
   });
-  assert.equal(mounted.changes.at(-1)?.fixed.categoryId, "cat-1");
-  assert.equal(mounted.changes.at(-1)?.fixed.status, "");
+  tree = mounted.view();
+  assert.deepEqual(mounted.changes.at(-1)?.sort, [{ field: "repairDate", direction: "desc" }]);
+  assert.equal(
+    findElement(tree, (element) => (element.type as { name?: string }).name === "TableFilterPanel"),
+    undefined,
+    "应用后关闭筛选面板",
+  );
 });
 
 test("清除筛选保留排序与分组", async (t) => {

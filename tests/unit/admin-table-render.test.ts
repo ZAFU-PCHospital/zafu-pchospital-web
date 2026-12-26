@@ -46,8 +46,8 @@ async function load(): Promise<Modules> {
   return cached;
 }
 
-/** 迁移前的列宽，迁移后必须逐列一致。 */
-const LEGACY_WIDTHS = [221, 84, 92, 96, 96, 72, 96, 132, 150];
+/** 原生紧凑表头下的默认列宽： widened 的三列避免文字被裁切。 */
+const LEGACY_WIDTHS = [221, 84, 104, 96, 120, 72, 96, 156, 150];
 
 function legacyLabels(modules: Modules): string[] {
   const table = modules.admin.adminCopy.members.table;
@@ -144,7 +144,7 @@ function cellOf(html: string, label: string): string {
   return html.slice(open, end);
 }
 
-test("列宽与列数：与迁移前逐列一致", async () => {
+test("列宽与列数：与当前默认列宽逐列一致", async () => {
   const modules = await load();
   const html = render(modules, [member()]);
   const widths = [...html.matchAll(/<col style="width:(\d+)px"\/>/g)].map((match) =>
@@ -228,6 +228,12 @@ test("单元格内容：行号、昵称、角色、状态、统计、联系方�
   assert.equal(html.includes(adminShared.none), false, "有值时不该出现空值占位");
 });
 
+test("联系方式：已绑定但未验证的邮箱保留未验证状态，不误标未绑定", async () => {
+  const modules = await load();
+  const html = render(modules, [member({ emailMasked: "b***@example.com", emailVerified: false })]);
+  assert.ok(html.includes("b***@example.com · 未验证"));
+});
+
 test("状态徽章：禁用使用危险色并保留文案，不只靠颜色区分", async () => {
   const modules = await load();
   const { memberStatusLabels } = modules.admin;
@@ -272,6 +278,23 @@ test("空列表：整行占满列数的空态单元格", async () => {
     ),
     "空态必须是占满列数的单行单元格",
   );
+});
+
+test("表头全选：传入 selectAll 时首列表头渲染全选复选框并带可访问名称", async () => {
+  const modules = await load();
+  const html = render(modules, [member()], {
+    selectAll: {
+      checked: false,
+      indeterminate: true,
+      label: "全选本页",
+      onChange: () => {},
+    },
+  });
+  const head = html.slice(html.indexOf("<thead>"), html.indexOf("</thead>"));
+  assert.ok(head.includes('class="admin-th__select"'), "表头应出现全选槽位");
+  assert.ok(head.includes('class="admin-check admin-selectall"'), "表头应有全选复选框");
+  assert.ok(head.includes('aria-label="全选本页"'), "全选复选框缺少可访问名称");
+  assert.equal((head.match(/admin-selectall/g) ?? []).length, 1, "全选复选框只应出现在第一列表头");
 });
 
 test("排序控件：不传 onSortChange 时不渲染按钮（迁移后外观零变化）", async () => {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
 import test, { type TestContext } from "node:test";
-import type { ReactElement, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { clientDom, element, mountClient, React, text } from "../support/react-client";
 
 import { AdminListToolbar } from "../../src/components/admin/AdminListToolbar";
@@ -13,7 +13,14 @@ import { clearAdminCache } from "../../src/features/admin/admin-client";
 import { invalidateClientSession } from "../../src/lib/auth/client-session";
 
 type Domain = "members" | "repairs";
-type Selection = NonNullable<Parameters<typeof AdminListToolbar>[0]["selection"]>;
+type Selection = NonNullable<Parameters<typeof AdminListToolbar>[0]["persistentSelection"]>;
+type SelectAllProps = {
+  checked: boolean;
+  indeterminate: boolean;
+  disabled?: boolean;
+  label: string;
+  onChange: () => void;
+};
 
 async function panel(t: TestContext, domain: Domain) {
   const dom = clientDom();
@@ -99,40 +106,46 @@ async function panel(t: TestContext, domain: Domain) {
     await setImmediate();
     view();
   };
-  const selection = () =>
-    element(view(), (e) => e.type === AdminListToolbar).props.selection as Selection;
+  const toolbar = () =>
+    element(view(), (e) => e.type === AdminListToolbar).props as unknown as Parameters<
+      typeof AdminListToolbar
+    >[0];
+  const selection = () => toolbar().persistentSelection as Selection;
   const table = () =>
-    element(view(), (e) => Boolean(e.props.renderContext)) as ReactElement<{
+    element(view(), (e) => Boolean(e.props.renderContext)).props as unknown as {
       items: { id: string }[];
       renderContext: MemberTableContext | RepairTableContext;
-    }>;
+      selectAll: SelectAllProps;
+    };
   const checked = () => {
-    const context = table().props.renderContext;
+    const context = table().renderContext;
     return "rows" in context
       ? table()
-          .props.items.filter((item) => context.rows.checkboxProps(item.id).checked)
+          .items.filter((item) => context.rows.checkboxProps(item.id).checked)
           .map((item) => item.id)
       : context.selected;
   };
+  const actionButton = (label: string) =>
+    element(toolbar().children as ReactNode, (e) => e.props["aria-label"] === label);
   const click = (label: string) => {
-    const tools = selection().renderTools(() => {});
-    const actions = element(tools, (e) => Boolean(e.props.actions)).props.actions as ReactNode;
-    const button = element(actions, (e) => text(e) === label);
+    const button = actionButton(label);
     assert.equal(button.props.disabled, false, `${label} 应可操作`);
     (button.props.onClick as () => void)();
+    view();
+  };
+  const toggleAll = () => {
+    const selectAll = table().selectAll;
+    assert.equal(selectAll.disabled, false, "全选应可操作");
+    selectAll.onChange();
     view();
   };
   view();
   await settle();
   (element(view(), (e) => e.type === AdminListEnd).props.onLoadMore as () => void)();
   await settle();
-  const tools = selection().renderTools(() => {});
-  (
-    element(tools, (e) => typeof e.props.onSelectAll === "function").props.onSelectAll as (
-      checked: boolean,
-    ) => void
-  )(true);
+  toggleAll();
   assert.deepEqual(checked(), ids);
+  assert.equal(selection().count, ids.length);
   return {
     ids,
     requests,
@@ -140,8 +153,11 @@ async function panel(t: TestContext, domain: Domain) {
     view,
     settle,
     selection,
+    table,
+    actionButton,
     checked,
-    loaded: () => table().props.items.map((item) => item.id),
+    toggleAll,
+    loaded: () => table().items.map((item) => item.id),
     async run(action: string) {
       click(action);
       if (action === adminCopy.repairs.batch.reject) {
@@ -181,19 +197,18 @@ for (const [domain, actions] of [
   ["repairs", [adminCopy.repairs.batch.approve, adminCopy.repairs.batch.reject]],
 ] as const) {
   for (const action of actions) {
-    test(`${action}：部分成功保留后续页失败项，重试仅提交失败项，全部成功才完成`, async (t) => {
+    test(`${action}：部分成功保留后续页失败项，重试仅提交失败项，全部成功才清空`, async (t) => {
       const m = await panel(t, domain);
       const release = m.holdRead();
       await m.run(action);
-      assert.equal(m.selection().disabled, true, "刷新期间禁止改变批次");
+      assert.equal(m.actionButton(action).props.disabled, true, "刷新期间禁止改变批次");
       assert.deepEqual(m.checked(), [m.ids[1]]);
       release();
       await m.settle();
       assert.deepEqual(m.loaded(), m.ids, "刷新保留已加载的第二页");
       assert.deepEqual(m.checked(), [m.ids[1]]);
       assert.equal(m.selection().count, 1);
-      assert.equal(m.selection().completed, 0);
-      assert.equal(m.selection().disabled, false);
+      assert.equal(m.actionButton(action).props.disabled, false);
       assert.ok(text(m.view()).includes("请重试"));
       assert.deepEqual(m.reads, [1, 2, 1, 2]);
 
@@ -205,8 +220,8 @@ for (const [domain, actions] of [
         [m.ids, [m.ids[1]]],
       );
       assert.deepEqual(m.checked(), []);
-      assert.equal(m.selection().completed, 1);
       assert.equal(m.selection().count, 0);
+      assert.equal(m.table().selectAll.label, adminCopy[domain].table.selectAll);
     });
   }
 
@@ -217,17 +232,44 @@ for (const [domain, actions] of [
     m.respond({ succeeded: [], failed: m.ids.map((id) => ({ [idKey]: id, message: "失败" })) });
     await m.run(action);
     assert.deepEqual(m.checked(), m.ids);
-    assert.equal(m.selection().completed, 0);
+    assert.equal(m.selection().count, m.ids.length);
+    assert.equal(m.actionButton(action).props.disabled, false);
     m.respond(null, 500);
     await m.run(action);
     assert.deepEqual(m.checked(), m.ids);
-    assert.equal(m.selection().completed, 0);
+    assert.equal(m.selection().count, m.ids.length);
     m.failRead();
     m.respond({ succeeded: [m.ids[0]], failed: [{ [idKey]: m.ids[1], message: "失败" }] });
     await m.run(action);
     assert.deepEqual(m.loaded(), m.ids);
     assert.deepEqual(m.checked(), [m.ids[1]]);
-    assert.equal(m.selection().completed, 0);
+    assert.equal(m.selection().count, 1);
     assert.ok(text(m.view()).includes("刷新失败"));
   });
 }
+
+test("表头全选：未选中时全选已加载行，有选中时点一下清空", async (t) => {
+  const m = await panel(t, "repairs");
+  assert.deepEqual(m.checked(), m.ids);
+  assert.equal(m.table().selectAll.checked, true);
+  assert.equal(m.table().selectAll.label, adminCopy.repairs.batch.clear);
+
+  m.toggleAll();
+  assert.deepEqual(m.checked(), []);
+  assert.equal(m.table().selectAll.checked, false);
+  assert.equal(m.table().selectAll.label, adminCopy.repairs.table.selectAll);
+
+  const context = m.table().renderContext as RepairTableContext;
+  context.onToggleSelected(m.ids[0], true);
+  m.view();
+  assert.deepEqual(m.checked(), [m.ids[0]]);
+  assert.equal(m.table().selectAll.checked, false);
+  assert.equal(m.table().selectAll.indeterminate, true);
+  assert.equal(m.table().selectAll.label, adminCopy.repairs.batch.clear);
+
+  m.toggleAll();
+  assert.deepEqual(m.checked(), []);
+
+  m.toggleAll();
+  assert.deepEqual(m.checked(), m.ids);
+});

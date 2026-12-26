@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-import { Button } from "@/components/ui/Button";
+import { Button, type ButtonVariant } from "@/components/ui/Button";
 import type { IconName } from "@/components/ui/Icon";
 import { cn } from "@/lib/utils";
 
@@ -21,12 +21,16 @@ export function ActionMenu({
   items,
   disabled,
   className,
+  icon,
+  variant = "ghost",
 }: {
   label: string;
   title?: string;
   items: readonly ActionMenuItem[];
   disabled?: boolean;
   className?: string;
+  icon?: IconName;
+  variant?: ButtonVariant;
 }) {
   const menuId = useId();
   const [open, setOpen] = useState(false);
@@ -112,7 +116,8 @@ export function ActionMenu({
     <span className={cn("action-menu", className)}>
       <Button
         ref={trigger}
-        variant="ghost"
+        variant={variant}
+        icon={icon}
         className="action-menu__trigger"
         trailingIcon="chevronDown"
         disabled={disabled}
