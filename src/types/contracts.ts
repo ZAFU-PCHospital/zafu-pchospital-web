@@ -1246,8 +1246,10 @@ export type MemberRankingPreview =
 
 export const RANKING_PAGE_SIZE_DEFAULT = 20;
 export const RANKING_PAGE_SIZE_MAX = 100;
-/** 工作台预览只展示前三名。 */
+/** 公开首页排行榜预览展示前三名。 */
 export const RANKING_PREVIEW_LIMIT = 3;
+/** 成员工作台排行预览展示前五名（与左侧最近记录卡片等高展示更多名次）。 */
+export const MEMBER_RANKING_PREVIEW_LIMIT = 5;
 /** 月度趋势固定 12 个月。 */
 export const ANALYTICS_TREND_MONTHS = 12;
 /** 无分类历史记录的稳定展示名，与 `categoryId = null` 桶对应。 */
@@ -1424,7 +1426,7 @@ export interface RepairActivityAttendanceExportServiceContract {
 export interface RankingServiceContract {
   getRankings(input: RankingQueryInput, actor: AuthorizedActor, now?: Date): Promise<RankingResult>;
   /**
-   * 工作台排行预览：固定「本学年 + 维修数量」，取前 {@link RANKING_PREVIEW_LIMIT} 名。
+   * 工作台排行预览：固定「本学年 + 维修数量」，取前 {@link MEMBER_RANKING_PREVIEW_LIMIT} 名。
    * 与完整榜单共用同一排名算法，不另写一套逻辑。
    *
    * 与 `getRankings` 一样**必须传 actor 并校验 `analytics:read_internal`** ——

@@ -15,7 +15,7 @@ import { paginationMeta } from "@/lib/api/pagination";
 import { requirePermission } from "@/lib/auth/permissions";
 import { memberProfileRepository } from "@/features/member-profile/member-profile-repository";
 import {
-  RANKING_PREVIEW_LIMIT,
+  MEMBER_RANKING_PREVIEW_LIMIT,
   type AnalyticsScope,
   type RankingEntry,
   type RankingMetric,
@@ -62,7 +62,7 @@ export const rankingService: RankingServiceContract = {
         scope: "ACADEMIC_YEAR",
         metric: "REPAIR_COUNT",
         page: 1,
-        pageSize: RANKING_PREVIEW_LIMIT,
+        pageSize: MEMBER_RANKING_PREVIEW_LIMIT,
         currentMemberProfileId: memberProfileId,
         now,
       },
