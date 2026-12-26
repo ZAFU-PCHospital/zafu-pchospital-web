@@ -34,7 +34,7 @@ test("校历服务：无配置行或无开学时间时返回兜底状态", async
     getSchoolCalendarStatus(new Date("2027-03-01T04:00:00.000Z")),
   );
   assert.deepEqual(status, {
-    startDate: "2027-02-28",
+    startDate: "2027-02-27",
     source: "FALLBACK",
     recording: false,
   });

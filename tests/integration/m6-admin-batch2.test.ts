@@ -527,9 +527,11 @@ dbTest("公开统计设置：默认全关且展示实名、单行 upsert、辅�
       publicRepairStatsDetailEnabled: initial.publicRepairStatsDetailEnabled,
       publicRankingsEnabled: initial.publicRankingsEnabled,
       rankingDisplayName: initial.rankingDisplayName,
+      semesterStartDate: initial.semesterStartDate,
     },
     PUBLIC_CONTENT_SETTINGS_DEFAULTS,
   );
+  assert.equal(initial.semesterStartDate, null);
   assert.equal(initial.updatedAt, null);
   assert.equal(initial.updatedBy, null);
 

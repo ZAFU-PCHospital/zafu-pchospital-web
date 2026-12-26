@@ -13,7 +13,7 @@ import {
 
 test("元宵节日期换算与常见年份一致", () => {
   assert.equal(lanternFestivalDate(2026), "2026-03-03");
-  assert.equal(lanternFestivalDate(2027), "2027-02-21");
+  assert.equal(lanternFestivalDate(2027), "2027-02-20");
   assert.equal(lanternFestivalDate(2028), "2028-02-09");
 });
 
@@ -31,7 +31,7 @@ test("开学时间兜底：秋季 9/1、1 月沿用上一年 9/1、春季元宵�
     source: "FALLBACK",
   });
   assert.deepEqual(resolveSemesterStart(null, new Date("2027-03-15T04:00:00.000Z")), {
-    startDate: "2027-02-28",
+    startDate: "2027-02-27",
     source: "FALLBACK",
   });
 });
@@ -47,7 +47,7 @@ test("配置有效时优先；过期或不属于当前学期的配置自动回�
   });
   // 春季仍残留上一期秋季日期 → 回退兜底并应继续提醒。
   assert.deepEqual(resolveSemesterStart("2026-09-01", new Date("2027-03-15T04:00:00.000Z")), {
-    startDate: "2027-02-28",
+    startDate: "2027-02-27",
     source: "FALLBACK",
   });
   // 无效日期同样走兜底。
@@ -55,6 +55,26 @@ test("配置有效时优先；过期或不属于当前学期的配置自动回�
     startDate: "2026-09-01",
     source: "FALLBACK",
   });
+});
+
+test("配置开学日期属于当前学期月份才有效，跨学期旧值自动回退", () => {
+  // 秋季 8–12 月、春季 2–7 月属于当前学期窗口；1 月属于上一年秋季。
+  assert.equal(
+    resolveSemesterStart("2026-12-01", new Date("2026-12-15T04:00:00.000Z")).source,
+    "CONFIGURED",
+  );
+  assert.equal(
+    resolveSemesterStart("2026-12-01", new Date("2027-01-15T04:00:00.000Z")).source,
+    "CONFIGURED",
+  );
+  assert.equal(
+    resolveSemesterStart("2027-07-01", new Date("2027-07-15T04:00:00.000Z")).source,
+    "CONFIGURED",
+  );
+  assert.equal(
+    resolveSemesterStart("2027-02-10", new Date("2027-01-15T04:00:00.000Z")).source,
+    "FALLBACK",
+  );
 });
 
 test("自然周记录期：第 3 周周一 00:00 开始，第 13 周周一 00:00 结束", () => {

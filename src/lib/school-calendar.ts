@@ -12,7 +12,6 @@
 import { CHINA_UTC_OFFSET_HOURS } from "@/lib/academic-term";
 import type { SchoolCalendarStatus } from "@/types/contracts";
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 const SHANGHAI_OFFSET_MS = CHINA_UTC_OFFSET_HOURS * 60 * 60 * 1000;
 const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 
@@ -89,32 +88,121 @@ export function semesterDateToDbDate(value: string): Date {
   return new Date(Date.UTC(parts.year, parts.month - 1, parts.day));
 }
 
-const lanternCache = new Map<number, string>();
-const chineseCalendarFormatter = new Intl.DateTimeFormat("zh-CN-u-ca-chinese", {
-  timeZone: "Asia/Shanghai",
-  month: "long",
-  day: "numeric",
-});
+/**
+ * 公历 2000–2100 年元宵节（正月十五）日期，MM-DD。
+ * 来源：lunar-typescript 1.8.8（与 2027-02-20 等公开历法核对）。
+ * 不依赖运行时 ICU 中国农历数据，避免不同 Node/ICU 版本偏移一天。
+ */
+const LANTERN_FESTIVAL_FIRST_YEAR = 2000;
+const LANTERN_FESTIVAL_MMDD: readonly string[] = [
+  "02-19", // 2000
+  "02-07", // 2001
+  "02-26", // 2002
+  "02-15", // 2003
+  "02-05", // 2004
+  "02-23", // 2005
+  "02-12", // 2006
+  "03-04", // 2007
+  "02-21", // 2008
+  "02-09", // 2009
+  "02-28", // 2010
+  "02-17", // 2011
+  "02-06", // 2012
+  "02-24", // 2013
+  "02-14", // 2014
+  "03-05", // 2015
+  "02-22", // 2016
+  "02-11", // 2017
+  "03-02", // 2018
+  "02-19", // 2019
+  "02-08", // 2020
+  "02-26", // 2021
+  "02-15", // 2022
+  "02-05", // 2023
+  "02-24", // 2024
+  "02-12", // 2025
+  "03-03", // 2026
+  "02-20", // 2027
+  "02-09", // 2028
+  "02-27", // 2029
+  "02-17", // 2030
+  "02-06", // 2031
+  "02-25", // 2032
+  "02-14", // 2033
+  "03-05", // 2034
+  "02-22", // 2035
+  "02-11", // 2036
+  "03-01", // 2037
+  "02-18", // 2038
+  "02-07", // 2039
+  "02-26", // 2040
+  "02-15", // 2041
+  "02-05", // 2042
+  "02-24", // 2043
+  "02-13", // 2044
+  "03-03", // 2045
+  "02-20", // 2046
+  "02-09", // 2047
+  "02-28", // 2048
+  "02-16", // 2049
+  "02-06", // 2050
+  "02-25", // 2051
+  "02-15", // 2052
+  "03-05", // 2053
+  "02-22", // 2054
+  "02-11", // 2055
+  "02-29", // 2056
+  "02-18", // 2057
+  "02-07", // 2058
+  "02-26", // 2059
+  "02-16", // 2060
+  "02-04", // 2061
+  "02-23", // 2062
+  "02-12", // 2063
+  "03-02", // 2064
+  "02-19", // 2065
+  "02-09", // 2066
+  "02-28", // 2067
+  "02-17", // 2068
+  "02-06", // 2069
+  "02-25", // 2070
+  "02-14", // 2071
+  "03-04", // 2072
+  "02-21", // 2073
+  "02-10", // 2074
+  "03-01", // 2075
+  "02-19", // 2076
+  "02-07", // 2077
+  "02-26", // 2078
+  "02-16", // 2079
+  "02-05", // 2080
+  "02-23", // 2081
+  "02-12", // 2082
+  "03-03", // 2083
+  "02-20", // 2084
+  "02-09", // 2085
+  "02-28", // 2086
+  "02-17", // 2087
+  "02-07", // 2088
+  "02-24", // 2089
+  "02-13", // 2090
+  "03-04", // 2091
+  "02-21", // 2092
+  "02-10", // 2093
+  "03-01", // 2094
+  "02-19", // 2095
+  "02-08", // 2096
+  "02-26", // 2097
+  "02-15", // 2098
+  "02-04", // 2099
+  "02-23", // 2100
+];
 
-/** 某公历年的元宵节（正月十五）日期；使用运行时 ICU 中国农历换算，结果按年缓存。 */
+/** 某公历年的元宵节（正月十五）日期（YYYY-MM-DD）。 */
 export function lanternFestivalDate(year: number): string {
-  const cached = lanternCache.get(year);
-  if (cached) return cached;
-  const start = Date.UTC(year, 0, 15, 4, 0, 0); // 上海时间 12:00，避开时区跨日
-  const end = Date.UTC(year, 2, 15, 4, 0, 0);
-  for (let cursor = start; cursor <= end; cursor += DAY_MS) {
-    const instant = new Date(cursor);
-    const parts = chineseCalendarFormatter.formatToParts(instant);
-    const month = parts.find((part) => part.type === "month")?.value;
-    const day = parts.find((part) => part.type === "day")?.value;
-    if (month === "正月" && day === "15") {
-      const shanghai = shanghaiDateParts(instant);
-      const result = formatDateParts(shanghai);
-      lanternCache.set(year, result);
-      return result;
-    }
-  }
-  throw new Error(`无法计算 ${year} 年元宵节日期`);
+  const mmdd = LANTERN_FESTIVAL_MMDD[year - LANTERN_FESTIVAL_FIRST_YEAR];
+  if (!mmdd) throw new Error(`unsupported lunar year: ${year}`);
+  return `${year}-${mmdd}`;
 }
 
 function currentSemester(now: Date): { kind: "fall" | "spring"; year: number } {
@@ -135,8 +223,8 @@ function isCurrentSemesterStart(date: string, now: Date): boolean {
   if (!parts) return false;
   const semester = currentSemester(now);
   if (semester.year !== parts.year) return false;
-  if (semester.kind === "fall") return parts.month >= 8 && parts.month <= 11;
-  return parts.month >= 1 && parts.month <= 5;
+  if (semester.kind === "fall") return parts.month >= 8 && parts.month <= 12;
+  return parts.month >= 2 && parts.month <= 7;
 }
 
 /** 解析当前学期开学日期；已配置值无效或明显属于上一学期时回退兜底。 */
