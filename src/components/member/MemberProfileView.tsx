@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/Button";
 import { LoadFailure } from "@/components/ui/LoadFailure";
@@ -11,11 +11,9 @@ import {
   roleLabels,
   type IdentityField,
 } from "@/components/member/MemberIdentityFields";
-import { MemberMetrics } from "@/components/member/MemberMetrics";
 import { MemberProfileEditor } from "@/components/member/MemberProfileEditor";
-import { MemberRecentRepairs } from "@/components/member/MemberRecentRepairs";
 import { MemberSection } from "@/components/member/MemberSection";
-import { MemberProfileSkeleton } from "@/components/member/MemberProfileSkeleton";
+import { MemberProfileSelfSkeleton } from "@/components/member/MemberProfileSelfSkeleton";
 import { memberCopy } from "@/config/member";
 import type { MemberSelfProfile, MemberSelfProfileView } from "@/types/contracts";
 
@@ -24,17 +22,16 @@ import type { MemberSelfProfile, MemberSelfProfileView } from "@/types/contracts
  *
  * 数据来源：`GET /api/v1/member/profile` —— 完整的自我可见资料（含 QQ / 学号 / 班级）
  *
- * 「查看」与「编辑」分离：只读字段（实名/QQ/加入时间/角色/成员状态）用 `<dl>` 呈现，
- * 昵称、学号、班级可编辑。QQ 旁标注「内部可见」，如实告知可见性边界。
+ * 页面只负责身份展示与资料维护：维修统计与最近记录统一回到工作台，避免重复。
+ * 可编辑的昵称、学号、班级放在主栏的「基本资料」，管理员维护的身份字段放在侧栏，
+ * 让「我能改什么」和「我只能看什么」在布局上就有清楚的层级。
  */
 
 export type MemberProfileViewProps = {
   initialDisplayName: string;
-  /** 统计区块等追加内容：只有资料就绪后才渲染，避免加载骨架与分析区错位抖动 */
-  children?: ReactNode;
 };
 
-export function MemberProfileView({ initialDisplayName, children }: MemberProfileViewProps) {
+export function MemberProfileView({ initialDisplayName }: MemberProfileViewProps) {
   const copy = memberCopy.profile;
   const [view, setView] = useState<MemberSelfProfileView | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
@@ -73,10 +70,12 @@ export function MemberProfileView({ initialDisplayName, children }: MemberProfil
   }
 
   if (state === "loading" || !view) {
-    return <MemberProfileSkeleton />;
+    return <MemberProfileSelfSkeleton />;
   }
 
-  const { profile, repairSummary, recentRepairs } = view;
+  const { profile } = view;
+  const roleText = roleLabels(profile.roles);
+  const joinedAt = joinedAtLabel(profile.joinedAt);
   const identityFields: IdentityField[] = [
     { label: copy.fieldRealName, value: profile.realName, muted: !profile.realName },
     {
@@ -86,8 +85,6 @@ export function MemberProfileView({ initialDisplayName, children }: MemberProfil
       // QQ 只在这里与内部主页出现；明确标注可见范围，避免用户误以为完全私密。
       visibilityTag: memberCopy.common.internalOnly,
     },
-    { label: copy.fieldJoinedAt, value: joinedAtLabel(profile.joinedAt), muted: !profile.joinedAt },
-    { label: copy.fieldRoles, value: roleLabels(profile.roles), muted: !profile.roles.length },
     {
       label: copy.fieldStatus,
       value: memberCopy.common.statusLabels[profile.status] ?? profile.status,
@@ -96,30 +93,43 @@ export function MemberProfileView({ initialDisplayName, children }: MemberProfil
 
   return (
     <div className="member-workspace__content member-profile-content">
-      <div className="member-profile-overview">
-        <header className="member-hero">
-          <div className="member-hero__identity">
-            <MemberAvatar
-              displayName={profile.displayName || initialDisplayName}
-              avatarUrl={profile.avatarUrl}
-              size="lg"
-            />
-            <div className="member-hero__text">
-              <h1 className="member-hero__name" id="member-profile-title">
-                {profile.displayName || initialDisplayName}
-              </h1>
-              <p className="member-hero__meta">
-                <span>{copy.title}</span>
-                {roleLabels(profile.roles) ? <span>· {roleLabels(profile.roles)}</span> : null}
+      <header className="member-profile-head">
+        <div className="member-profile-head__identity">
+          <MemberAvatar
+            displayName={profile.displayName || initialDisplayName}
+            avatarUrl={profile.avatarUrl}
+            size="lg"
+          />
+          <div className="member-profile-head__text">
+            <p className="member-profile-head__eyebrow">{copy.title}</p>
+            <h1 className="member-profile-head__name" id="member-profile-title">
+              {profile.displayName || initialDisplayName}
+            </h1>
+            {roleText || joinedAt ? (
+              <p className="member-profile-head__meta">
+                {roleText ? <span>{roleText}</span> : null}
+                {joinedAt ? (
+                  <span>
+                    {copy.fieldJoinedAt} {joinedAt}
+                  </span>
+                ) : null}
               </p>
-            </div>
+            ) : null}
           </div>
-          <div className="member-hero__actions">
-            <Button href="/member">返回工作台</Button>
-          </div>
-        </header>
+        </div>
+        <div className="member-profile-head__actions">
+          <Button href="/member" icon="chevronLeft">
+            {memberCopy.common.backToDashboard}
+          </Button>
+        </div>
+      </header>
 
-        <section aria-labelledby="member-identity-title">
+      <div className="member-profile-grid">
+        <div className="member-profile-card member-profile-card--basic">
+          <MemberProfileEditor profile={profile} onProfileChange={applyProfile} />
+        </div>
+
+        <div className="member-profile-card member-profile-card--identity">
           <MemberSection
             id="member-identity-title"
             title={copy.identityTitle}
@@ -129,35 +139,8 @@ export function MemberProfileView({ initialDisplayName, children }: MemberProfil
           >
             <MemberIdentityFields fields={identityFields} />
           </MemberSection>
-        </section>
+        </div>
       </div>
-
-      <section aria-labelledby="member-basic-title">
-        <MemberProfileEditor profile={profile} onProfileChange={applyProfile} />
-      </section>
-
-      <section aria-labelledby="member-profile-metrics-title">
-        <MemberSection
-          id="member-profile-metrics-title"
-          title={copy.metricsTitle}
-          tag={copy.metricsTag}
-          className="member-profile-metrics"
-        >
-          <MemberMetrics summary={repairSummary} />
-        </MemberSection>
-      </section>
-
-      <section aria-labelledby="member-profile-recent-title">
-        <MemberSection
-          id="member-profile-recent-title"
-          title={copy.recentTitle}
-          tag={copy.recentTag}
-        >
-          <MemberRecentRepairs items={recentRepairs} moreHref="/member/repairs" />
-        </MemberSection>
-      </section>
-
-      {children}
     </div>
   );
 }

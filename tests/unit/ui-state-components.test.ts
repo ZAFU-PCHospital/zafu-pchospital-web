@@ -21,6 +21,8 @@ const { AdminListSkeleton } =
   require("../../src/components/admin/AdminListSkeleton") as typeof import("../../src/components/admin/AdminListSkeleton");
 const { MemberProfileSkeleton } =
   require("../../src/components/member/MemberProfileSkeleton") as typeof import("../../src/components/member/MemberProfileSkeleton");
+const { MemberProfileSelfSkeleton } =
+  require("../../src/components/member/MemberProfileSelfSkeleton") as typeof import("../../src/components/member/MemberProfileSelfSkeleton");
 const { EmptyState } =
   require("../../src/components/ui/EmptyState") as typeof import("../../src/components/ui/EmptyState");
 const { LoadFailure } =
@@ -141,13 +143,28 @@ test("后台列表骨架与真实表格行同高占位", () => {
   assert.equal((html.match(/admin-skeleton__row/g) ?? []).length, 4);
 });
 
-test("个人资料骨架不再复用工作台双列结构", () => {
+test("他人主页骨架保持原结构，不套用自己资料页的双卡结构", () => {
   const html = renderToStaticMarkup(createElement(MemberProfileSkeleton));
 
   assert.ok(html.includes("member-workspace__content"));
   assert.ok(html.includes("member-skeleton__avatar"));
   assert.ok(html.includes("member-hero"));
   assert.ok(html.includes("member-metrics"));
+  assert.equal(html.includes("member-profile-head"), false);
+  assert.equal(html.includes("member-profile-grid"), false);
+  assert.equal(html.includes("member-workspace__main"), false);
+  assert.equal(html.includes("member-workspace__aside"), false);
+});
+
+test("自己资料页骨架与头像摘要 + 双卡结构一致", () => {
+  const html = renderToStaticMarkup(createElement(MemberProfileSelfSkeleton));
+
+  assert.ok(html.includes("member-workspace__content"));
+  assert.ok(html.includes("member-skeleton__avatar"));
+  assert.ok(html.includes("member-profile-head"));
+  assert.ok(html.includes("member-profile-grid"));
+  assert.ok(html.includes('class="member-profile-card"'));
+  assert.equal(html.includes("member-metrics"), false);
   assert.equal(html.includes("member-workspace__main"), false);
   assert.equal(html.includes("member-workspace__aside"), false);
 });

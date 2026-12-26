@@ -1,10 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { DashGroup, DashStat, DashStats, DashTile } from "@/components/ui/dash";
+import { Icon } from "@/components/ui/Icon";
+import { DashStat, DashStats } from "@/components/ui/dash";
+import { MemberAnalytics } from "@/components/member/MemberAnalytics";
 import { MemberAvatar } from "@/components/member/MemberAvatar";
 import { isDashboardAllClear, pendingServesState } from "@/components/member/dashboard-state";
 import { MemberMetrics } from "@/components/member/MemberMetrics";
@@ -97,15 +100,15 @@ export function MemberDashboard({ initialDisplayName, roles }: MemberDashboardPr
   });
 
   return (
-    <>
-      <header className="dash-hero">
-        <div className="dash-hero__identity">
+    <div className="member-workspace__content member-dashboard">
+      <header className="wd-head">
+        <div className="wd-head__identity">
           <MemberAvatar displayName={displayName} avatarUrl={profile?.avatarUrl} />
-          <div className="dash-hero__text">
-            <h1 className="dash-hero__name" id="member-title">
+          <div className="wd-head__text">
+            <h1 className="wd-head__name" id="member-title">
               {now ? `${now.greeting}，${displayName}` : `${copy.welcome}，${displayName}`}
             </h1>
-            <p className="dash-hero__meta">
+            <p className="wd-head__meta">
               {now ? (
                 <span>
                   {now.date} {now.weekday}
@@ -120,8 +123,8 @@ export function MemberDashboard({ initialDisplayName, roles }: MemberDashboardPr
             </p>
           </div>
         </div>
-        <div className="dash-hero__actions">
-          <Button href="/member/repairs/new" variant="solid">
+        <div className="wd-head__actions">
+          <Button href="/member/repairs/new" variant="solid" icon="plus">
             {copy.quickNew}
           </Button>
         </div>
@@ -138,12 +141,20 @@ export function MemberDashboard({ initialDisplayName, roles }: MemberDashboardPr
 
       {state === "ready" && data ? (
         <>
-          <section className="dash-block" aria-labelledby="member-action-title">
-            <div className="dash-block__head">
-              <h2 className="dash-block__title" id="member-action-title">
-                {copy.actionTitle}
-              </h2>
-              <span className="dash-block__tag">{copy.actionTag}</span>
+          <section className="wd-todo" aria-labelledby="member-action-title">
+            <div className="wd-todo__head">
+              <div className="wd-todo__heading">
+                <h2 className="wd-todo__title" id="member-action-title">
+                  {copy.actionTitle}
+                </h2>
+                <span className="wd-todo__tag">{copy.actionTag}</span>
+              </div>
+              {allClear ? (
+                <p className="wd-todo__clear">
+                  <Icon name="check" />
+                  <span>{copy.actionAllClear}</span>
+                </p>
+              ) : null}
             </div>
             {pendingServes.length > 0 ? <MemberPendingServes items={pendingServes} /> : null}
             {pendingServesFailed ? (
@@ -160,6 +171,7 @@ export function MemberDashboard({ initialDisplayName, roles }: MemberDashboardPr
                 value={queue?.pendingCount ?? null}
                 unit={copy.unitCount}
                 href="/member/repairs?status=PENDING"
+                active
               />
               <DashStat
                 label={copy.actionRejected}
@@ -177,60 +189,48 @@ export function MemberDashboard({ initialDisplayName, roles }: MemberDashboardPr
                 </button>
               </p>
             ) : null}
-            {allClear ? <p className="dash-allclear">{copy.actionAllClear}</p> : null}
           </section>
 
-          <DashGroup title={copy.quickTitle} id="member-quick-title" className="dash-block">
-            <DashTile
-              icon="plus"
-              label={copy.quickNew}
-              desc={copy.quickNewDesc}
-              href="/member/repairs/new"
-            />
-            <DashTile
-              icon="fileText"
-              label={copy.quickAll}
-              desc={copy.quickAllDesc}
-              href="/member/repairs"
-            />
-            <DashTile
-              icon="calendar"
-              label={copy.quickActivities}
-              desc={copy.quickActivitiesDesc}
-              href="/member/repair-activities"
-            />
-            <DashTile
-              icon="trophy"
-              label={copy.quickRankings}
-              desc={copy.quickRankingsDesc}
-              href="/member/rankings"
-            />
-            <DashTile
-              icon="edit"
-              label={copy.quickProfile}
-              desc={copy.quickProfileDesc}
-              href="/member/profile"
-            />
-          </DashGroup>
+          <nav className="wd-quick-strip" aria-label={copy.quickTitle}>
+            <span className="wd-quick-strip__label">{copy.quickTitle}</span>
+            <div className="wd-quick-strip__links">
+              <Link href="/member/repairs">
+                <Icon name="fileText" />
+                <span>{copy.quickAll}</span>
+              </Link>
+              <Link href="/member/repair-activities">
+                <Icon name="calendar" />
+                <span>{copy.quickActivities}</span>
+              </Link>
+              <Link href="/member/rankings">
+                <Icon name="trophy" />
+                <span>{copy.quickRankings}</span>
+              </Link>
+              <Link href="/member/profile">
+                <Icon name="user" />
+                <span>{copy.quickProfileShort}</span>
+              </Link>
+            </div>
+          </nav>
 
-          <div className="dash-cols">
-            <div className="dash-cols__main">
-              <section aria-labelledby="member-metrics-title">
-                <MemberSection
-                  id="member-metrics-title"
-                  title={copy.metricsTitle}
-                  tag={copy.metricsTag}
-                  foot={copy.metricsFootnote}
-                >
-                  {data.degraded.includes("repairSummary") ? (
-                    <SectionError onRetry={() => void load()} />
-                  ) : (
-                    <MemberMetrics summary={data.repairSummary} />
-                  )}
-                </MemberSection>
-              </section>
+          <section className="wd-panel wd-panel--metrics" aria-labelledby="member-metrics-title">
+            <MemberSection
+              id="member-metrics-title"
+              title={copy.metricsTitle}
+              tag={copy.metricsTag}
+              foot={copy.metricsFootnote}
+            >
+              {data.degraded.includes("repairSummary") ? (
+                <SectionError onRetry={() => void load()} />
+              ) : (
+                <MemberMetrics summary={data.repairSummary} />
+              )}
+            </MemberSection>
+          </section>
 
-              <section aria-labelledby="member-recent-title">
+          <div className="wd-layout">
+            <div className="wd-layout__main">
+              <section className="wd-panel wd-panel--recent" aria-labelledby="member-recent-title">
                 <MemberSection
                   id="member-recent-title"
                   title={copy.recentTitle}
@@ -249,12 +249,21 @@ export function MemberDashboard({ initialDisplayName, roles }: MemberDashboardPr
               </section>
             </div>
 
-            <aside className="dash-cols__aside">
-              <section aria-labelledby="member-ranking-title">
+            <aside className="wd-layout__aside">
+              <section
+                className="wd-panel wd-panel--ranking"
+                aria-labelledby="member-ranking-title"
+              >
                 <MemberSection
                   id="member-ranking-title"
                   title={copy.rankingTitle}
                   tag={copy.rankingTag}
+                  action={
+                    <Link className="wd-link" href="/member/rankings">
+                      <span>{copy.quickRankingsMore}</span>
+                      <Icon name="arrowRight" />
+                    </Link>
+                  }
                 >
                   {data.degraded.includes("ranking") ? (
                     <SectionError onRetry={() => void load()} />
@@ -265,9 +274,11 @@ export function MemberDashboard({ initialDisplayName, roles }: MemberDashboardPr
               </section>
             </aside>
           </div>
+
+          <MemberAnalytics />
         </>
       ) : null}
-    </>
+    </div>
   );
 }
 
@@ -281,24 +292,23 @@ function SectionError({ onRetry }: { onRetry: () => void }) {
   );
 }
 
-/** 加载骨架：只勾出待办带与双列的轮廓，hero 始终渲染真实内容。 */
+/** 加载骨架：与就绪后的顺序一致（待办 → 快捷条 → 整宽指标 → 双栏 → 图表），欢迎区始终渲染真实内容。 */
 function DashboardSkeleton() {
   return (
-    <div className="dash-skeleton" role="status" aria-live="polite">
+    <div className="wd-skeleton" role="status" aria-live="polite">
       <span className="sr-only">{memberCopy.common.loading}</span>
-      <div className="dash-skeleton__stats" aria-hidden="true">
-        {[0, 1].map((index) => (
-          <span className="dash-skeleton__bar dash-skeleton__bar--stat" key={index} />
-        ))}
+      <span className="wd-skeleton__bar wd-skeleton__bar--todo" aria-hidden="true" />
+      <span className="wd-skeleton__bar wd-skeleton__bar--quick" aria-hidden="true" />
+      <span className="wd-skeleton__bar wd-skeleton__bar--metrics" aria-hidden="true" />
+      <div className="wd-skeleton__layout" aria-hidden="true">
+        <div className="wd-skeleton__main">
+          <span className="wd-skeleton__bar wd-skeleton__bar--recent" />
+        </div>
+        <span className="wd-skeleton__bar wd-skeleton__bar--ranking" />
       </div>
-      <div className="dash-skeleton__tiles" aria-hidden="true">
-        {[0, 1, 2, 3, 4].map((index) => (
-          <span className="dash-skeleton__bar dash-skeleton__bar--tile" key={index} />
-        ))}
-      </div>
-      <div className="dash-skeleton__cols" aria-hidden="true">
-        <span className="dash-skeleton__bar dash-skeleton__bar--block" />
-        <span className="dash-skeleton__bar dash-skeleton__bar--block" />
+      <div className="wd-skeleton__analytics" aria-hidden="true">
+        <span className="wd-skeleton__bar wd-skeleton__bar--chart" />
+        <span className="wd-skeleton__bar wd-skeleton__bar--chart" />
       </div>
     </div>
   );

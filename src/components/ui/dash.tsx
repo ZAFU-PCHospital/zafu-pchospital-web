@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 /**
  * 工作台视觉件（成员 / 管理首页共用）
  *
- * 三个原语：待办数字卡（`DashStat`）、快捷入口砖（`DashTile`）、分组目录（`DashGroup`）。
+ * 两个原语：待办数字卡（`DashStat`）、快捷入口砖（`DashTile`）。
  * 颜色全部走语义令牌，两种主题自动适配；「需要行动」的卡用 `--active` 的
  * accent 淡底表达，数字本身是主要信息，颜色只是强化。
  */
@@ -64,24 +64,5 @@ export function DashTile({ icon, label, desc, href }: DashTileProps) {
         {desc ? <span className="dash-tile__desc">{desc}</span> : null}
       </span>
     </Link>
-  );
-}
-
-export type DashGroupProps = {
-  title: string;
-  /** 区块无障碍名 id（标题元素 id） */
-  id: string;
-  children: ReactNode;
-  className?: string;
-};
-
-export function DashGroup({ title, id, children, className }: DashGroupProps) {
-  return (
-    <section className={cn("dash-group", className)} aria-labelledby={id}>
-      <h2 className="dash-group__title" id={id}>
-        {title}
-      </h2>
-      <div className="dash-group__grid">{children}</div>
-    </section>
   );
 }
