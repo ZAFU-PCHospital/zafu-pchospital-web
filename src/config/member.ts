@@ -199,17 +199,13 @@ export const memberCopy = {
 
     quickTitle: "快捷操作",
     quickTag: "Shortcuts",
-    /** hero 唯一 solid 主 CTA，同时也是快捷入口的第一格 */
+    /** 顶部唯一 solid 主 CTA */
     quickNew: "新增维修记录",
-    quickNewDesc: "登记一次维修服务",
     quickAll: "全部维修记录",
-    quickAllDesc: "查看、筛选我的记录",
     quickActivities: "维修活动",
-    quickActivitiesDesc: "报名与接待活动",
     quickRankings: "排行榜",
-    quickRankingsDesc: "本学年维修榜",
-    quickProfile: "编辑个人资料",
-    quickProfileDesc: "昵称、学号与班级",
+    quickRankingsMore: "查看完整排行",
+    quickProfileShort: "个人资料",
 
     recentTitle: "最近已通过维修",
     recentTag: "Recent Approved",
@@ -232,10 +228,6 @@ export const memberCopy = {
     label: "Member Profile",
     identityTitle: "成员身份",
     identityTag: "Identity",
-    metricsTitle: "维修概览",
-    metricsTag: "Repair Metrics",
-    recentTitle: "最近已通过维修",
-    recentTag: "Recent Approved",
 
     /** M5：分类分布（SVG 环形图 + 交互图例）与 12 个月趋势（折线图）；不引入图表库 */
     distributionTitle: "故障分类分布",
@@ -262,7 +254,8 @@ export const memberCopy = {
     trendMetricDuration: "时长",
 
     /** 只读字段：明确标注不可自助修改，且不渲染成输入框 */
-    readonlyNote: "以下身份信息由管理员维护，暂不支持自助修改；学号、班级与昵称可在下方修改",
+    readonlyNote:
+      "以下身份信息由管理员维护，暂不支持自助修改；学号、班级与昵称请在「基本资料」中修改",
     fieldRealName: "实名",
     fieldStudentId: "学号",
     fieldClassName: "班级",

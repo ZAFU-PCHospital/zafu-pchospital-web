@@ -469,7 +469,7 @@ Warning 色相刻意偏琥珀（远离 accent 的信号黄 / 钴蓝），避免�
 | `Hero` / `Ticker` / `AboutSection` / `ServicesSection` / `ProcessSection` / `DocsSection` / `ContactSection` | `home/`   | 仅首页                                                     |
 | `DocList` / `DocReadout`                                                                                     | `docs/`   | 组件保留；首页文档区已移除目录预览与仓库读数（issue #330） |
 | `MemberSignup`                                                                                               | `join/`   | 仅 `/join`                                                 |
-| `MemberDashboard` / `MemberShortcuts` / 工作台区块                                                           | `member/` | `/member` 工作台                                           |
+| `MemberDashboard` / `MemberProfileView` / 成员工作台区块                                                     | `member/` | `/member` 工作台与个人资料页                               |
 
 首页跑马灯收进首屏容器：≥1100px 贴视口底边，窄屏跟在 Hero 内容之后；首屏 Hero 右侧的
 文档仓库读数已移除（issue #330），改为维修统计读数，公开统计关闭时整块不渲染、Hero 单列。
@@ -492,6 +492,15 @@ Warning 色相刻意偏琥珀（远离 accent 的信号黄 / 钴蓝），避免�
 `public/icon.png` 与 `src/app/apple-icon.png` 同步使用圆形白底红标，后者供添加到主屏幕时使用。
 标志素材使用固定品牌色，不随页面强调色变化；页面主题令牌保持独立。
 `public/` 下的图标与图集由 `next.config.ts` 声明 immutable 缓存，替换素材必须同时改文件名。
+
+成员工作台（`/member`）按「欢迎头 + 待办卡 + 精简快捷条 + 整宽指标条 + 最近记录 / 维修排行 + 统计图表」组织层级：
+桌面侧栏为全高紧凑分组（三组标题 + 单列链接），工作台双栏在 ≥1200px 才启用，避免 1100–1199px 扣除侧栏后过挤；
+双栏下维修排行与最近记录等宽等高（`align-items: stretch` + 内部 `minmax(0, 1fr)`），「我的排名」沉底，
+窄屏恢复纵向堆叠、不强行拉高。快捷条是一行低权重的次级入口，不重复顶部主 CTA 与侧栏入口；
+触控设备（`pointer: coarse`）下快捷链接与页面按钮保持至少 46px 点击高度。
+故障分类分布与近 12 个月维修趋势只出现在工作台，以整宽单列卡片承载；个人资料页（`/member/profile`）只保留
+头像摘要、主栏「基本资料」行内编辑和侧栏只读「成员身份」，不重复维修指标、最近记录或图表；
+他人主页（`/member/profile/[memberProfileId]`）保留原结构与原骨架。工作台骨架按真实顺序排列，不再拆成两列图表。
 
 成员维修页使用 `.repair-page` 对齐页头与正文，卡片内容统一用 `.repair-panel` 添加内边距；
 桌面端基础信息双列，手机端单列，均沿用 `Card` 和语义间距令牌。

@@ -24,7 +24,11 @@ export default async function MemberPage() {
     // 纯管理员账号可直接前往管理后台。
     const isAdmin = principal.roles.includes("ADMIN");
     return (
-      <Section variant="page-head" className="member-workspace" labelledBy="member-title">
+      <Section
+        variant="page-head"
+        className="member-workspace member-workspace--dashboard"
+        labelledBy="member-title"
+      >
         <h1 className="sr-only" id="member-title">
           {memberCopy.dashboard.title}
         </h1>
@@ -43,7 +47,11 @@ export default async function MemberPage() {
   }
 
   return (
-    <Section variant="page-head" className="member-workspace" labelledBy="member-title">
+    <Section
+      variant="page-head"
+      className="member-workspace member-workspace--dashboard"
+      labelledBy="member-title"
+    >
       <MemberDashboard
         initialDisplayName={principal.displayName ?? memberCopy.common.fallbackName}
         roles={principal.roles}

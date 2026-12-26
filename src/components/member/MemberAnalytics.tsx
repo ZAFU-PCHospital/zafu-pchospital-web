@@ -41,9 +41,13 @@ export function MemberAnalytics() {
   }, [load]);
 
   return (
-    <>
-      <section aria-labelledby="member-distribution-title">
-        <MemberSection id="member-distribution-title" title={copy.distributionTitle} tag={copy.distributionTag}>
+    <div className="member-analytics-grid">
+      <section className="member-analytics-card" aria-labelledby="member-distribution-title">
+        <MemberSection
+          id="member-distribution-title"
+          title={copy.distributionTitle}
+          tag={copy.distributionTag}
+        >
           {state === "loading" ? (
             <p className="member-section__note" role="status">
               {memberCopy.common.loading}
@@ -56,7 +60,7 @@ export function MemberAnalytics() {
         </MemberSection>
       </section>
 
-      <section aria-labelledby="member-trend-title">
+      <section className="member-analytics-card" aria-labelledby="member-trend-title">
         <MemberSection id="member-trend-title" title={copy.trendTitle} tag={copy.trendTag}>
           {state === "loading" ? (
             <p className="member-section__note" role="status">
@@ -69,7 +73,7 @@ export function MemberAnalytics() {
           )}
         </MemberSection>
       </section>
-    </>
+    </div>
   );
 }
 
