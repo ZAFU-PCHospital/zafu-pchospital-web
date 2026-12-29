@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import type { ReactNode } from "react";
-import { clientDom, element, mountClient, React, text } from "../support/react-client";
+import { clientDom, element, elements, mountClient, React, text } from "../support/react-client";
 
 async function toolbar(t: TestContext) {
   const dom = clientDom();
@@ -13,12 +13,22 @@ async function toolbar(t: TestContext) {
   root.querySelector = () => cancel;
   let selected: string[] = [];
   let onCancel = () => {};
-  const state = { count: 6, refreshing: false, previous: false, busy: false, completed: 0 };
+  const state = {
+    count: 6,
+    countLabel: undefined as string | undefined,
+    countShortLabel: undefined as string | undefined,
+    refreshing: false,
+    previous: false,
+    busy: false,
+    completed: 0,
+  };
   const mounted = mountClient(
     t,
     () =>
       AdminListToolbar({
         count: state.count,
+        countLabel: state.countLabel,
+        countShortLabel: state.countShortLabel,
         refreshing: state.refreshing,
         previous: state.previous,
         selection: {
@@ -144,6 +154,25 @@ test("工具栏：空结果/刷新/忙碌禁用，数量和旧结果口径明确
   m.state.previous = true;
   assert.ok(text(m.view()).includes("上次 6 条"));
   m.state.previous = false;
+  assert.ok(text(m.view()).includes("共 6 条"));
+  m.state.countLabel = "共 {count} 条邀请码";
+  m.state.countShortLabel = "共 {count} 条";
+  const countText = (className: string) => {
+    const countNode = element(m.view(), (e) => e.props.className === "admin-toolbar__count");
+    const part = elements(
+      countNode.props.children as ReactNode,
+      (e) => e.props.className === className,
+    )[0];
+    return text(part.props.children as ReactNode);
+  };
+  assert.equal(countText("admin-toolbar__desktop-only"), "共 6 条邀请码");
+  assert.equal(countText("admin-toolbar__mobile-only"), "共 6 条");
+  m.state.refreshing = true;
+  assert.equal(countText("admin-toolbar__desktop-only"), "正在更新结果…");
+  assert.equal(countText("admin-toolbar__mobile-only"), "更新中…");
+  m.state.refreshing = false;
+  m.state.countLabel = undefined;
+  m.state.countShortLabel = undefined;
   assert.ok(text(m.view()).includes("共 6 条"));
 });
 

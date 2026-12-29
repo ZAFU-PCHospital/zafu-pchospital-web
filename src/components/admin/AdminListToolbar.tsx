@@ -11,6 +11,8 @@ import { cn } from "@/lib/utils";
 export function AdminListToolbar({
   children,
   count,
+  countLabel,
+  countShortLabel,
   refreshing = false,
   previous = false,
   selection,
@@ -19,6 +21,10 @@ export function AdminListToolbar({
   /** 默认操作：导出与页面已有入口。 */
   children?: ReactNode;
   count: number;
+  /** 页面自定义的总数文案（支持 `{count}`）；不传则沿用通用的「当前筛选共 N 条」。 */
+  countLabel?: string;
+  /** 窄屏短文案；不传时退回 `countLabel` 或通用的 `countShort`。 */
+  countShortLabel?: string;
   refreshing?: boolean;
   previous?: boolean;
   /**
@@ -66,14 +72,18 @@ export function AdminListToolbar({
     else root.current?.focus({ preventScroll: true });
   }, [selecting, selection?.disabled, selection?.completed]);
   const label = (
-    refreshing ? tableCopy.updating : previous ? tableCopy.previousCount : tableCopy.count
+    refreshing
+      ? tableCopy.updating
+      : previous
+        ? tableCopy.previousCount
+        : (countLabel ?? tableCopy.count)
   ).replace("{count}", String(count));
   const shortLabel = (
     refreshing
       ? tableCopy.updatingShort
       : previous
         ? tableCopy.previousCountShort
-        : tableCopy.countShort
+        : (countShortLabel ?? countLabel ?? tableCopy.countShort)
   ).replace("{count}", String(count));
 
   function cancelSelection() {

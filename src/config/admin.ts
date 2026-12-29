@@ -561,6 +561,7 @@ export const adminCopy = {
   repairActivities: {
     label: "Activities",
     title: "维修活动",
+    lead: "管理维修活动的报名与现场安排；设置报名窗口、活动时间与人数上限后，可进入现场工作台接待。",
     table: {
       title: "标题",
       location: "地点",
@@ -574,6 +575,9 @@ export const adminCopy = {
     },
     create: {
       title: "新建活动",
+      subtitle: "填写活动信息与时间安排；活动结束时间默认按开始时间自动顺延 2 小时",
+      basicGroup: "基本信息",
+      timeGroup: "时间安排",
       titleField: "标题",
       location: "地点",
       locationPlaceholder: "如：学 3-301 活动室",
@@ -680,6 +684,7 @@ export const adminCopy = {
       saved: "客户黑名单已更新",
     },
     count: "共 {count} 场活动",
+    countShort: "共 {count} 场",
     remaining: "剩余 {count}",
     registered: "已报 {count}",
     /** 行内名额主文案（R3）：已报 n / 上限 m */
@@ -690,6 +695,9 @@ export const adminCopy = {
   categories: {
     label: "Categories",
     title: "故障分类",
+    lead: "维护维修记录可选的故障分类；已被记录引用的分类只能停用，历史记录不会丢失，拖动或使用 ↑ ↓ 可调整顺序。",
+    count: "共 {count} 个分类",
+    countShort: "共 {count} 个",
     table: {
       name: "名称",
       description: "说明",
@@ -722,8 +730,6 @@ export const adminCopy = {
     deactivated: "分类已停用",
     activated: "分类已启用",
     reordered: "顺序已调整",
-    usageNote: "已使用的分类只能停用",
-    orderNote: "拖动手柄或使用 ↑ ↓ 调整顺序",
   },
   export: {
     label: "Export",
@@ -960,6 +966,7 @@ export const adminCopy = {
   inviteCodes: {
     label: "Invite",
     title: "邀请码",
+    lead: "生成并管理邀请码，可设置使用次数、有效期与绑定限制；完整邀请码仅在创建成功后显示一次。",
     filter: {
       query: "前缀 / 绑定 QQ / 手机号",
       status: "生效状态",
@@ -982,14 +989,17 @@ export const adminCopy = {
     window: { forever: "长期有效", from: "起 {from}", until: "至 {until}" },
     create: {
       title: "创建邀请码",
+      subtitle: "完整邀请码仅显示一次，创建后请及时保存",
+      timeGroup: "使用与有效期",
       maxUses: "最大使用次数",
       maxUsesHint: "1–1000000 次",
       activeFrom: "生效时间",
       expiresAt: "失效时间",
-      timeHint: "留空表示立即生效 / 长期有效",
+      timeHint: "生效时间留空表示立即生效，失效时间留空表示长期有效",
+      bindingGroup: "绑定限制",
       boundQq: "绑定 QQ 号",
       boundPhone: "绑定手机号",
-      bindingHint: "绑定后仅限该账号使用",
+      bindingHint: "选填；绑定后仅限该账号使用",
       optional: "选填",
       submit: "创建邀请码",
       created: "邀请码已创建",
@@ -1004,6 +1014,7 @@ export const adminCopy = {
     notRevocable: "已撤销的邀请码不能再次撤销",
     /** 列表顶栏右侧的总数。 */
     count: "共 {count} 条邀请码",
+    countShort: "共 {count} 条",
   },
   recruitment: {
     label: "Recruitment",

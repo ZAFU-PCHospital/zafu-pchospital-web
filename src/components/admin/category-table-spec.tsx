@@ -68,14 +68,14 @@ export const categoryTableSpec: TableViewSpec<RepairCategoryAdminView, CategoryT
       key: "name",
       label: copy.table.name,
       kind: "text",
-      headClassName: "admin-table__grow",
-      cellClassName: "admin-table__grow",
       render: (category) => category.name,
     },
     {
       key: "description",
       label: copy.table.description,
       kind: "longText",
+      headClassName: "admin-table__grow",
+      cellClassName: "admin-table__grow",
       // 说明可以为空（新增时选填），空值统一是 `—`，与其余列一致。
       render: (category) => category.description || adminShared.none,
     },
@@ -133,8 +133,8 @@ export const categoryTableSpec: TableViewSpec<RepairCategoryAdminView, CategoryT
           </Button>
           {/*
             这一列**没有删除入口**，对任何引用计数都是如此：需求里「已被维修记录使用过的
-            分类不做物理删除」，落到界面上就是「只有停用与启用」+ 引用计数 + 一句说明
-            （`copy.usageNote`，由面板渲染在表格上方）。停用对计数为 0 的分类同样可用 ——
+            分类不做物理删除」，落到界面上就是「只有停用与启用」+ 引用计数 + 页头说明
+            （`copy.lead`）。停用对计数为 0 的分类同样可用 ——
             允不允许删是服务端的事（`/admin/repair-categories` 没有 DELETE 路由），
             界面不靠禁用按钮去表达它。
           */}

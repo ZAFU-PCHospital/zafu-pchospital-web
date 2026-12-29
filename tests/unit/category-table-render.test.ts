@@ -122,16 +122,13 @@ test("表头：列的顺序与文案逐列一致（手柄列是只给读屏的�
   const html = render([category()]);
   const headers = [...html.matchAll(/<th scope="col"[^>]*>(.*?)<\/th>/g)].map((match) => match[1]);
   assert.deepEqual(headers, legacyHeaders(cached.admin));
-  // 名称列是内容列：表头带 `admin-table__grow`。
+  // 说明列是内容列：表头带 `admin-table__grow`，名称列按内容收窄。
   assert.ok(
     html.includes(
-      `<th scope="col" class="admin-table__grow">${cached.admin.adminCopy.categories.table.name}</th>`,
+      `<th scope="col" class="admin-table__grow">${cached.admin.adminCopy.categories.table.description}</th>`,
     ),
   );
-  // 其余四列的表头没有附加类名（与迁移前一致）。
-  assert.ok(
-    html.includes(`<th scope="col">${cached.admin.adminCopy.categories.table.description}</th>`),
-  );
+  assert.ok(html.includes(`<th scope="col">${cached.admin.adminCopy.categories.table.name}</th>`));
 });
 
 /**
@@ -176,7 +173,7 @@ test("不输出 colgroup：迁移前这张表就没有列宽", async () => {
   assert.equal(html.includes("<col "), false, "不该输出 col");
 });
 
-test("单元格：data-label 与类名逐列照抄（内容列只有名称列）", async () => {
+test("单元格：data-label 与类名逐列照抄（内容列只有说明列）", async () => {
   cached = await load();
   const copy = cached.admin.adminCopy.categories;
   const html = render([category()]);
@@ -185,11 +182,11 @@ test("单元格：data-label 与类名逐列照抄（内容列只有名称列）
   for (const label of legacyHeaders(cached.admin).slice(1)) {
     assert.ok(html.includes(`data-label="${label}"`), `缺少 data-label="${label}"`);
   }
-  // 名称列：表头与单元格都带 `admin-table__grow`（吸收剩余宽度、允许换行）。
+  // 说明列：表头与单元格都带 `admin-table__grow`（吸收剩余宽度、允许换行）。
   assert.equal(
     [...html.matchAll(/admin-table__grow/g)].length,
     2,
-    "名称列的表头与单元格都该带 admin-table__grow",
+    "说明列的表头与单元格都该带 admin-table__grow",
   );
   // 手柄列：表头与单元格都带 `admin-table__grip`。
   assert.equal(
@@ -197,12 +194,12 @@ test("单元格：data-label 与类名逐列照抄（内容列只有名称列）
     2,
     "手柄列的表头与单元格都该带 admin-table__grip",
   );
-  const nameCell = cellOf(html, copy.table.name);
+  const descriptionCell = cellOf(html, copy.table.description);
   assert.ok(
-    nameCell.startsWith("<td ") &&
-      nameCell.includes('data-label="名称"') &&
-      nameCell.includes('class="admin-table__grow"'),
-    "名称列应当是带 admin-table__grow 的「名称」格",
+    descriptionCell.startsWith("<td ") &&
+      descriptionCell.includes('data-label="说明"') &&
+      descriptionCell.includes('class="admin-table__grow"'),
+    "说明列应当是带 admin-table__grow 的「说明」格",
   );
   // 「引用记录」列迁移前没有用等宽数字：内核按 `number` 类型默认会给 `admin-table__num`，
   // spec 里显式写 `numeric: false` 把它关掉了。
@@ -351,7 +348,8 @@ test("业务规则：被引用过的分类不能删除、只能停用 —— 界
   );
   assert.equal(activateTag.includes("disabled"), false, "停用/启用不该因为引用计数被禁用");
 
-  assert.ok(copy.usageNote.includes("只能停用"));
+  assert.ok(copy.lead.includes("只能停用"));
+  assert.ok(copy.lead.includes("调整顺序"));
 });
 
 test("整行接管：编辑行由面板自己写 5 个格（含 colSpan=2 的表单），内核不插格子", async () => {
@@ -371,10 +369,10 @@ test("整行接管：编辑行由面板自己写 5 个格（含 colSpan=2 的表
         React.Fragment,
         null,
         createElement("td", { className: "admin-table__grip" }, adminShared.none),
-        createElement("td", { className: "admin-table__grow", "data-label": table.name }, row.name),
+        createElement("td", { "data-label": table.name }, row.name),
         createElement(
           "td",
-          { colSpan: 2 },
+          { colSpan: 2, className: "admin-table__grow" },
           createElement(
             "form",
             {
@@ -401,7 +399,10 @@ test("整行接管：编辑行由面板自己写 5 个格（含 colSpan=2 的表
   // 6 列的表被 5 个格覆盖（表单那一格占两列），内核不该再补一个第 6 个空 td ——
   // 补了就会多出一个迁移前不存在的格子，列宽与 `data-label` 都会跟着变。
   assert.equal([...body.matchAll(/<td/g)].length, 5, "接管的行应当恰好 5 个单元格");
-  assert.ok(body.includes('<td colSpan="2">'), "表单那一格应当跨两列");
+  assert.ok(
+    body.includes('<td colSpan="2" class="admin-table__grow">'),
+    "表单那一格应当跨两列并吸收剩余宽度",
+  );
   assert.ok(
     body.includes(`aria-label="${copy.action.edit} ${item.name}"`),
     "编辑表单的无障碍名称应当带上分类名",
