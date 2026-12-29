@@ -9,10 +9,10 @@ import { ShellHomeLink } from "@/components/layout/ShellHomeLink";
 import { ShellTabBar, type ShellTab } from "@/components/layout/ShellTabBar";
 import { Icon } from "@/components/ui/Icon";
 import { adminCopy, adminNavGroups } from "@/config/admin";
-import { adminFetch } from "@/features/admin/admin-client";
+import { adminFetch, onAdminDataChanged } from "@/features/admin/admin-client";
 import type { AdminDashboardSummary } from "@/features/admin/admin-dashboard";
 
-/** 后台持久导航；待办角标加载失败时隐藏，导航按意图预取。 */
+/** 后台持久导航；待办角标加载失败时隐藏，写操作成功后刷新，导航按意图预取。 */
 
 export type AdminNavProps = {
   /** 服务端已认证的展示名，交给账号菜单做首屏乐观渲染 */
@@ -29,14 +29,21 @@ export function AdminNav({ displayName = null }: AdminNavProps) {
 
   useEffect(() => {
     let cancelled = false;
-    void (async () => {
-      // 与 AdminHome 共用 `adminFetch` 的 15 秒短期缓存与在途去重：
-      // 待办角标允许最多 15 秒延迟，换来后台首屏只打一次 dashboard 接口。
+    let requestSeq = 0;
+    const refresh = async () => {
+      const seq = ++requestSeq;
+      // 与 AdminHome 共用 `adminFetch` 的 15 秒短期缓存与在途去重；写操作成功会先清缓存
+      // 再通知，因此这里拿到的是写后的最新待办数。
       const result = await adminFetch<AdminDashboardSummary>("/api/v1/admin/dashboard");
-      if (!cancelled && result.ok) setSummary(result.data);
-    })();
+      if (!cancelled && seq === requestSeq && result.ok) setSummary(result.data);
+    };
+    void refresh();
+    const unsubscribe = onAdminDataChanged(() => {
+      void refresh();
+    });
     return () => {
       cancelled = true;
+      unsubscribe();
     };
   }, []);
 

@@ -28,10 +28,32 @@ export type AdminApiResult<T> =
 const getCache = new AdminGetCache<AdminApiResult<unknown>>();
 /** 同一缓存键的并发 GET 只发一次请求；写操作与缓存清理都会让它失效。 */
 const inflightReads = new Map<string, Promise<AdminApiResult<unknown>>>();
+const dataChangeListeners = new Set<() => void>();
 let cacheVersion = 0;
 let activeWrites = 0;
 
 onClientSessionEvent(() => clearAdminCache());
+
+/**
+ * 写操作成功后的数据变化通知：后台常驻界面（如 AdminNav 待办角标）
+ * 据此重新取数。只通知写成功；GET、失败写操作与会话失效不触发。
+ */
+export function onAdminDataChanged(listener: () => void): () => void {
+  dataChangeListeners.add(listener);
+  return () => {
+    dataChangeListeners.delete(listener);
+  };
+}
+
+function notifyAdminDataChanged(): void {
+  for (const listener of [...dataChangeListeners]) {
+    try {
+      listener();
+    } catch {
+      // 单个订阅方异常不能影响写操作结果。
+    }
+  }
+}
 
 /** 预热：鼠标悬停在「详情」之类按钮上时先把数据取回来，点下去就不用等。 */
 export function prefetchAdmin(path: string): void {
@@ -167,6 +189,7 @@ export async function adminFetch<T>(
       if (isRead && cacheKey && activeWrites === 0 && requestCacheVersion === cacheVersion) {
         getCache.set(cacheKey, ok);
       }
+      if (!isRead) notifyAdminDataChanged();
       return ok;
     }
     const code = envelope?.error?.code ?? "UNKNOWN_ERROR";
