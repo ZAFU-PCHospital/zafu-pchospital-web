@@ -6,6 +6,7 @@ import { AdminListToolbar } from "@/components/admin/AdminListToolbar";
 import { AdminEmptyState } from "@/components/admin/AdminEmptyState";
 import { AdminListSkeleton } from "@/components/admin/AdminListSkeleton";
 import { AdminTable } from "@/components/admin/AdminTable";
+import { AdminModal } from "@/components/admin/AdminModal";
 import { AdminToast } from "@/components/admin/AdminToast";
 import type { AdminToastMessage } from "@/components/admin/AdminToast";
 import { categoryTableSpec } from "@/components/admin/category-table-spec";
@@ -32,6 +33,8 @@ export function CategoryAdminPanel() {
   const [items, setItems] = useState<RepairCategoryAdminView[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [createProblem, setCreateProblem] = useState("");
 
   const load = useCallback(async () => {
     // 停用/启用后必须重载列表，但**不能**在重载期间把表格卸载掉：
@@ -138,7 +141,7 @@ export function CategoryAdminPanel() {
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
-    setProblem("");
+    setCreateProblem("");
     setToast(null);
     const form = event.currentTarget;
     const data = Object.fromEntries(new FormData(form)) as Record<string, string>;
@@ -148,12 +151,13 @@ export function CategoryAdminPanel() {
     });
     setBusy(false);
     if (!result.ok) {
-      setProblem(
+      setCreateProblem(
         result.code === "REPAIR_CATEGORY_CODE_CONFLICT" ? copy.create.conflict : result.message,
       );
       return;
     }
     form.reset();
+    setCreateOpen(false);
     setToast({ text: copy.create.created, tone: "success" });
     await load();
   }
@@ -186,16 +190,28 @@ export function CategoryAdminPanel() {
   }
 
   return (
-    <div className="admin-workspace__content">
+    <div className="admin-workspace__content admin-simple-page">
       <div className="admin-workspace__header">
         <div>
           <h1 className="admin-workspace__title" id="admin-categories-title">
             {copy.title}
           </h1>
+          <p className="admin-workspace__lead">{copy.lead}</p>
+        </div>
+        <div className="admin-workspace__actions">
+          <Button
+            variant="solid"
+            icon="plus"
+            onClick={() => {
+              setCreateProblem("");
+              setCreateOpen(true);
+            }}
+          >
+            {copy.create.title}
+          </Button>
         </div>
       </div>
 
-      {/* 成功反馈走顶部浮层：内联插一行会把下面的表单与表格顶下去，而且不会自己消失。 */}
       <AdminToast toast={toast} onDismiss={() => setToast(null)} />
 
       {problem ? (
@@ -203,28 +219,6 @@ export function CategoryAdminPanel() {
           {problem}
         </p>
       ) : null}
-
-      <Card className="admin-panel">
-        <form method="post" className="admin-form" onSubmit={create} aria-label={copy.create.title}>
-          <h2 className="admin-panel__title">{copy.create.title}</h2>
-          <div className="admin-form__grid">
-            <label className="field">
-              <span className="field__label">{copy.create.name}</span>
-              <input className="field__input" name="name" required maxLength={80} />
-              <span className="field__hint">{copy.create.nameHint}</span>
-            </label>
-            <label className="field">
-              <span className="field__label">{copy.create.description}</span>
-              <input className="field__input" name="description" maxLength={500} />
-            </label>
-          </div>
-          <div className="signup__actions">
-            <Button type="submit" variant="solid" icon="plus" disabled={busy}>
-              {busy ? adminShared.submitting : copy.create.submit}
-            </Button>
-          </div>
-        </form>
-      </Card>
 
       {state === "loading" ? <AdminListSkeleton /> : null}
 
@@ -236,12 +230,13 @@ export function CategoryAdminPanel() {
       ) : null}
 
       {state === "ready" ? (
-        <>
-          <p className="admin-note">
-            {copy.usageNote} {copy.orderNote}
-          </p>
+        <div className="admin-list">
+          <AdminListToolbar
+            count={items.length}
+            countLabel={copy.count}
+            countShortLabel={copy.countShort}
+          />
           {/* 列定义由 spec 提供，跨列编辑行由 renderRow 接管。 */}
-          <AdminListToolbar count={items.length} />
           <AdminTable
             spec={categoryTableSpec}
             items={items}
@@ -258,10 +253,8 @@ export function CategoryAdminPanel() {
               editingId === category.id ? (
                 <>
                   <td className="admin-table__grip">{adminShared.none}</td>
-                  <td className="admin-table__grow" data-label={copy.table.name}>
-                    {category.name}
-                  </td>
-                  <td colSpan={2}>
+                  <td data-label={copy.table.name}>{category.name}</td>
+                  <td colSpan={2} className="admin-table__grow">
                     <form
                       className="admin-form"
                       method="post"
@@ -307,7 +300,52 @@ export function CategoryAdminPanel() {
               ) : null
             }
           />
-        </>
+        </div>
+      ) : null}
+
+      {createOpen ? (
+        <AdminModal
+          title={copy.create.title}
+          size="compact"
+          onClose={() => {
+            if (busy) return;
+            setCreateOpen(false);
+            setCreateProblem("");
+          }}
+          error={createProblem}
+        >
+          <form
+            method="post"
+            className="admin-form"
+            onSubmit={create}
+            aria-label={copy.create.title}
+          >
+            <label className="field">
+              <span className="field__label">{copy.create.name}</span>
+              <input className="field__input" name="name" required maxLength={80} />
+              <span className="field__hint">{copy.create.nameHint}</span>
+            </label>
+            <label className="field">
+              <span className="field__label">{copy.create.description}</span>
+              <input className="field__input" name="description" maxLength={500} />
+            </label>
+            <div className="signup__actions">
+              <Button type="submit" variant="solid" icon="plus" disabled={busy}>
+                {busy ? adminShared.submitting : copy.create.submit}
+              </Button>
+              <Button
+                variant="ghost"
+                disabled={busy}
+                onClick={() => {
+                  setCreateOpen(false);
+                  setCreateProblem("");
+                }}
+              >
+                {copy.action.cancel}
+              </Button>
+            </div>
+          </form>
+        </AdminModal>
       ) : null}
     </div>
   );

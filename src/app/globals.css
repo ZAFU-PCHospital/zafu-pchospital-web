@@ -11989,3 +11989,60 @@ body:has(.member-dashboard, .member-profile-content) .member-shell__main {
     min-block-size: 46px;
   }
 }
+
+/* 简单后台页（邀请码 / 故障分类 / 维修活动）：紧凑查询栏与弹层表单分组 */
+.admin-shell .admin-workspace__content.admin-simple-page .admin-query {
+  inline-size: min(100%, 34rem);
+  max-inline-size: 100%;
+}
+.admin-shell .admin-workspace__content.admin-simple-page .admin-query__searchbox {
+  max-inline-size: none;
+}
+.admin-form-group {
+  display: grid;
+  gap: var(--s-3);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.admin-form-group__title {
+  margin: 0;
+  font-size: var(--t-xs);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--ink-3);
+}
+@media (min-width: 760px) and (pointer: fine) {
+  .admin-modal .admin-form__grid--invite {
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .admin-modal .admin-form__grid--activity {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.1fr) minmax(0, 0.8fr);
+  }
+}
+
+.admin-code-panel {
+  max-inline-size: 34rem;
+  gap: var(--s-2);
+  border-color: var(--accent-line);
+  background: var(--accent-wash);
+}
+.admin-code-panel__body {
+  display: grid;
+  gap: var(--s-2);
+}
+.admin-code-panel__code {
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  padding: 0.45rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r-base);
+  background: var(--surface-1);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}

@@ -12,6 +12,7 @@ import type { AdminToastMessage } from "@/components/admin/AdminToast";
 import { AdminEmptyState } from "@/components/admin/AdminEmptyState";
 import { AdminListSkeleton } from "@/components/admin/AdminListSkeleton";
 import { AdminTable } from "@/components/admin/AdminTable";
+import { AdminModal } from "@/components/admin/AdminModal";
 import { formatDateTime, inviteCodeTableSpec } from "@/components/admin/invite-code-table-spec";
 import { hasActiveTableFilters } from "@/lib/table/query-state";
 import { AdminListEnd, useAdminList } from "@/components/admin/useAdminList";
@@ -52,6 +53,8 @@ export function InviteCodeAdminPanel() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [plainCode, setPlainCode] = useState("");
+  const [createOpen, setCreateOpen] = useState(false);
+  const [createProblem, setCreateProblem] = useState("");
 
   // 取数状态收在 `useAdminList` 里：往下滚动自动接下一页（邮箱式的连续列表，
   // 不再有「上一页 / 下一页」）。查询状态变化统一重载第一页。
@@ -76,7 +79,7 @@ export function InviteCodeAdminPanel() {
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
-    setProblem("");
+    setCreateProblem("");
     setToast(null);
     setPlainCode("");
     const form = event.currentTarget;
@@ -93,10 +96,11 @@ export function InviteCodeAdminPanel() {
     });
     setBusy(false);
     if (!result.ok) {
-      setProblem(result.message);
+      setCreateProblem(result.message);
       return;
     }
     form.reset();
+    setCreateOpen(false);
     // 明文放进内联区块而不是浮层：浮层 4 秒就消失，来不及抄。
     setPlainCode(result.data.plainCode);
     setToast({ text: copy.create.created, tone: "success" });
@@ -153,12 +157,25 @@ export function InviteCodeAdminPanel() {
   }
 
   return (
-    <div className="admin-workspace__content">
+    <div className="admin-workspace__content admin-simple-page">
       <div className="admin-workspace__header">
         <div>
           <h1 className="admin-workspace__title" id="admin-invite-codes-title">
             {copy.title}
           </h1>
+          <p className="admin-workspace__lead">{copy.lead}</p>
+        </div>
+        <div className="admin-workspace__actions">
+          <Button
+            variant="solid"
+            icon="plus"
+            onClick={() => {
+              setCreateProblem("");
+              setCreateOpen(true);
+            }}
+          >
+            {copy.create.title}
+          </Button>
         </div>
       </div>
 
@@ -170,67 +187,15 @@ export function InviteCodeAdminPanel() {
         </p>
       ) : null}
 
-      <Card className="admin-panel">
-        <form method="post" className="admin-form" onSubmit={create} aria-label={copy.create.title}>
-          <h2 className="admin-panel__title">{copy.create.title}</h2>
-          <div className="admin-form__grid">
-            <label className="field">
-              <span className="field__label">{copy.create.maxUses}</span>
-              <input
-                className="field__input"
-                type="number"
-                name="maxUses"
-                min={1}
-                max={1000000}
-                defaultValue={1}
-                required
-              />
-              <span className="field__hint">{copy.create.maxUsesHint}</span>
-            </label>
-            <label className="field">
-              <span className="field__label">{copy.create.activeFrom}</span>
-              <input className="field__input" type="datetime-local" name="activeFrom" />
-            </label>
-            <label className="field">
-              <span className="field__label">{copy.create.expiresAt}</span>
-              <input className="field__input" type="datetime-local" name="expiresAt" />
-            </label>
-            <label className="field">
-              <span className="field__label">
-                {copy.create.boundQq}（{copy.create.optional}）
-              </span>
-              <input className="field__input" name="boundQq" maxLength={11} inputMode="numeric" />
-            </label>
-            <label className="field">
-              <span className="field__label">
-                {copy.create.boundPhone}（{copy.create.optional}）
-              </span>
-              <input
-                className="field__input"
-                name="boundPhone"
-                maxLength={11}
-                inputMode="numeric"
-              />
-            </label>
+      {plainCode ? (
+        <Card className="admin-panel admin-code-panel">
+          <div role="status" aria-live="polite" className="admin-code-panel__body">
+            <p className="admin-panel__title">{copy.create.created}</p>
+            <code className="admin-code-panel__code">{plainCode}</code>
+            <p className="admin-note">{copy.create.plainCodeNote}</p>
           </div>
-          <p className="admin-note">
-            {copy.create.timeHint} {copy.create.bindingHint}
-          </p>
-          <div className="signup__actions">
-            <Button type="submit" variant="solid" icon="plus" disabled={busy}>
-              {busy ? adminShared.submitting : copy.create.submit}
-            </Button>
-          </div>
-          {plainCode ? (
-            <div role="status" aria-live="polite">
-              <p className="admin-status">
-                <code>{plainCode}</code>
-              </p>
-              <p className="admin-note">{copy.create.plainCodeNote}</p>
-            </div>
-          ) : null}
-        </form>
-      </Card>
+        </Card>
+      ) : null}
 
       <AdminTableQuery
         ready={query.ready}
@@ -267,6 +232,8 @@ export function InviteCodeAdminPanel() {
         <div className="admin-list">
           <AdminListToolbar
             count={pagination?.total ?? items.length}
+            countLabel={copy.count}
+            countShortLabel={copy.countShort}
             refreshing={list.refreshing}
             previous={Boolean(list.problem)}
           />
@@ -357,6 +324,102 @@ export function InviteCodeAdminPanel() {
             labels={adminShared.listEnd}
           />
         </div>
+      ) : null}
+
+      {createOpen ? (
+        <AdminModal
+          title={copy.create.title}
+          subtitle={copy.create.subtitle}
+          size="narrow"
+          onClose={() => {
+            if (busy) return;
+            setCreateOpen(false);
+            setCreateProblem("");
+          }}
+          error={createProblem}
+        >
+          <form
+            method="post"
+            className="admin-form"
+            onSubmit={create}
+            aria-label={copy.create.title}
+          >
+            <section className="admin-form-group" aria-labelledby="invite-create-time-title">
+              <h3 className="admin-form-group__title" id="invite-create-time-title">
+                {copy.create.timeGroup}
+              </h3>
+              <div className="admin-form__grid admin-form__grid--invite">
+                <label className="field">
+                  <span className="field__label">{copy.create.maxUses}</span>
+                  <input
+                    className="field__input"
+                    type="number"
+                    name="maxUses"
+                    min={1}
+                    max={1000000}
+                    defaultValue={1}
+                    required
+                  />
+                  <span className="field__hint">{copy.create.maxUsesHint}</span>
+                </label>
+                <label className="field">
+                  <span className="field__label">{copy.create.activeFrom}</span>
+                  <input className="field__input" type="datetime-local" name="activeFrom" />
+                </label>
+                <label className="field">
+                  <span className="field__label">{copy.create.expiresAt}</span>
+                  <input className="field__input" type="datetime-local" name="expiresAt" />
+                </label>
+              </div>
+              <p className="admin-note">{copy.create.timeHint}</p>
+            </section>
+            <section className="admin-form-group" aria-labelledby="invite-create-binding-title">
+              <h3 className="admin-form-group__title" id="invite-create-binding-title">
+                {copy.create.bindingGroup}
+              </h3>
+              <div className="admin-form__grid">
+                <label className="field">
+                  <span className="field__label">
+                    {copy.create.boundQq}（{copy.create.optional}）
+                  </span>
+                  <input
+                    className="field__input"
+                    name="boundQq"
+                    maxLength={11}
+                    inputMode="numeric"
+                  />
+                </label>
+                <label className="field">
+                  <span className="field__label">
+                    {copy.create.boundPhone}（{copy.create.optional}）
+                  </span>
+                  <input
+                    className="field__input"
+                    name="boundPhone"
+                    maxLength={11}
+                    inputMode="numeric"
+                  />
+                </label>
+              </div>
+              <p className="admin-note">{copy.create.bindingHint}</p>
+            </section>
+            <div className="signup__actions">
+              <Button type="submit" variant="solid" icon="plus" disabled={busy}>
+                {busy ? adminShared.submitting : copy.create.submit}
+              </Button>
+              <Button
+                variant="ghost"
+                disabled={busy}
+                onClick={() => {
+                  setCreateOpen(false);
+                  setCreateProblem("");
+                }}
+              >
+                {copy.action.cancel}
+              </Button>
+            </div>
+          </form>
+        </AdminModal>
       ) : null}
     </div>
   );

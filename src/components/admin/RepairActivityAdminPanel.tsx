@@ -3,6 +3,9 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
 import { AdminModal } from "@/components/admin/AdminModal";
+import { AdminEmptyState } from "@/components/admin/AdminEmptyState";
+import { AdminListSkeleton } from "@/components/admin/AdminListSkeleton";
+import { AdminListToolbar } from "@/components/admin/AdminListToolbar";
 import { AdminToast } from "@/components/admin/AdminToast";
 import type { AdminToastMessage } from "@/components/admin/AdminToast";
 import { RepairActivityCustomerBlacklistPanel } from "@/components/admin/RepairActivityCustomerBlacklistPanel";
@@ -36,6 +39,8 @@ export function RepairActivityAdminPanel() {
   const [removing, setRemoving] = useState<RepairActivityAdminView | null>(null);
   const [busy, setBusy] = useState(false);
   const [showCustomerBlacklist, setShowCustomerBlacklist] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [createProblem, setCreateProblem] = useState("");
   /** 结束时间联动：开始时间改动时自动填 +2h，用户手动改过结束时间后不再覆盖。 */
   const createEndsAtRef = useRef<HTMLInputElement>(null);
   const createEndsAtTouchedRef = useRef(false);
@@ -64,7 +69,7 @@ export function RepairActivityAdminPanel() {
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
-    setProblem("");
+    setCreateProblem("");
     setToast(null);
     const form = event.currentTarget;
     const data = Object.fromEntries(new FormData(form)) as Record<string, string>;
@@ -82,13 +87,27 @@ export function RepairActivityAdminPanel() {
     });
     setBusy(false);
     if (!result.ok) {
-      setProblem(result.message);
+      setCreateProblem(result.message);
       return;
     }
     form.reset();
     createEndsAtTouchedRef.current = false;
+    setCreateOpen(false);
     setToast({ text: copy.create.created, tone: "success" });
     await load();
+  }
+
+  function openCreate() {
+    createEndsAtTouchedRef.current = false;
+    setCreateProblem("");
+    setCreateOpen(true);
+  }
+
+  function closeCreate() {
+    if (busy) return;
+    createEndsAtTouchedRef.current = false;
+    setCreateOpen(false);
+    setCreateProblem("");
   }
 
   /**
@@ -170,217 +189,251 @@ export function RepairActivityAdminPanel() {
   }
 
   return (
-    <div className="admin-workspace__content">
+    <div className="admin-workspace__content admin-simple-page">
       <div className="admin-workspace__header">
         <div>
           <h1 className="admin-workspace__title" id="admin-repair-activities-title">
             {copy.title}
           </h1>
+          <p className="admin-workspace__lead">{copy.lead}</p>
         </div>
-        <Button variant="ghost" onClick={() => setShowCustomerBlacklist((current) => !current)}>
-          {showCustomerBlacklist ? copy.customerBlacklist.hide : copy.customerBlacklist.toggle}
-        </Button>
+        <div className="admin-workspace__actions">
+          <Button variant="ghost" onClick={() => setShowCustomerBlacklist((current) => !current)}>
+            {showCustomerBlacklist ? copy.customerBlacklist.hide : copy.customerBlacklist.toggle}
+          </Button>
+          <Button variant="solid" icon="plus" onClick={openCreate}>
+            {copy.create.title}
+          </Button>
+        </div>
       </div>
 
       <AdminToast toast={toast} onDismiss={() => setToast(null)} />
 
-      {problem ? (
-        <p className="admin-status admin-status--error" role="alert">
-          {problem}
-        </p>
+      {state === "loading" ? <AdminListSkeleton /> : null}
+
+      {state === "error" ? (
+        <Card variant="notice">
+          <p>{problem || adminShared.loadFailed}</p>
+          <Button onClick={() => void load()}>{adminShared.reload}</Button>
+        </Card>
       ) : null}
 
-      <Card className="admin-panel">
-        <form method="post" className="admin-form" onSubmit={create} aria-label={copy.create.title}>
-          <h2 className="admin-panel__title">{copy.create.title}</h2>
-          <div className="admin-form__grid">
-            <label className="field">
-              <span className="field__label">{copy.create.titleField}</span>
-              <input className="field__input" name="title" required maxLength={120} />
-            </label>
-            <label className="field">
-              <span className="field__label">{copy.create.location}</span>
-              <input
-                className="field__input"
-                name="location"
-                required
-                maxLength={REPAIR_ACTIVITY_LOCATION_MAX_LENGTH}
-                placeholder={copy.create.locationPlaceholder}
-              />
-            </label>
-            <label className="field">
-              <span className="field__label">{copy.create.capacity}</span>
-              <input
-                className="field__input"
-                name="capacity"
-                type="number"
-                required
-                // Keep browser validation aligned with assertValidCapacity (server lower bound = 1).
-                min={REPAIR_ACTIVITY_CAPACITY_MIN}
-                max={10000}
-                defaultValue={30}
-              />
-            </label>
-            <label className="field">
-              <span className="field__label">{copy.create.signupOpensAt}</span>
-              <input className="field__input" type="datetime-local" name="signupOpensAt" required />
-            </label>
-            <label className="field">
-              <span className="field__label">{copy.create.signupClosesAt}</span>
-              <input
-                className="field__input"
-                type="datetime-local"
-                name="signupClosesAt"
-                required
-              />
-            </label>
-            <label className="field">
-              <span className="field__label">{copy.create.activityAt}</span>
-              <input
-                className="field__input"
-                type="datetime-local"
-                name="activityAt"
-                required
-                onChange={(event) => {
-                  fillSuggestedEnd(
-                    event.currentTarget.value,
-                    createEndsAtRef,
-                    createEndsAtTouchedRef,
-                  );
-                }}
-              />
-            </label>
-            <label className="field">
-              <span className="field__label">{copy.create.endsAt}</span>
-              <input
-                className="field__input"
-                type="datetime-local"
-                name="endsAt"
-                required
-                ref={createEndsAtRef}
-                onChange={() => {
-                  createEndsAtTouchedRef.current = true;
-                }}
-              />
-            </label>
-          </div>
-          <p className="field__hint">{copy.create.timeHint}</p>
-          <div className="signup__actions">
-            <Button type="submit" variant="solid" icon="plus" disabled={busy}>
-              {busy ? adminShared.submitting : copy.create.submit}
-            </Button>
-          </div>
-        </form>
-      </Card>
-
-      <Card className="admin-panel">
-        <div className="admin-list-toolbar">
-          <p className="muted">
-            {state === "loading"
-              ? adminShared.loading
-              : copy.count.replace("{count}", String(items.length))}
-          </p>
-          {state === "error" ? (
-            <Button variant="ghost" onClick={() => void load()}>
-              {adminShared.reload}
-            </Button>
-          ) : null}
-        </div>
-
-        {state === "ready" && items.length === 0 ? (
-          <p className="muted">{adminShared.empty}</p>
-        ) : null}
-
-        {items.length > 0 ? (
-          <div className="admin-table-wrap">
-            <table className="admin-table">
-              <thead>
-                <tr>
-                  <th>{copy.table.title}</th>
-                  <th>{copy.table.location}</th>
-                  <th>{copy.table.activityAt}</th>
-                  <th>{copy.table.endsAt}</th>
-                  <th>{copy.table.window}</th>
-                  <th>{copy.table.capacity}</th>
-                  <th>{copy.table.attendance}</th>
-                  <th>{copy.table.status}</th>
-                  <th>{copy.table.actions}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {items.map((item) => (
-                  <tr key={item.id}>
-                    <td data-label={copy.table.title}>{item.title}</td>
-                    <td data-label={copy.table.location}>{item.location ?? "—"}</td>
-                    <td data-label={copy.table.activityAt}>{formatDateTime(item.activityAt)}</td>
-                    <td data-label={copy.table.endsAt}>
-                      {item.endsAt ? formatDateTime(item.endsAt) : "—"}
-                    </td>
-                    <td data-label={copy.table.window}>
-                      {formatDateTime(item.signupOpensAt)}
-                      <span className="muted"> → </span>
-                      {formatDateTime(item.signupClosesAt)}
-                    </td>
-                    <td data-label={copy.table.capacity}>
-                      <span className="admin-capacity">
-                        {copy.capacityLine
-                          .replace("{registered}", String(item.registeredCount))
-                          .replace("{capacity}", String(item.capacity))}
-                      </span>
-                      <br />
-                      <span className="muted">
-                        {copy.remaining.replace("{count}", String(item.remaining))}
-                      </span>
-                    </td>
-                    <td data-label={copy.table.attendance}>
-                      <span className="admin-capacity">
-                        {copy.attendanceLine.replace("{count}", String(item.attendedCount))}
-                      </span>
-                    </td>
-                    <td data-label={copy.table.status}>
-                      <span className={repairActivityStatusBadgeClass(item.status)}>
-                        {repairActivityStatusShortLabels[item.status as RepairActivityStatus] ??
-                          item.status}
-                      </span>
-                    </td>
-                    <td data-label={copy.table.actions}>
-                      <div className="admin-row-actions">
-                        <Button
-                          variant="ghost"
-                          href={`/admin/repair-activities/${item.id}?tab=board`}
-                        >
-                          {adminCopy.activityWorkspace.enterBoard}
-                        </Button>
-                        <Button variant="ghost" disabled={busy} onClick={() => openEdit(item)}>
-                          {copy.action.edit}
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          href={`/admin/repair-activities/${item.id}?tab=registrations`}
-                        >
-                          {copy.action.registrations}
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          disabled={busy}
-                          onClick={() => {
-                            setModalProblem("");
-                            setRemoving(item);
-                          }}
-                        >
-                          {copy.action.remove}
-                        </Button>
-                      </div>
-                    </td>
+      {state === "ready" ? (
+        <div className="admin-list">
+          <AdminListToolbar
+            count={items.length}
+            countLabel={copy.count}
+            countShortLabel={copy.countShort}
+          />
+          {items.length === 0 ? (
+            <AdminEmptyState filtered={false} busy={false} onReload={() => void load()} />
+          ) : (
+            <div className="admin-table-wrap">
+              <table className="admin-table">
+                <thead>
+                  <tr>
+                    <th className="admin-table__grow">{copy.table.title}</th>
+                    <th>{copy.table.location}</th>
+                    <th>{copy.table.activityAt}</th>
+                    <th>{copy.table.endsAt}</th>
+                    <th>{copy.table.window}</th>
+                    <th>{copy.table.capacity}</th>
+                    <th>{copy.table.attendance}</th>
+                    <th>{copy.table.status}</th>
+                    <th>{copy.table.actions}</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : null}
-      </Card>
+                </thead>
+                <tbody>
+                  {items.map((item) => (
+                    <tr key={item.id}>
+                      <td className="admin-table__grow" data-label={copy.table.title}>
+                        <span className="admin-cell__main">{item.title}</span>
+                      </td>
+                      <td data-label={copy.table.location}>{item.location ?? "—"}</td>
+                      <td data-label={copy.table.activityAt}>{formatDateTime(item.activityAt)}</td>
+                      <td data-label={copy.table.endsAt}>
+                        {item.endsAt ? formatDateTime(item.endsAt) : "—"}
+                      </td>
+                      <td data-label={copy.table.window}>
+                        {formatDateTime(item.signupOpensAt)}
+                        <span className="muted"> → </span>
+                        {formatDateTime(item.signupClosesAt)}
+                      </td>
+                      <td data-label={copy.table.capacity}>
+                        <span className="admin-capacity">
+                          {copy.capacityLine
+                            .replace("{registered}", String(item.registeredCount))
+                            .replace("{capacity}", String(item.capacity))}
+                        </span>
+                        <br />
+                        <span className="muted">
+                          {copy.remaining.replace("{count}", String(item.remaining))}
+                        </span>
+                      </td>
+                      <td data-label={copy.table.attendance}>
+                        <span className="admin-capacity">
+                          {copy.attendanceLine.replace("{count}", String(item.attendedCount))}
+                        </span>
+                      </td>
+                      <td data-label={copy.table.status}>
+                        <span className={repairActivityStatusBadgeClass(item.status)}>
+                          {repairActivityStatusShortLabels[item.status as RepairActivityStatus] ??
+                            item.status}
+                        </span>
+                      </td>
+                      <td data-label={copy.table.actions}>
+                        <div className="admin-row-actions">
+                          <Button
+                            variant="ghost"
+                            href={`/admin/repair-activities/${item.id}?tab=board`}
+                          >
+                            {adminCopy.activityWorkspace.enterBoard}
+                          </Button>
+                          <Button variant="ghost" disabled={busy} onClick={() => openEdit(item)}>
+                            {copy.action.edit}
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            href={`/admin/repair-activities/${item.id}?tab=registrations`}
+                          >
+                            {copy.action.registrations}
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            disabled={busy}
+                            onClick={() => {
+                              setModalProblem("");
+                              setRemoving(item);
+                            }}
+                          >
+                            {copy.action.remove}
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      ) : null}
 
       {showCustomerBlacklist ? <RepairActivityCustomerBlacklistPanel /> : null}
+
+      {createOpen ? (
+        <AdminModal
+          title={copy.create.title}
+          subtitle={copy.create.subtitle}
+          size="narrow"
+          onClose={closeCreate}
+          error={createProblem}
+        >
+          <form
+            method="post"
+            className="admin-form"
+            onSubmit={create}
+            aria-label={copy.create.title}
+          >
+            <section className="admin-form-group" aria-labelledby="activity-create-basic-title">
+              <h3 className="admin-form-group__title" id="activity-create-basic-title">
+                {copy.create.basicGroup}
+              </h3>
+              <div className="admin-form__grid admin-form__grid--activity">
+                <label className="field">
+                  <span className="field__label">{copy.create.titleField}</span>
+                  <input className="field__input" name="title" required maxLength={120} />
+                </label>
+                <label className="field">
+                  <span className="field__label">{copy.create.location}</span>
+                  <input
+                    className="field__input"
+                    name="location"
+                    required
+                    maxLength={REPAIR_ACTIVITY_LOCATION_MAX_LENGTH}
+                    placeholder={copy.create.locationPlaceholder}
+                  />
+                </label>
+                <label className="field">
+                  <span className="field__label">{copy.create.capacity}</span>
+                  <input
+                    className="field__input"
+                    name="capacity"
+                    type="number"
+                    required
+                    min={REPAIR_ACTIVITY_CAPACITY_MIN}
+                    max={10000}
+                    defaultValue={30}
+                  />
+                </label>
+              </div>
+            </section>
+            <section className="admin-form-group" aria-labelledby="activity-create-time-title">
+              <h3 className="admin-form-group__title" id="activity-create-time-title">
+                {copy.create.timeGroup}
+              </h3>
+              <div className="admin-form__grid">
+                <label className="field">
+                  <span className="field__label">{copy.create.signupOpensAt}</span>
+                  <input
+                    className="field__input"
+                    type="datetime-local"
+                    name="signupOpensAt"
+                    required
+                  />
+                </label>
+                <label className="field">
+                  <span className="field__label">{copy.create.signupClosesAt}</span>
+                  <input
+                    className="field__input"
+                    type="datetime-local"
+                    name="signupClosesAt"
+                    required
+                  />
+                </label>
+                <label className="field">
+                  <span className="field__label">{copy.create.activityAt}</span>
+                  <input
+                    className="field__input"
+                    type="datetime-local"
+                    name="activityAt"
+                    required
+                    onChange={(event) => {
+                      fillSuggestedEnd(
+                        event.currentTarget.value,
+                        createEndsAtRef,
+                        createEndsAtTouchedRef,
+                      );
+                    }}
+                  />
+                </label>
+                <label className="field">
+                  <span className="field__label">{copy.create.endsAt}</span>
+                  <input
+                    className="field__input"
+                    type="datetime-local"
+                    name="endsAt"
+                    required
+                    ref={createEndsAtRef}
+                    onChange={() => {
+                      createEndsAtTouchedRef.current = true;
+                    }}
+                  />
+                </label>
+              </div>
+              <p className="admin-note">{copy.create.timeHint}</p>
+            </section>
+            <div className="signup__actions">
+              <Button type="submit" variant="solid" icon="plus" disabled={busy}>
+                {busy ? adminShared.submitting : copy.create.submit}
+              </Button>
+              <Button variant="ghost" disabled={busy} onClick={closeCreate}>
+                {adminShared.cancel}
+              </Button>
+            </div>
+          </form>
+        </AdminModal>
+      ) : null}
 
       {editing ? (
         <AdminModal title={copy.edit.title} onClose={closeEdit} error={modalProblem}>
